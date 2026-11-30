@@ -1,0 +1,7 @@
+streamlit
+borsapy
+yfinance
+pandas
+matplotlib
+requests
+beautifulsoup4
