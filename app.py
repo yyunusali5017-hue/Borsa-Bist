@@ -12,7 +12,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 st.set_page_config(page_title="BIST Hibrit Veri & Al/Sat Bölgesi Tarama Robotu", layout="wide")
-st.title("📈 BIST Çoklu Kaynak (Hibrit) & Al/Sat Bölgesi Tarama Robotu")
+st.title("📈 BIST Köklü Hisse & Al/Sat Bölgesi Tarama Robotu")
 
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -84,6 +84,7 @@ def hibrit_veri_getir():
     temel_sozluk, guncel_piyasa, hisseler = {}, {}, set()
     headers = {"User-Agent": "Mozilla/5.0"}
 
+    # 1. Kaynak: borsapy temel ve tarama verisi
     try:
         df_bp = bp.screen_stocks()
         for _, s in df_bp.iterrows():
@@ -103,36 +104,24 @@ def hibrit_veri_getir():
     except Exception:
         pass
 
+    # 2. Kaynak: İş Yatırım güncel tablo (Fiyat ve Günlük Değişim % için güvenilir kaynak)
     try:
-        url_bp = "https://hurriyet.com.tr"
-        resp = requests.get(url_bp, headers=headers, timeout=10)
-        soup = BeautifulSoup(resp.text, "html.parser")
-        for ul in soup.find_all("ul"):
-            li_list = ul.find_all("li")
-            if len(li_list) >= 4:
-                kod_aday = li_list.pop(0).get_text(strip=True).upper()
-                if len(kod_aday) in (4, 5) and kod_aday.isalpha():
-                    fiyat_yerel = tr_sayi_cevir(li_list.pop(0).get_text(strip=True))
-                    _ = li_list.pop(0)
-                    degisim_yerel = tr_sayi_cevir(li_list.pop(0).get_text(strip=True))
-                    if fiyat_yerel is not None and fiyat_yerel > 0:
-                        hisseler.add(f"{kod_aday}.IS")
-                        guncel_piyasa.update({kod_aday: {'fiyat': fiyat_yerel, 'degisim': degisim_yerel, 'kaynak': 'BIST Yerel'}})
+        url_is = "https://isyatirim.com.tr"
+        resp = requests.get(url_is, headers=headers, timeout=10)
+        tablolar = pd.read_html(io.StringIO(resp.text), decimal=",", thousands=".")
+        for tablo in tablolar:
+            sutunlar = tuple(str(c).lower() for c in tablo.columns)
+            if any("hisse" in c for c in sutunlar) and any("son" in c or "fiyat" in c for c in sutunlar):
+                for _, satir in tablo.iterrows():
+                    kod_ham = str(satir.iloc[0]).strip().upper().split().pop(0)
+                    if len(kod_ham) in (4, 5) and kod_ham.isalpha():
+                        hisseler.add(f"{kod_ham}.IS")
+                        fiyat_is = tr_sayi_cevir(satir.iloc[1])
+                        degisim_is = tr_sayi_cevir(satir.iloc[2]) if len(satir) > 2 else None
+                        if fiyat_is is not None and fiyat_is > 0:
+                            guncel_piyasa.update({kod_ham: {'fiyat': fiyat_is, 'degisim': degisim_is, 'kaynak': 'İş Yatırım'}})
     except Exception:
         pass
-
-    if len(hisseler) < 50:
-        try:
-            url_is = "https://isyatirim.com.tr"
-            soup = BeautifulSoup(requests.get(url_is, headers=headers, timeout=10).text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                if "hisse=" in href:
-                    kod = href.partition("hisse=")[-1].split("&").pop(0).strip().upper()
-                    if len(kod) in (4, 5) and kod.isalpha():
-                        hisseler.add(f"{kod}.IS")
-        except Exception:
-            pass
 
     if not hisseler:
         yedek = ("THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK", "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL", "BIMAS", "SISE", "FROTO", "TOASO", "TCELL")
@@ -141,7 +130,15 @@ def hibrit_veri_getir():
     return sorted(list(hisseler)), temel_sozluk, guncel_piyasa
 def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True, ayarlar=None):
     if ayarlar is None:
-        ayarlar = {'min_rsi': 35, 'max_rsi': 85, 'min_hacim': 0.70, 'min_tl_hacim': 5_000_000, 'max_fk': 0, 'sma200_sarti': True}
+        ayarlar = {
+            'min_rsi': 35,
+            'max_rsi': 85,
+            'min_hacim': 0.70,
+            'min_tl_hacim': 5_000_000,
+            'fk_aktif': False,
+            'max_fk': 15.0,
+            'sma200_sarti': True
+        }
 
     if df is None or df.empty:
         return None, None
@@ -155,7 +152,22 @@ def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True
     yerel_bilgi = guncel_piyasa.get(temiz, {})
     yerel_fiyat = yerel_bilgi.get('fiyat')
     yerel_degisim = yerel_bilgi.get('degisim')
-    veri_kaynagi = yerel_bilgi.get('kaynak', 'Yahoo Finance')
+    veri_kaynagi = yerel_bilgi.get('kaynak', '')
+
+    # Yerel kaynakta yoksa yfinance fast_info üzerinden resmi kapanış ve önceki kapanışı doğrula
+    if yerel_fiyat is None or yerel_degisim is None:
+        try:
+            fi = yf.Ticker(sembol).fast_info
+            son_f = fi.get('lastPrice', fi.get('last_price'))
+            onceki_k = fi.get('previousClose', fi.get('previous_close'))
+            if son_f is not None and float(son_f) > 0:
+                yerel_fiyat = float(son_f)
+                if onceki_k is not None and float(onceki_k) > 0:
+                    yerel_degisim = ((yerel_fiyat - float(onceki_k)) / float(onceki_k)) * 100
+                veri_kaynagi = 'Yahoo Resmi Kapanış'
+        except Exception:
+            if not veri_kaynagi:
+                veri_kaynagi = 'Yahoo Günlük'
 
     if yerel_fiyat is not None and yerel_fiyat > 0:
         son_indeks = df.index[-1]
@@ -211,9 +223,9 @@ def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True
             return None, None
         if ayarlar.get('sma200_sarti', True) and kapanis < sma200:
             return None, None
-        max_fk = ayarlar.get('max_fk', 0)
-        if max_fk > 0 and fk is not None and pd.notna(fk):
-            if float(fk) <= 0 or float(fk) > max_fk:
+        if ayarlar.get('fk_aktif', False):
+            max_fk = ayarlar.get('max_fk', 15.0)
+            if fk is None or pd.isna(fk) or float(fk) <= 0 or float(fk) > max_fk:
                 return None, None
 
     macd, sig, _ = hesapla_macd(df.get("Close"))
@@ -321,17 +333,18 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "🎯 Tek Hisse / Çoklu Hisse Arama & Al/Sat"))
 
 with sekme1:
-    with st.expander("⚙️ Tarama Kriterlerini Özelleştir (RSI, Hacim, F/K)", expanded=True):
+    with st.expander("⚙️ Tarama Kriterlerini Özelleştir (F/K, SMA 200, RSI, Hacim)", expanded=True):
         f1, f2, f3 = st.columns(3)
         with f1:
-            rsi_aralik = st.slider("RSI Aralığı", min_value=10, max_value=95, value=(35, 85))
             sma200_sarti = st.checkbox("Sadece SMA 200 Üzerindeki Hisseler", value=True)
+            sadece_al_bolgesi = st.checkbox("Sadece İdeal Al Bölgesindekileri Göster", value=False)
+            rsi_aralik = st.slider("RSI Aralığı", min_value=10, max_value=95, value=(35, 85))
         with f2:
+            fk_aktif = st.checkbox("F/K Oranı Filtresini Devreye Al", value=False)
+            max_fk = st.number_input("Maksimum F/K Değeri", min_value=1.0, max_value=100.0, value=15.0, step=1.0, disabled=not fk_aktif)
+        with f3:
             min_hacim = st.number_input("Minimum Hacim Artışı (x kat)", min_value=0.1, max_value=10.0, value=0.70, step=0.1)
             min_tl_milyon = st.number_input("Min. Günlük İşlem Hacmi (Milyon TL)", min_value=0.0, max_value=500.0, value=5.0, step=1.0)
-        with f3:
-            max_fk = st.number_input("Maksimum F/K Oranı (0 = Sınırsız)", min_value=0.0, max_value=100.0, value=0.0, step=1.0)
-            sadece_al_bolgesi = st.checkbox("Sadece İdeal Al Bölgesindekileri Göster", value=False)
 
     grafik_sayisi = st.slider("Çizilecek Grafik Sayısı", min_value=1, max_value=20, value=5)
 
@@ -340,12 +353,13 @@ with sekme1:
         'max_rsi': rsi_aralik[1],
         'min_hacim': min_hacim,
         'min_tl_hacim': min_tl_milyon * 1_000_000,
+        'fk_aktif': fk_aktif,
         'max_fk': max_fk,
         'sma200_sarti': sma200_sarti
     }
 
     if st.button("🚀 Hibrit Taramayı Başlat", use_container_width=True):
-        with st.spinner("Çoklu kaynaklardan (Borsapy, BIST Yerel, Yahoo) veriler çekiliyor..."):
+        with st.spinner("Çoklu kaynaklardan (Borsapy, İş Yatırım, Yahoo) veriler çekiliyor..."):
             hisseler, temel_veriler, guncel_piyasa = hibrit_veri_getir()
             st.info(f"Yerel piyasa kaynaklarından {len(guncel_piyasa)} hissenin kesinleşmiş son fiyatı eşleştirildi.")
 
