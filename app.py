@@ -99,7 +99,7 @@ def liste_getir():
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
-def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None):
+def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None, tekil_mod=False):
     if ayarlar is None:
         ayarlar = {
             'min_rsi': 35,
@@ -111,6 +111,16 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
             'sma200_sarti': True
         }
 
+    temiz = sembol.replace(".IS", "")
+
+    if tekil_mod:
+        try:
+            df_bp = bp.Ticker(temiz).history(period="1y")
+            if df_bp is not None and not df_bp.empty and len(df_bp) >= 205:
+                df = df_bp.copy()
+        except Exception:
+            pass
+
     if df is None or df.empty:
         return None, None
     if isinstance(df.columns, pd.MultiIndex):
@@ -118,6 +128,40 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     df = df.dropna(subset=('Close', 'High', 'Low', 'Open', 'Volume')).copy()
     if len(df) < 205:
         return None, None
+
+    canli_fiyat = None
+    resmi_onceki = None
+    try:
+        fi = bp.Ticker(temiz).fast_info
+        son_d = fi.get('last_price', fi.get('lastPrice'))
+        onc_d = fi.get('previous_close', fi.get('previousClose'))
+        if son_d is not None and float(son_d) > 0:
+            canli_fiyat = float(son_d)
+        if onc_d is not None and float(onc_d) > 0:
+            resmi_onceki = float(onc_d)
+    except Exception:
+        pass
+
+    tablo_son_fiyat = float(df.get("Close").iat[-1])
+    if canli_fiyat is not None and abs(canli_fiyat - tablo_son_fiyat) > 0.001:
+        if resmi_onceki is not None and abs(tablo_son_fiyat - resmi_onceki) < 0.05:
+            yeni_tarih = df.index.max() + pd.Timedelta(days=1)
+            yeni_satir = df.iloc[slice(-1, None)].copy()
+            yeni_satir.index = pd.DatetimeIndex((yeni_tarih,))
+            yeni_satir.loc[yeni_tarih, "Open"] = canli_fiyat
+            yeni_satir.loc[yeni_tarih, "High"] = canli_fiyat
+            yeni_satir.loc[yeni_tarih, "Low"] = canli_fiyat
+            yeni_satir.loc[yeni_tarih, "Close"] = canli_fiyat
+            df = pd.concat((df, yeni_satir))
+        else:
+            son_indeks = df.index.max()
+            df.loc[son_indeks, "Close"] = canli_fiyat
+            if canli_fiyat > float(df.loc[son_indeks, "High"]):
+                df.loc[son_indeks, "High"] = canli_fiyat
+            if canli_fiyat < float(df.loc[son_indeks, "Low"]):
+                df.loc[son_indeks, "Low"] = canli_fiyat
+            if resmi_onceki is not None:
+                df.iloc[-2, df.columns.get_loc("Close")] = resmi_onceki
 
     kapanis = float(df.get("Close").iat[-1])
     acilis = float(df.get("Open").iat[-1])
@@ -146,7 +190,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     adx = float(df.get("ADX").iat[-1])
     mfi = float(df.get("MFI").iat[-1])
 
-    temiz = sembol.replace(".IS", "")
     tv = temel_veriler.get(temiz, {})
     fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
 
@@ -218,10 +261,10 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
         "Bölge": bolge_durumu,
         "Skor": skor,
         "Fiyat": round(kapanis, 2),
+        "Getiri(%)": round(getiri, 2),
         "Al Bölgesi": f"{al_alt} - {al_ust}",
         "Stop-Loss": stop_loss,
         "Sat Bölgesi": sat_bolgesi,
-        "Getiri(%)": round(getiri, 2),
         "Hacim(x)": round(hacim_x, 2),
         "RSI": round(rsi, 1),
         "MFI": round(mfi, 1),
@@ -231,7 +274,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
         "Temettü(%)": tem_y
     }
     return sonuc_dict, df
-
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
@@ -324,7 +366,7 @@ with sekme1:
             for i in range(0, len(hisseler), 50):
                 grup = hisseler[slice(i, i + 50)]
                 try:
-                    veri = yf.download(grup, period="1y", group_by="ticker", progress=False, threads=True)
+                    veri = yf.download(grup, period="1y", group_by="ticker", auto_adjust=False, progress=False, threads=True)
                     for s in grup:
                         try:
                             if len(grup) == 1:
@@ -340,7 +382,7 @@ with sekme1:
             sonuclar, grafikler = list(), {}
             for sembol in hisseler:
                 try:
-                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, filtre_uygula=True, ayarlar=ayarlar_sozluk)
+                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False)
                     if satir_bilgi is not None:
                         if sadece_al_bolgesi and "İdeal Al" not in satir_bilgi.get("Bölge", ""):
                             continue
@@ -387,8 +429,8 @@ with sekme2:
         sembol_tek = f"{temiz_tek}.IS"
         with st.spinner(f"{temiz_tek} verileri çekiliyor ve analiz ediliyor..."):
             _, temel_veriler = liste_getir()
-            tek_veri = yf.download(sembol_tek, period="1y", progress=False)
-            bilgi, islenmis_df = hisse_analiz_et(sembol_tek, tek_veri, temel_veriler, filtre_uygula=False)
+            tek_veri = yf.download(sembol_tek, period="1y", auto_adjust=False, progress=False)
+            bilgi, islenmis_df = hisse_analiz_et(sembol_tek, tek_veri, temel_veriler, filtre_uygula=False, tekil_mod=True)
 
             if bilgi is not None:
                 st.success(f"**{bilgi.get('Hisse')}** — {bilgi.get('Bölge')}")
@@ -423,8 +465,8 @@ with sekme3:
 
             for temiz_kod in kod_listesi:
                 sembol_tam = f"{temiz_kod}.IS"
-                veri = yf.download(sembol_tam, period="1y", progress=False)
-                satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, veri, temel_veriler, filtre_uygula=False)
+                veri = yf.download(sembol_tam, period="1y", auto_adjust=False, progress=False)
+                satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, veri, temel_veriler, filtre_uygula=False, tekil_mod=True)
                 if satir_bilgi is not None:
                     kiyas_sonuclar.append(satir_bilgi)
                     kiyas_grafikler.update({sembol_tam: islenmis_df})
