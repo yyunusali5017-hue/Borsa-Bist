@@ -41,7 +41,7 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift()).abs()
     tr3 = (dusuk - kapanis.shift()).abs()
-    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+    tr = pd.concat((tr1, tr2, tr3), axis=1).max(axis=1)
     return tr.rolling(window=periyot).mean()
 
 def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
@@ -72,12 +72,12 @@ def liste_getir():
             kod = str(s.get('symbol', '')).strip().upper()
             if kod:
                 hisseler.add(f"{kod}.IS")
-                temel_sozluk[kod] = {
+                temel_sozluk.update({kod: {
                     'fk': s.get('pe', s.get('criteria_7')),
                     'pddd': s.get('pb', s.get('criteria_8')),
                     'piyasa_degeri': s.get('market_cap', s.get('criteria_10')),
                     'temettu': s.get('dividend_yield', s.get('criteria_9'))
-                }
+                }})
     except Exception:
         pass
 
@@ -86,46 +86,47 @@ def liste_getir():
             url = "https://isyatirim.com.tr"
             soup = BeautifulSoup(requests.get(url, timeout=10).text, "html.parser")
             for a in soup.find_all("a", href=True):
-                if "hisse=" in a["href"]:
-                    kod = a["href"].split("hisse=").split("&").strip().upper()
+                href = a.get("href", "")
+                if "hisse=" in href:
+                    kod = href.partition("hisse=")[-1].split("&").pop(0).strip().upper()
                     if len(kod) in (4, 5) and kod.isalpha():
                         hisseler.add(f"{kod}.IS")
         except Exception:
             pass
 
     if not hisseler:
-        yedek = ["THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK", "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL", "BIMAS", "SISE", "FROTO", "TOASO", "TCELL"]
+        yedek = ("THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK", "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL", "BIMAS", "SISE", "FROTO", "TOASO", "TCELL")
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
 
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
-    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios':}, sharex=True)
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
     fig.patch.set_facecolor('#121212')
 
     ax1.set_facecolor('#1e1e1e')
-    ax1.plot(son_60.index, son_60['Close'], label='Kapanış', color='white', linewidth=1.5)
-    ax1.plot(son_60.index, son_60['EMA20'], label='EMA 20', color='#00e5ff', linewidth=1)
-    ax1.plot(son_60.index, son_60['SMA50'], label='SMA 50', color='#ffab00', linewidth=1)
-    ax1.plot(son_60.index, son_60['SMA200'], label='SMA 200', color='#ff5252', linewidth=1.2)
-    ax1.fill_between(son_60.index, son_60['BBL'], son_60['BBU'], color='#888888', alpha=0.15, label='Bollinger')
+    ax1.plot(son_60.index, son_60.get('Close'), label='Kapanış', color='white', linewidth=1.5)
+    ax1.plot(son_60.index, son_60.get('EMA20'), label='EMA 20', color='#00e5ff', linewidth=1)
+    ax1.plot(son_60.index, son_60.get('SMA50'), label='SMA 50', color='#ffab00', linewidth=1)
+    ax1.plot(son_60.index, son_60.get('SMA200'), label='SMA 200', color='#ff5252', linewidth=1.2)
+    ax1.fill_between(son_60.index, son_60.get('BBL'), son_60.get('BBU'), color='#888888', alpha=0.15, label='Bollinger')
 
-    ax1.axhline(satir_bilgi['Sat Bölgesi'], color='#ff4444', linestyle='--', linewidth=1, label=f"Sat: {satir_bilgi['Sat Bölgesi']}")
-    ax1.axhline(satir_bilgi['Stop-Loss'], color='#ff9800', linestyle=':', linewidth=1, label=f"Stop: {satir_bilgi['Stop-Loss']}")
+    ax1.axhline(satir_bilgi.get('Sat Bölgesi'), color='#ff4444', linestyle='--', linewidth=1, label=f"Sat: {satir_bilgi.get('Sat Bölgesi')}")
+    ax1.axhline(satir_bilgi.get('Stop-Loss'), color='#ff9800', linestyle=':', linewidth=1, label=f"Stop: {satir_bilgi.get('Stop-Loss')}")
 
-    ax1.set_title(f"#{sira_no} - {satir_bilgi['Hisse']} | Skor: {satir_bilgi['Skor']} | {satir_bilgi['Bölge']}", color='white', fontsize=12)
+    ax1.set_title(f"#{sira_no} - {satir_bilgi.get('Hisse')} | Skor: {satir_bilgi.get('Skor')} | {satir_bilgi.get('Bölge')}", color='white', fontsize=12)
     ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8)
     ax1.tick_params(colors='white')
 
     ax2.set_facecolor('#1e1e1e')
-    renkler = ['#00cc66' if c >= o else '#ff4444' for c, o in zip(son_60['Close'], son_60['Open'])]
-    ax2.bar(son_60.index, son_60['Volume'], color=renkler, alpha=0.8)
+    renkler = ('#00cc66' if c >= o else '#ff4444' for c, o in zip(son_60.get('Close'), son_60.get('Open')))
+    ax2.bar(son_60.index, son_60.get('Volume'), color=list(renkler), alpha=0.8)
     ax2.tick_params(colors='white')
 
     ax3.set_facecolor('#1e1e1e')
-    ax3.plot(son_60.index, son_60['RSI'], label='RSI (14)', color='#bb86fc', linewidth=1.2)
-    ax3.plot(son_60.index, son_60['MFI'], label='MFI (14)', color='#03dac6', linewidth=1.2)
+    ax3.plot(son_60.index, son_60.get('RSI'), label='RSI (14)', color='#bb86fc', linewidth=1.2)
+    ax3.plot(son_60.index, son_60.get('MFI'), label='MFI (14)', color='#03dac6', linewidth=1.2)
     ax3.axhline(30, color='#00cc66', linestyle='--', linewidth=0.8)
     ax3.axhline(70, color='#ff4444', linestyle='--', linewidth=0.8)
     ax3.set_ylim(10, 95)
@@ -145,22 +146,22 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
         hisseler, temel_veriler = liste_getir()
         toplu_veri = {}
         for i in range(0, len(hisseler), 50):
-            grup = hisseler[i:i+50]
+            grup = hisseler[slice(i, i + 50)]
             try:
                 veri = yf.download(grup, period="1y", group_by="ticker", progress=False, threads=True)
                 for s in grup:
                     try:
                         if len(grup) == 1:
-                            toplu_veri[s] = veri
+                            toplu_veri.update({s: veri})
                         else:
-                            toplu_veri[s] = veri[s]
+                            toplu_veri.update({s: veri.get(s)})
                     except Exception:
                         pass
             except Exception:
                 pass
             time.sleep(0.3)
 
-        sonuclar, grafikler = [], {}
+        sonuclar, grafikler = list(), {}
         for sembol in hisseler:
             try:
                 df = toplu_veri.get(sembol)
@@ -168,12 +169,15 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
                     continue
                 if isinstance(df.columns, pd.MultiIndex):
                     df.columns = df.columns.get_level_values(0)
-                df = df.dropna(subset=['Close', 'High', 'Low', 'Open', 'Volume'])
+                df = df.dropna(subset=('Close', 'High', 'Low', 'Open', 'Volume'))
                 if len(df) < 240:
                     continue
 
-                kapanis, acilis, dun = float(df["Close"].iloc[-1]), float(df["Open"].iloc[-1]), float(df["Close"].iloc[-2])
-                bugun_h, ort_h20 = float(df["Volume"].iloc[-1]), float(df["Volume"].tail(20).mean())
+                kapanis = float(df.get("Close").iat[-1])
+                acilis = float(df.get("Open").iat[-1])
+                dun = float(df.get("Close").iat[-2])
+                bugun_h = float(df.get("Volume").iat[-1])
+                ort_h20 = float(df.get("Volume").tail(20).mean())
                 if (kapanis * ort_h20) < 5_000_000:
                     continue
 
@@ -185,30 +189,37 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
                 if hacim_x < 0.70:
                     continue
 
-                df["RSI"] = hesapla_rsi(df["Close"])
-                rsi = float(df["RSI"].iloc[-1])
+                df = df.assign(RSI=hesapla_rsi(df.get("Close")))
+                rsi = float(df.get("RSI").iat[-1])
                 if pd.isna(rsi) or rsi < 35:
                     continue
 
-                df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
-                df["SMA50"] = df["Close"].rolling(window=50).mean()
-                df["SMA200"] = df["Close"].rolling(window=200).mean()
-                ema20, sma50, sma200 = float(df["EMA20"].iloc[-1]), float(df["SMA50"].iloc[-1]), float(df["SMA200"].iloc[-1])
+                df = df.assign(
+                    EMA20=df.get("Close").ewm(span=20, adjust=False).mean(),
+                    SMA50=df.get("Close").rolling(window=50).mean(),
+                    SMA200=df.get("Close").rolling(window=200).mean()
+                )
+                ema20 = float(df.get("EMA20").iat[-1])
+                sma50 = float(df.get("SMA50").iat[-1])
+                sma200 = float(df.get("SMA200").iat[-1])
                 if kapanis < sma200:
                     continue
 
-                df["ATR"] = hesapla_atr(df["High"], df["Low"], df["Close"])
-                df["ADX"] = hesapla_adx(df["High"], df["Low"], df["Close"])
-                df["MFI"] = hesapla_mfi(df["High"], df["Low"], df["Close"], df["Volume"])
+                df = df.assign(
+                    ATR=hesapla_atr(df.get("High"), df.get("Low"), df.get("Close")),
+                    ADX=hesapla_adx(df.get("High"), df.get("Low"), df.get("Close")),
+                    MFI=hesapla_mfi(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"))
+                )
 
-                atr = float(df["ATR"].iloc[-1])
-                adx = float(df["ADX"].iloc[-1])
-                mfi = float(df["MFI"].iloc[-1])
+                atr = float(df.get("ATR").iat[-1])
+                adx = float(df.get("ADX").iat[-1])
+                mfi = float(df.get("MFI").iat[-1])
 
-                macd, sig, hist = hesapla_macd(df["Close"])
-                df["BBL"], df["BBU"] = hesapla_bollinger(df["Close"])
-                bbu = float(df["BBU"].iloc[-1])
-                sk, sd = hesapla_stokastik(df["High"], df["Low"], df["Close"])
+                macd, sig, hist = hesapla_macd(df.get("Close"))
+                bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
+                df = df.assign(BBL=bbl, BBU=bbu_seri)
+                bbu = float(df.get("BBU").iat[-1])
+                sk, sd = hesapla_stokastik(df.get("High"), df.get("Low"), df.get("Close"))
 
                 al_alt = round(max(ema20 * 0.99, sma50), 2)
                 al_ust = round(kapanis + (atr * 0.5), 2)
@@ -231,13 +242,13 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
 
                 skor = 0
                 skor += 15 if hacim_x >= 2.0 else (10 if hacim_x >= 1.3 else 5)
-                if float(df["Volume"].iloc[-1]) > float(df["Volume"].iloc[-2]):
+                if float(df.get("Volume").iat[-1]) > float(df.get("Volume").iat[-2]):
                     skor += 5
                 skor += 18 if (kapanis > ema20 > sma50 > sma200) else 10
-                skor += 12 if (float(macd.iloc[-1]) > float(sig.iloc[-1])) else 0
+                skor += 12 if (float(macd.iat[-1]) > float(sig.iat[-1])) else 0
                 if 45 <= rsi <= 68:
                     skor += 15
-                if float(sk.iloc[-1]) > float(sd.iloc[-1]):
+                if float(sk.iat[-1]) > float(sd.iat[-1]):
                     skor += 10
                 if adx >= 25:
                     skor += 10
@@ -273,7 +284,7 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
                     "PD/DD": pd_y,
                     "Temettü(%)": tem_y
                 })
-                grafikler[sembol] = df
+                grafikler.update({sembol: df})
             except Exception:
                 pass
 
@@ -294,8 +305,8 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
 
             st.subheader(f"📊 En Yüksek Skorlu İlk {min(grafik_sayisi, len(df_sonuc))} Hisse Grafiği")
             for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-                sembol_tam = f"{satir['Hisse']}.IS"
-                fig = grafik_ciz(sembol_tam, grafikler[sembol_tam], satir, idx + 1)
+                sembol_tam = f"{satir.get('Hisse')}.IS"
+                fig = grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
                 st.pyplot(fig)
         else:
             st.warning("Kriterlere uygun hisse bulunamadı.")
