@@ -1,4 +1,4 @@
-app_kodu = '''import streamlit as st
+import streamlit as st
 import borsapy as bp
 import yfinance as yf
 import pandas as pd
@@ -122,7 +122,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     ax3.tick_params(colors='white')
     
     plt.tight_layout()
- col1, col2 = st.columns(2)
+    return fig
+    col1, col2 = st.columns(2)
 with col1:
     grafik_sayisi = st.slider("Çizilecek Grafik Sayısı", 3, 15, 5)
 with col2:
@@ -249,5 +250,4 @@ if st.button("🚀 Taramayı Başlat", use_container_width=True):
                 st.pyplot(fig)
         else:
             st.warning("Kriterlere uygun hisse bulunamadı.")
-'''
-   return fig
+
