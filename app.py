@@ -199,31 +199,30 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     fk_y, pd_y, tem_y = "-", "-", "-"
     if fk is not None and pd.notna(fk):
         fk_y = round(float(fk), 2)
-        skor += 8 if 0 < float(fk) <= 12 else 0
+        skor += 8 if 0 < float(fk) <= 12 else (4 if 12 < float(fk) <= 20 else 0)
     if pddd is not None and pd.notna(pddd):
         pd_y = round(float(pddd), 2)
-        skor += 5 if 0 < float(pddd) <= 2.5 else 0
     if tem is not None and pd.notna(tem):
         tem_y = round(float(tem), 2)
 
-    sonuc_dict = {
+    satir_bilgi = {
         "Hisse": temiz,
+        "Skor": min(skor, 100),
         "Bölge": bolge_durumu,
-        "Skor": skor,
         "Fiyat": round(kapanis, 2),
-        "Al Bölgesi": f"{al_alt} - {al_ust}",
-        "Stop-Loss": stop_loss,
-        "Sat Bölgesi": sat_bolgesi,
         "Getiri(%)": round(getiri, 2),
-        "Hacim(x)": round(hacim_x, 2),
+        "Al Bölgesi": f"{al_alt} - {al_ust}",
+        "Sat Bölgesi": sat_bolgesi,
+        "Stop-Loss": stop_loss,
         "RSI": round(rsi, 1),
         "MFI": round(mfi, 1),
         "ADX": round(adx, 1),
+        "Hacim(x)": round(hacim_x, 2),
         "F/K": fk_y,
         "PD/DD": pd_y,
         "Temettü(%)": tem_y
     }
-    return sonuc_dict, df
+    return satir_bilgi, df
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
@@ -260,7 +259,11 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     plt.tight_layout()
     return fig
 
-sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "⚖️ Çoklu Hisse Karşılaştırma & Al/Sat"))
+sekme1, sekme2, sekme3 = st.tabs((
+    "🔍 Genel Piyasa Taraması",
+    "🎯 Tekli Hisse Analizi",
+    "⚖️ Çoklu Hisse Karşılaştırma & Al/Sat"
+))
 
 with sekme1:
     with st.expander("⚙️ Tarama Kriterlerini Özelleştir (RSI, Hacim, F/K)", expanded=True):
@@ -340,8 +343,42 @@ with sekme1:
                     st.pyplot(fig)
             else:
                 st.warning("Seçtiğiniz kriterlere uygun hisse bulunamadı. Filtreleri biraz esnetip tekrar deneyebilirsiniz.")
-
 with sekme2:
+    st.subheader("🎯 Tekli Hisse Detaylı Teknik & Temel Analiz")
+    col_t1, col_t2 = st.columns((3, 1))
+    with col_t1:
+        tek_kod = st.text_input("Hisse Kodu Girin (Örn: THYAO)", value="THYAO", key="tek_hisse_input").upper().strip().replace(".IS", "")
+    with col_t2:
+        st.write("")
+        st.write("")
+        tek_analiz_buton = st.button("🔍 Hisseyi Analiz Et", use_container_width=True, key="tek_analiz_btn")
+
+    if tek_analiz_buton and tek_kod:
+        with st.spinner(f"{tek_kod} analiz ediliyor..."):
+            _, temel_veriler = liste_getir()
+            sembol_tam = f"{tek_kod}.IS"
+            tek_veri = yf.download(sembol_tam, period="1y", progress=False)
+            satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, tek_veri, temel_veriler, filtre_uygula=False)
+
+            if satir_bilgi is not None:
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Güncel Fiyat", f"{satir_bilgi.get('Fiyat')} TL", f"%{satir_bilgi.get('Getiri(%)')}")
+                m2.metric("Teknik Skor", f"{satir_bilgi.get('Skor')} / 100")
+                m3.metric("Durum / Bölge", f"{satir_bilgi.get('Bölge')}")
+                m4.metric("Stop-Loss", f"{satir_bilgi.get('Stop-Loss')} TL")
+
+                k1, k2, k3 = st.columns(3)
+                k1.info(f"**Al Bölgesi:** {satir_bilgi.get('Al Bölgesi')} TL")
+                k2.warning(f"**Sat Bölgesi:** {satir_bilgi.get('Sat Bölgesi')} TL")
+                k3.error(f"**Stop-Loss:** {satir_bilgi.get('Stop-Loss')} TL")
+
+                st.dataframe(pd.DataFrame([satir_bilgi]), use_container_width=True)
+                fig = grafik_ciz(sembol_tam, islenmis_df, satir_bilgi, 1)
+                st.pyplot(fig)
+            else:
+                st.error(f"'{tek_kod}' kodu için yeterli veri bulunamadı veya sembol hatalı.")
+
+with sekme3:
     st.subheader("⚖️ Hisseleri Yan Yana Karşılaştırın ve Al / Sat Noktalarını Görün")
     col_a, col_b = st.columns((3, 1))
     with col_a:
@@ -375,16 +412,12 @@ with sekme2:
                         st.info(f"**{bilgi.get('Hisse')}** ({bilgi.get('Bölge')})")
                         st.metric("Güncel Fiyat", f"{bilgi.get('Fiyat')} TL", f"%{bilgi.get('Getiri(%)')}")
                         st.write(f"**Al Bölgesi:** {bilgi.get('Al Bölgesi')}")
-                        st.write(f"**Sat Bölgesi:** {bilgi.get('Sat Bölgesi')} TL")
-                        st.write(f"**Stop-Loss:** {bilgi.get('Stop-Loss')} TL")
-                        st.write(f"**Skor:** {bilgi.get('Skor')} / 100")
+                        st.write(f"**Sat Bölgesi:** {bilgi.get('Sat Bölgesi')}")
+                        st.write(f"**Stop-Loss:** {bilgi.get('Stop-Loss')}")
+                        st.write(f"**Skor:** {bilgi.get('Skor')}")
 
-                st.markdown("### 📊 Karşılaştırmalı Teknik ve Temel Tablo")
-                df_karsilastir = pd.DataFrame(karsilastirma_sonuclari).sort_values(by="Skor", ascending=False).reset_index(drop=True)
-                st.dataframe(df_karsilastir, use_container_width=True)
-
-                st.markdown("### 📈 Hisse Grafikleri")
-                for idx, satir in enumerate(karsilastirma_sonuclari):
-                    sembol_tam = f"{satir.get('Hisse')}.IS"
-                    fig = grafik_ciz(sembol_tam, karsilastirma_grafikleri.get(sembol_tam), satir, idx + 1)
+                st.dataframe(pd.DataFrame(karsilastirma_sonuclari), use_container_width=True)
+                for idx, bilgi in enumerate(karsilastirma_sonuclari):
+                    sembol_tam = f"{bilgi.get('Hisse')}.IS"
+                    fig = grafik_ciz(sembol_tam, karsilastirma_grafikleri.get(sembol_tam), bilgi, idx + 1)
                     st.pyplot(fig)
