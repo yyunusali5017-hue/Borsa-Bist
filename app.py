@@ -110,10 +110,11 @@ def hibrit_veri_getir():
         for ul in soup.find_all("ul"):
             li_list = ul.find_all("li")
             if len(li_list) >= 4:
-                kod_aday = li_list[0].get_text(strip=True).upper()
+                kod_aday = li_list.pop(0).get_text(strip=True).upper()
                 if len(kod_aday) in (4, 5) and kod_aday.isalpha():
-                    fiyat_yerel = tr_sayi_cevir(li_list[1].get_text(strip=True))
-                    degisim_yerel = tr_sayi_cevir(li_list[3].get_text(strip=True))
+                    fiyat_yerel = tr_sayi_cevir(li_list.pop(0).get_text(strip=True))
+                    _ = li_list.pop(0)
+                    degisim_yerel = tr_sayi_cevir(li_list.pop(0).get_text(strip=True))
                     if fiyat_yerel is not None and fiyat_yerel > 0:
                         hisseler.add(f"{kod_aday}.IS")
                         guncel_piyasa.update({kod_aday: {'fiyat': fiyat_yerel, 'degisim': degisim_yerel, 'kaynak': 'BIST Yerel'}})
@@ -317,7 +318,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "⚖️ Çoklu Hisse Karşılaştırma & Al/Sat"))
+sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "🎯 Tek Hisse / Çoklu Hisse Arama & Al/Sat"))
 
 with sekme1:
     with st.expander("⚙️ Tarama Kriterlerini Özelleştir (RSI, Hacim, F/K)", expanded=True):
@@ -401,18 +402,19 @@ with sekme1:
                 st.warning("Seçtiğiniz kriterlere uygun hisse bulunamadı. Filtreleri biraz esnetip tekrar deneyebilirsiniz.")
 
 with sekme2:
-    st.subheader("⚖️ Hisseleri Yan Yana Karşılaştırın ve Al / Sat Noktalarını Görün")
+    st.subheader("🎯 Tek Hisse veya Çoklu Hisse Al / Sat ve Stop-Loss Sorgulama")
+    st.caption("Tek bir hisse için sadece kodunu yazın (Örn: THYAO). Birden fazla hisseyi karşılaştırmak için araya virgül koyun (Örn: THYAO, ASELS, GARAN).")
     col_a, col_b = st.columns((3, 1))
     with col_a:
-        aranan_kodlar = st.text_input("Hisse Kodlarını Virgülle Ayırarak Yazın (Örn: THYAO, ASELS, GARAN)", value="THYAO, ASELS, GARAN").upper()
+        aranan_kodlar = st.text_input("Hisse Kodu veya Kodları Girin", value="THYAO").upper()
     with col_b:
         st.write("")
         st.write("")
-        karsilastir_buton = st.button("🔎 Hisseleri Karşılaştır", use_container_width=True)
+        karsilastir_buton = st.button("🔎 Hisseyi Analiz Et", use_container_width=True)
 
     if karsilastir_buton and aranan_kodlar.strip():
         kod_listesi = list(dict.fromkeys((k.strip().replace(".IS", "") for k in aranan_kodlar.split(",") if k.strip())))
-        with st.spinner("Seçilen hisseler çoklu kaynaktan çekilip analiz ediliyor..."):
+        with st.spinner("Hisse verileri çoklu kaynaktan çekilip analiz ediliyor..."):
             _, temel_veriler, guncel_piyasa = hibrit_veri_getir()
             karsilastirma_sonuclari, karsilastirma_grafikleri = list(), {}
 
@@ -424,9 +426,24 @@ with sekme2:
                     karsilastirma_sonuclari.append(satir_bilgi)
                     karsilastirma_grafikleri.update({sembol_tam: islenmis_df})
                 else:
-                    st.warning(f"'{temiz_kod}' kodu için yeterli veri bulunamadı.")
+                    st.warning(f"'{temiz_kod}' kodu için yeterli veri bulunamadı. Kodu doğru yazdığınızdan emin olun.")
 
-            if karsilastirma_sonuclari:
+            if len(karsilastirma_sonuclari) == 1:
+                bilgi = karsilastirma_sonuclari.pop(0)
+                st.success(f"**{bilgi.get('Hisse')}** — {bilgi.get('Bölge')} (Kaynak: {bilgi.get('Kaynak')})")
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Güncel Fiyat", f"{bilgi.get('Fiyat')} TL", f"%{bilgi.get('Getiri(%)')}")
+                m2.metric("Al Bölgesi", bilgi.get("Al Bölgesi"))
+                m3.metric("Sat Bölgesi", f"{bilgi.get('Sat Bölgesi')} TL")
+                m4.metric("Stop-Loss", f"{bilgi.get('Stop-Loss')} TL")
+                m5.metric("Teknik Skor", f"{bilgi.get('Skor')} / 100")
+
+                st.dataframe(pd.DataFrame((bilgi,)), use_container_width=True)
+                sembol_tam = f"{bilgi.get('Hisse')}.IS"
+                fig = grafik_ciz(sembol_tam, karsilastirma_grafikleri.get(sembol_tam), bilgi, 1)
+                st.pyplot(fig)
+
+            elif len(karsilastirma_sonuclari) > 1:
                 st.markdown("### 📋 Yan Yana Özet Kartlar")
                 kart_sutunlari = st.columns(len(karsilastirma_sonuclari))
                 for sutun, bilgi in zip(kart_sutunlari, karsilastirma_sonuclari):
