@@ -11,8 +11,8 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-st.set_page_config(page_title="BIST Köklü Hisse & Al/Sat Bölgesi Tarama Robotu", layout="wide")
-st.title("📈 BIST Köklü Hisse & Al/Sat Bölgesi Tarama Robotu")
+st.set_page_config(page_title="BIST Hibrit Veri & Al/Sat Bölgesi Tarama Robotu", layout="wide")
+st.title("📈 BIST Çoklu Kaynak (Hibrit) & Al/Sat Bölgesi Tarama Robotu")
 
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -65,26 +65,65 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     mfi_orani = pozitif_toplam / negatif_toplam.replace(0, 1e-9)
     return 100 - (100 / (1 + mfi_orani))
 
-def liste_getir():
-    temel_sozluk, hisseler = {}, set()
+def tr_sayi_cevir(deger):
+    if deger is None or pd.isna(deger):
+        return None
+    if isinstance(deger, (int, float)):
+        return float(deger)
+    metin = str(deger).replace("%", "").replace("TL", "").strip()
+    if "," in metin and "." in metin:
+        metin = metin.replace(".", "").replace(",", ".")
+    elif "," in metin:
+        metin = metin.replace(",", ".")
     try:
-        for _, s in bp.screen_stocks().iterrows():
+        return float(metin)
+    except Exception:
+        return None
+
+def hibrit_veri_getir():
+    temel_sozluk, guncel_piyasa, hisseler = {}, {}, set()
+    headers = {"User-Agent": "Mozilla/5.0"}
+
+    try:
+        df_bp = bp.screen_stocks()
+        for _, s in df_bp.iterrows():
             kod = str(s.get('symbol', '')).strip().upper()
             if kod:
                 hisseler.add(f"{kod}.IS")
+                fiyat_bp = tr_sayi_cevir(s.get('close', s.get('price', s.get('last'))))
+                degisim_bp = tr_sayi_cevir(s.get('change', s.get('change_percent', s.get('daily_change'))))
+                if fiyat_bp is not None and fiyat_bp > 0:
+                    guncel_piyasa.update({kod: {'fiyat': fiyat_bp, 'degisim': degisim_bp, 'kaynak': 'Borsapy'}})
                 temel_sozluk.update({kod: {
-                    'fk': s.get('pe', s.get('criteria_7')),
-                    'pddd': s.get('pb', s.get('criteria_8')),
-                    'piyasa_degeri': s.get('market_cap', s.get('criteria_10')),
-                    'temettu': s.get('dividend_yield', s.get('criteria_9'))
+                    'fk': tr_sayi_cevir(s.get('pe', s.get('criteria_7'))),
+                    'pddd': tr_sayi_cevir(s.get('pb', s.get('criteria_8'))),
+                    'piyasa_degeri': tr_sayi_cevir(s.get('market_cap', s.get('criteria_10'))),
+                    'temettu': tr_sayi_cevir(s.get('dividend_yield', s.get('criteria_9')))
                 }})
     except Exception:
         pass
 
-    if not hisseler:
+    try:
+        url_bp = "https://hurriyet.com.tr"
+        resp = requests.get(url_bp, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for ul in soup.find_all("ul"):
+            li_list = ul.find_all("li")
+            if len(li_list) >= 4:
+                kod_aday = li_list[0].get_text(strip=True).upper()
+                if len(kod_aday) in (4, 5) and kod_aday.isalpha():
+                    fiyat_yerel = tr_sayi_cevir(li_list[1].get_text(strip=True))
+                    degisim_yerel = tr_sayi_cevir(li_list[3].get_text(strip=True))
+                    if fiyat_yerel is not None and fiyat_yerel > 0:
+                        hisseler.add(f"{kod_aday}.IS")
+                        guncel_piyasa.update({kod_aday: {'fiyat': fiyat_yerel, 'degisim': degisim_yerel, 'kaynak': 'BIST Yerel'}})
+    except Exception:
+        pass
+
+    if len(hisseler) < 50:
         try:
-            url = "https://isyatirim.com.tr"
-            soup = BeautifulSoup(requests.get(url, timeout=10).text, "html.parser")
+            url_is = "https://isyatirim.com.tr"
+            soup = BeautifulSoup(requests.get(url_is, headers=headers, timeout=10).text, "html.parser")
             for a in soup.find_all("a", href=True):
                 href = a.get("href", "")
                 if "hisse=" in href:
@@ -98,9 +137,8 @@ def liste_getir():
         yedek = ("THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK", "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL", "BIMAS", "SISE", "FROTO", "TOASO", "TCELL")
         hisseler = {f"{k}.IS" for k in yedek}
 
-    return sorted(list(hisseler)), temel_sozluk
-
-def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None):
+    return sorted(list(hisseler)), temel_sozluk, guncel_piyasa
+def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True, ayarlar=None):
     if ayarlar is None:
         ayarlar = {'min_rsi': 35, 'max_rsi': 85, 'min_hacim': 0.70, 'min_tl_hacim': 5_000_000, 'max_fk': 0, 'sma200_sarti': True}
 
@@ -112,13 +150,32 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     if len(df) < 205:
         return None, None
 
+    temiz = sembol.replace(".IS", "")
+    yerel_bilgi = guncel_piyasa.get(temiz, {})
+    yerel_fiyat = yerel_bilgi.get('fiyat')
+    yerel_degisim = yerel_bilgi.get('degisim')
+    veri_kaynagi = yerel_bilgi.get('kaynak', 'Yahoo Finance')
+
+    if yerel_fiyat is not None and yerel_fiyat > 0:
+        son_indeks = df.index[-1]
+        df.loc[son_indeks, "Close"] = yerel_fiyat
+        if yerel_fiyat > float(df.loc[son_indeks, "High"]):
+            df.loc[son_indeks, "High"] = yerel_fiyat
+        if yerel_fiyat < float(df.loc[son_indeks, "Low"]):
+            df.loc[son_indeks, "Low"] = yerel_fiyat
+
     kapanis = float(df.get("Close").iat[-1])
     acilis = float(df.get("Open").iat[-1])
     dun = float(df.get("Close").iat[-2])
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").tail(20).mean())
+    son_tarih = str(df.index[-1])[:10]
 
-    getiri = ((kapanis - dun) / dun) * 100
+    if yerel_degisim is not None:
+        getiri = float(yerel_degisim)
+    else:
+        getiri = ((kapanis - dun) / dun) * 100
+
     hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 0
 
     df = df.assign(
@@ -139,7 +196,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     adx = float(df.get("ADX").iat[-1])
     mfi = float(df.get("MFI").iat[-1])
 
-    temiz = sembol.replace(".IS", "")
     tv = temel_veriler.get(temiz, {})
     fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
 
@@ -199,30 +255,33 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None)
     fk_y, pd_y, tem_y = "-", "-", "-"
     if fk is not None and pd.notna(fk):
         fk_y = round(float(fk), 2)
-        skor += 8 if 0 < float(fk) <= 12 else (4 if 12 < float(fk) <= 20 else 0)
+        skor += 8 if 0 < float(fk) <= 12 else 0
     if pddd is not None and pd.notna(pddd):
         pd_y = round(float(pddd), 2)
+        skor += 5 if 0 < float(pddd) <= 2.5 else 0
     if tem is not None and pd.notna(tem):
         tem_y = round(float(tem), 2)
 
-    satir_bilgi = {
+    sonuc_dict = {
         "Hisse": temiz,
-        "Skor": min(skor, 100),
         "Bölge": bolge_durumu,
+        "Skor": skor,
         "Fiyat": round(kapanis, 2),
         "Getiri(%)": round(getiri, 2),
         "Al Bölgesi": f"{al_alt} - {al_ust}",
-        "Sat Bölgesi": sat_bolgesi,
         "Stop-Loss": stop_loss,
+        "Sat Bölgesi": sat_bolgesi,
+        "Hacim(x)": round(hacim_x, 2),
         "RSI": round(rsi, 1),
         "MFI": round(mfi, 1),
         "ADX": round(adx, 1),
-        "Hacim(x)": round(hacim_x, 2),
         "F/K": fk_y,
         "PD/DD": pd_y,
-        "Temettü(%)": tem_y
+        "Kaynak": veri_kaynagi,
+        "Son Mum": son_tarih
     }
-    return satir_bilgi, df
+    return sonuc_dict, df
+
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
@@ -258,12 +317,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-
-sekme1, sekme2, sekme3 = st.tabs((
-    "🔍 Genel Piyasa Taraması",
-    "🎯 Tekli Hisse Analizi",
-    "⚖️ Çoklu Hisse Karşılaştırma & Al/Sat"
-))
+sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "⚖️ Çoklu Hisse Karşılaştırma & Al/Sat"))
 
 with sekme1:
     with st.expander("⚙️ Tarama Kriterlerini Özelleştir (RSI, Hacim, F/K)", expanded=True):
@@ -289,14 +343,16 @@ with sekme1:
         'sma200_sarti': sma200_sarti
     }
 
-    if st.button("🚀 Taramayı Başlat", use_container_width=True):
-        with st.spinner("BIST verileri taranıyor ve teknik analiz yapılıyor..."):
-            hisseler, temel_veriler = liste_getir()
+    if st.button("🚀 Hibrit Taramayı Başlat", use_container_width=True):
+        with st.spinner("Çoklu kaynaklardan (Borsapy, BIST Yerel, Yahoo) veriler çekiliyor..."):
+            hisseler, temel_veriler, guncel_piyasa = hibrit_veri_getir()
+            st.info(f"Yerel piyasa kaynaklarından {len(guncel_piyasa)} hissenin kesinleşmiş son fiyatı eşleştirildi.")
+
             toplu_veri = {}
             for i in range(0, len(hisseler), 50):
                 grup = hisseler[slice(i, i + 50)]
                 try:
-                    veri = yf.download(grup, period="1y", group_by="ticker", progress=False, threads=True)
+                    veri = yf.download(grup, period="1y", group_by="ticker", auto_adjust=False, progress=False, threads=True)
                     for s in grup:
                         try:
                             if len(grup) == 1:
@@ -312,7 +368,7 @@ with sekme1:
             sonuclar, grafikler = list(), {}
             for sembol in hisseler:
                 try:
-                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, filtre_uygula=True, ayarlar=ayarlar_sozluk)
+                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, guncel_piyasa, filtre_uygula=True, ayarlar=ayarlar_sozluk)
                     if satir_bilgi is not None:
                         if sadece_al_bolgesi and "İdeal Al" not in satir_bilgi.get("Bölge", ""):
                             continue
@@ -328,11 +384,11 @@ with sekme1:
 
                 buffer = io.BytesIO()
                 with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                    df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Tarama')
+                    df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Hibrit_Tarama')
                 st.download_button(
                     "📥 Excel Olarak İndir",
                     data=buffer.getvalue(),
-                    file_name="bist_tarama_sonuclari.xlsx",
+                    file_name="bist_hibrit_tarama.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
 
@@ -343,42 +399,8 @@ with sekme1:
                     st.pyplot(fig)
             else:
                 st.warning("Seçtiğiniz kriterlere uygun hisse bulunamadı. Filtreleri biraz esnetip tekrar deneyebilirsiniz.")
+
 with sekme2:
-    st.subheader("🎯 Tekli Hisse Detaylı Teknik & Temel Analiz")
-    col_t1, col_t2 = st.columns((3, 1))
-    with col_t1:
-        tek_kod = st.text_input("Hisse Kodu Girin (Örn: THYAO)", value="THYAO", key="tek_hisse_input").upper().strip().replace(".IS", "")
-    with col_t2:
-        st.write("")
-        st.write("")
-        tek_analiz_buton = st.button("🔍 Hisseyi Analiz Et", use_container_width=True, key="tek_analiz_btn")
-
-    if tek_analiz_buton and tek_kod:
-        with st.spinner(f"{tek_kod} analiz ediliyor..."):
-            _, temel_veriler = liste_getir()
-            sembol_tam = f"{tek_kod}.IS"
-            tek_veri = yf.download(sembol_tam, period="1y", progress=False)
-            satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, tek_veri, temel_veriler, filtre_uygula=False)
-
-            if satir_bilgi is not None:
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Güncel Fiyat", f"{satir_bilgi.get('Fiyat')} TL", f"%{satir_bilgi.get('Getiri(%)')}")
-                m2.metric("Teknik Skor", f"{satir_bilgi.get('Skor')} / 100")
-                m3.metric("Durum / Bölge", f"{satir_bilgi.get('Bölge')}")
-                m4.metric("Stop-Loss", f"{satir_bilgi.get('Stop-Loss')} TL")
-
-                k1, k2, k3 = st.columns(3)
-                k1.info(f"**Al Bölgesi:** {satir_bilgi.get('Al Bölgesi')} TL")
-                k2.warning(f"**Sat Bölgesi:** {satir_bilgi.get('Sat Bölgesi')} TL")
-                k3.error(f"**Stop-Loss:** {satir_bilgi.get('Stop-Loss')} TL")
-
-                st.dataframe(pd.DataFrame([satir_bilgi]), use_container_width=True)
-                fig = grafik_ciz(sembol_tam, islenmis_df, satir_bilgi, 1)
-                st.pyplot(fig)
-            else:
-                st.error(f"'{tek_kod}' kodu için yeterli veri bulunamadı veya sembol hatalı.")
-
-with sekme3:
     st.subheader("⚖️ Hisseleri Yan Yana Karşılaştırın ve Al / Sat Noktalarını Görün")
     col_a, col_b = st.columns((3, 1))
     with col_a:
@@ -390,14 +412,14 @@ with sekme3:
 
     if karsilastir_buton and aranan_kodlar.strip():
         kod_listesi = list(dict.fromkeys((k.strip().replace(".IS", "") for k in aranan_kodlar.split(",") if k.strip())))
-        with st.spinner("Seçilen hisseler analiz ediliyor..."):
-            _, temel_veriler = liste_getir()
+        with st.spinner("Seçilen hisseler çoklu kaynaktan çekilip analiz ediliyor..."):
+            _, temel_veriler, guncel_piyasa = hibrit_veri_getir()
             karsilastirma_sonuclari, karsilastirma_grafikleri = list(), {}
 
             for temiz_kod in kod_listesi:
                 sembol_tam = f"{temiz_kod}.IS"
-                tek_veri = yf.download(sembol_tam, period="1y", progress=False)
-                satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, tek_veri, temel_veriler, filtre_uygula=False)
+                tek_veri = yf.download(sembol_tam, period="1y", auto_adjust=False, progress=False)
+                satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, tek_veri, temel_veriler, guncel_piyasa, filtre_uygula=False)
                 if satir_bilgi is not None:
                     karsilastirma_sonuclari.append(satir_bilgi)
                     karsilastirma_grafikleri.update({sembol_tam: islenmis_df})
@@ -412,12 +434,16 @@ with sekme3:
                         st.info(f"**{bilgi.get('Hisse')}** ({bilgi.get('Bölge')})")
                         st.metric("Güncel Fiyat", f"{bilgi.get('Fiyat')} TL", f"%{bilgi.get('Getiri(%)')}")
                         st.write(f"**Al Bölgesi:** {bilgi.get('Al Bölgesi')}")
-                        st.write(f"**Sat Bölgesi:** {bilgi.get('Sat Bölgesi')}")
-                        st.write(f"**Stop-Loss:** {bilgi.get('Stop-Loss')}")
-                        st.write(f"**Skor:** {bilgi.get('Skor')}")
+                        st.write(f"**Sat Bölgesi:** {bilgi.get('Sat Bölgesi')} TL")
+                        st.write(f"**Stop-Loss:** {bilgi.get('Stop-Loss')} TL")
+                        st.write(f"**Skor:** {bilgi.get('Skor')} / 100")
 
-                st.dataframe(pd.DataFrame(karsilastirma_sonuclari), use_container_width=True)
-                for idx, bilgi in enumerate(karsilastirma_sonuclari):
-                    sembol_tam = f"{bilgi.get('Hisse')}.IS"
-                    fig = grafik_ciz(sembol_tam, karsilastirma_grafikleri.get(sembol_tam), bilgi, idx + 1)
+                st.markdown("### 📊 Karşılaştırmalı Teknik ve Temel Tablo")
+                df_karsilastir = pd.DataFrame(karsilastirma_sonuclari).sort_values(by="Skor", ascending=False).reset_index(drop=True)
+                st.dataframe(df_karsilastir, use_container_width=True)
+
+                st.markdown("### 📈 Hisse Grafikleri")
+                for idx, satir in enumerate(karsilastirma_sonuclari):
+                    sembol_tam = f"{satir.get('Hisse')}.IS"
+                    fig = grafik_ciz(sembol_tam, karsilastirma_grafikleri.get(sembol_tam), satir, idx + 1)
                     st.pyplot(fig)
