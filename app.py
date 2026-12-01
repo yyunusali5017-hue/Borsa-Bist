@@ -100,6 +100,123 @@ def liste_getir():
 
     return sorted(list(hisseler)), temel_sozluk
 
+def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True):
+    if df is None or df.empty:
+        return None, None
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    df = df.dropna(subset=('Close', 'High', 'Low', 'Open', 'Volume')).copy()
+    if len(df) < 205:
+        return None, None
+
+    kapanis = float(df.get("Close").iat[-1])
+    acilis = float(df.get("Open").iat[-1])
+    dun = float(df.get("Close").iat[-2])
+    bugun_h = float(df.get("Volume").iat[-1])
+    ort_h20 = float(df.get("Volume").tail(20).mean())
+
+    getiri = ((kapanis - dun) / dun) * 100
+    hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 0
+
+    df = df.assign(
+        RSI=hesapla_rsi(df.get("Close")),
+        EMA20=df.get("Close").ewm(span=20, adjust=False).mean(),
+        SMA50=df.get("Close").rolling(window=50).mean(),
+        SMA200=df.get("Close").rolling(window=200).mean(),
+        ATR=hesapla_atr(df.get("High"), df.get("Low"), df.get("Close")),
+        ADX=hesapla_adx(df.get("High"), df.get("Low"), df.get("Close")),
+        MFI=hesapla_mfi(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"))
+    )
+
+    rsi = float(df.get("RSI").iat[-1])
+    ema20 = float(df.get("EMA20").iat[-1])
+    sma50 = float(df.get("SMA50").iat[-1])
+    sma200 = float(df.get("SMA200").iat[-1])
+    atr = float(df.get("ATR").iat[-1])
+    adx = float(df.get("ADX").iat[-1])
+    mfi = float(df.get("MFI").iat[-1])
+
+    if filtre_uygula:
+        if (kapanis * ort_h20) < 5_000_000:
+            return None, None
+        if getiri < -0.5 and kapanis < acilis:
+            return None, None
+        if hacim_x < 0.70:
+            return None, None
+        if pd.isna(rsi) or rsi < 35:
+            return None, None
+        if kapanis < sma200:
+            return None, None
+
+    macd, sig, _ = hesapla_macd(df.get("Close"))
+    bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
+    df = df.assign(BBL=bbl, BBU=bbu_seri)
+    bbu = float(df.get("BBU").iat[-1])
+    sk, sd = hesapla_stokastik(df.get("High"), df.get("Low"), df.get("Close"))
+
+    al_alt = round(max(ema20 * 0.99, sma50), 2)
+    al_ust = round(kapanis + (atr * 0.5), 2)
+    stop_loss = round(kapanis - (atr * 1.5), 2)
+    sat_bolgesi = round(max(bbu, kapanis + (atr * 2.5)), 2)
+
+    if kapanis < sma200:
+        bolge_durumu = "🔴 Ana Trend Altı (SMA200 Altı)"
+    elif rsi >= 70 or mfi >= 80:
+        bolge_durumu = "⚠️ Sat / Aşırı Alım Bölgesi"
+    elif (kapanis <= ema20 * 1.03) and (rsi <= 62):
+        bolge_durumu = "🟢 İdeal Al Bölgesi"
+    else:
+        bolge_durumu = "🔵 Trend Takip Bölgesi"
+
+    temiz = sembol.replace(".IS", "")
+    tv = temel_veriler.get(temiz, {})
+    fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
+
+    skor = 0
+    skor += 15 if hacim_x >= 2.0 else (10 if hacim_x >= 1.3 else 5)
+    if float(df.get("Volume").iat[-1]) > float(df.get("Volume").iat[-2]):
+        skor += 5
+    skor += 18 if (kapanis > ema20 > sma50 > sma200) else (10 if kapanis > sma200 else 0)
+    skor += 12 if (float(macd.iat[-1]) > float(sig.iat[-1])) else 0
+    if 45 <= rsi <= 68:
+        skor += 15
+    if float(sk.iat[-1]) > float(sd.iat[-1]):
+        skor += 10
+    if adx >= 25:
+        skor += 10
+    elif adx >= 20:
+        skor += 5
+    if 45 <= mfi <= 75:
+        skor += 10
+
+    fk_y, pd_y, tem_y = "-", "-", "-"
+    if fk is not None and pd.notna(fk):
+        fk_y = round(float(fk), 2)
+        skor += 8 if 0 < float(fk) <= 12 else 0
+    if pddd is not None and pd.notna(pddd):
+        pd_y = round(float(pddd), 2)
+        skor += 5 if 0 < float(pddd) <= 2.5 else 0
+    if tem is not None and pd.notna(tem):
+        tem_y = round(float(tem), 2)
+
+    sonuc_dict = {
+        "Hisse": temiz,
+        "Bölge": bolge_durumu,
+        "Skor": skor,
+        "Fiyat": round(kapanis, 2),
+        "Al Bölgesi": f"{al_alt} - {al_ust}",
+        "Stop-Loss": stop_loss,
+        "Sat Bölgesi": sat_bolgesi,
+        "Getiri(%)": round(getiri, 2),
+        "Hacim(x)": round(hacim_x, 2),
+        "RSI": round(rsi, 1),
+        "MFI": round(mfi, 1),
+        "ADX": round(adx, 1),
+        "F/K": fk_y,
+        "PD/DD": pd_y,
+        "Temettü(%)": tem_y
+    }
+    return sonuc_dict, df
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
@@ -135,178 +252,99 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-col1, col2 = st.columns(2)
-with col1:
-    grafik_sayisi = st.slider("Çizilecek Grafik Sayısı", min_value=1, max_value=20, value=5)
-with col2:
-    sadece_al_bolgesi = st.checkbox("Sadece İdeal Al Bölgesindeki Hisseleri Göster", value=False)
 
-if st.button("🚀 Taramayı Başlat", use_container_width=True):
-    with st.spinner("BIST verileri taranıyor ve teknik analiz yapılıyor..."):
-        hisseler, temel_veriler = liste_getir()
-        toplu_veri = {}
-        for i in range(0, len(hisseler), 50):
-            grup = hisseler[slice(i, i + 50)]
-            try:
-                veri = yf.download(grup, period="1y", group_by="ticker", progress=False, threads=True)
-                for s in grup:
-                    try:
-                        if len(grup) == 1:
-                            toplu_veri.update({s: veri})
-                        else:
-                            toplu_veri.update({s: veri.get(s)})
-                    except Exception:
-                        pass
-            except Exception:
-                pass
-            time.sleep(0.3)
+sekme1, sekme2 = st.tabs(("🔍 Genel Piyasa Taraması", "🎯 Tekil Hisse Al/Sat Sorgulama"))
 
-        sonuclar, grafikler = list(), {}
-        for sembol in hisseler:
-            try:
-                df = toplu_veri.get(sembol)
-                if df is None or df.empty:
-                    continue
-                if isinstance(df.columns, pd.MultiIndex):
-                    df.columns = df.columns.get_level_values(0)
-                df = df.dropna(subset=('Close', 'High', 'Low', 'Open', 'Volume'))
-                if len(df) < 240:
-                    continue
+with sekme1:
+    col1, col2 = st.columns(2)
+    with col1:
+        grafik_sayisi = st.slider("Çizilecek Grafik Sayısı", min_value=1, max_value=20, value=5)
+    with col2:
+        sadece_al_bolgesi = st.checkbox("Sadece İdeal Al Bölgesindeki Hisseleri Göster", value=False)
 
-                kapanis = float(df.get("Close").iat[-1])
-                acilis = float(df.get("Open").iat[-1])
-                dun = float(df.get("Close").iat[-2])
-                bugun_h = float(df.get("Volume").iat[-1])
-                ort_h20 = float(df.get("Volume").tail(20).mean())
-                if (kapanis * ort_h20) < 5_000_000:
-                    continue
+    if st.button("🚀 Taramayı Başlat", use_container_width=True):
+        with st.spinner("BIST verileri taranıyor ve teknik analiz yapılıyor..."):
+            hisseler, temel_veriler = liste_getir()
+            toplu_veri = {}
+            for i in range(0, len(hisseler), 50):
+                grup = hisseler[slice(i, i + 50)]
+                try:
+                    veri = yf.download(grup, period="1y", group_by="ticker", progress=False, threads=True)
+                    for s in grup:
+                        try:
+                            if len(grup) == 1:
+                                toplu_veri.update({s: veri})
+                            else:
+                                toplu_veri.update({s: veri.get(s)})
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                time.sleep(0.3)
 
-                getiri = ((kapanis - dun) / dun) * 100
-                if getiri < -0.5 and kapanis < acilis:
-                    continue
+            sonuclar, grafikler = list(), {}
+            for sembol in hisseler:
+                try:
+                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, filtre_uygula=True)
+                    if satir_bilgi is not None:
+                        if sadece_al_bolgesi and "İdeal Al" not in satir_bilgi.get("Bölge", ""):
+                            continue
+                        sonuclar.append(satir_bilgi)
+                        grafikler.update({sembol: islenmis_df})
+                except Exception:
+                    pass
 
-                hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 0
-                if hacim_x < 0.70:
-                    continue
+            if sonuclar:
+                df_sonuc = pd.DataFrame(sonuclar).sort_values(by="Skor", ascending=False).reset_index(drop=True)
+                st.success(f"Tarama tamamlandı! Kriterlere uygun {len(df_sonuc)} hisse bulundu.")
+                st.dataframe(df_sonuc, use_container_width=True)
 
-                df = df.assign(RSI=hesapla_rsi(df.get("Close")))
-                rsi = float(df.get("RSI").iat[-1])
-                if pd.isna(rsi) or rsi < 35:
-                    continue
-
-                df = df.assign(
-                    EMA20=df.get("Close").ewm(span=20, adjust=False).mean(),
-                    SMA50=df.get("Close").rolling(window=50).mean(),
-                    SMA200=df.get("Close").rolling(window=200).mean()
-                )
-                ema20 = float(df.get("EMA20").iat[-1])
-                sma50 = float(df.get("SMA50").iat[-1])
-                sma200 = float(df.get("SMA200").iat[-1])
-                if kapanis < sma200:
-                    continue
-
-                df = df.assign(
-                    ATR=hesapla_atr(df.get("High"), df.get("Low"), df.get("Close")),
-                    ADX=hesapla_adx(df.get("High"), df.get("Low"), df.get("Close")),
-                    MFI=hesapla_mfi(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"))
+                buffer = io.BytesIO()
+                with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                    df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Tarama')
+                st.download_button(
+                    "📥 Excel Olarak İndir",
+                    data=buffer.getvalue(),
+                    file_name="bist_tarama_sonuclari.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
 
-                atr = float(df.get("ATR").iat[-1])
-                adx = float(df.get("ADX").iat[-1])
-                mfi = float(df.get("MFI").iat[-1])
+                st.subheader(f"📊 En Yüksek Skorlu İlk {min(grafik_sayisi, len(df_sonuc))} Hisse Grafiği")
+                for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+                    sembol_tam = f"{satir.get('Hisse')}.IS"
+                    fig = grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
+                    st.pyplot(fig)
+            else:
+                st.warning("Kriterlere uygun hisse bulunamadı.")
 
-                macd, sig, hist = hesapla_macd(df.get("Close"))
-                bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
-                df = df.assign(BBL=bbl, BBU=bbu_seri)
-                bbu = float(df.get("BBU").iat[-1])
-                sk, sd = hesapla_stokastik(df.get("High"), df.get("Low"), df.get("Close"))
+with sekme2:
+    st.subheader("🎯 İstediğiniz Hissenin Al / Sat ve Stop-Loss Seviyelerini Görün")
+    col_a, col_b = st.columns((3, 1))
+    with col_a:
+        aranan_kod = st.text_input("Hisse Kodunu Girin (Örn: THYAO, ASELS, EREGL)", value="THYAO").strip().upper()
+    with col_b:
+        st.write("")
+        st.write("")
+        sorgula_buton = st.button("🔎 Hisseyi Analiz Et", use_container_width=True)
 
-                al_alt = round(max(ema20 * 0.99, sma50), 2)
-                al_ust = round(kapanis + (atr * 0.5), 2)
-                stop_loss = round(kapanis - (atr * 1.5), 2)
-                sat_bolgesi = round(max(bbu, kapanis + (atr * 2.5)), 2)
+    if sorgula_buton and aranan_kod:
+        temiz_kod = aranan_kod.replace(".IS", "")
+        sembol_tam = f"{temiz_kod}.IS"
+        with st.spinner(f"{temiz_kod} verileri çekiliyor ve analiz ediliyor..."):
+            _, temel_veriler = liste_getir()
+            tek_veri = yf.download(sembol_tam, period="1y", progress=False)
+            satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, tek_veri, temel_veriler, filtre_uygula=False)
 
-                if rsi >= 70 or mfi >= 80:
-                    bolge_durumu = "⚠️ Sat / Aşırı Alım Bölgesi"
-                elif (kapanis <= ema20 * 1.03) and (rsi <= 62):
-                    bolge_durumu = "🟢 İdeal Al Bölgesi"
-                else:
-                    bolge_durumu = "🔵 Trend Takip Bölgesi"
+            if satir_bilgi is not None:
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Güncel Fiyat", f"{satir_bilgi.get('Fiyat')} TL", f"%{satir_bilgi.get('Getiri(%)')}")
+                m2.metric("Al Bölgesi", satir_bilgi.get("Al Bölgesi"))
+                m3.metric("Sat Bölgesi", f"{satir_bilgi.get('Sat Bölgesi')} TL")
+                m4.metric("Stop-Loss", f"{satir_bilgi.get('Stop-Loss')} TL")
+                m5.metric("Teknik Skor", f"{satir_bilgi.get('Skor')} / 100")
 
-                if sadece_al_bolgesi and "İdeal Al" not in bolge_durumu:
-                    continue
-
-                temiz = sembol.replace(".IS", "")
-                tv = temel_veriler.get(temiz, {})
-                fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
-
-                skor = 0
-                skor += 15 if hacim_x >= 2.0 else (10 if hacim_x >= 1.3 else 5)
-                if float(df.get("Volume").iat[-1]) > float(df.get("Volume").iat[-2]):
-                    skor += 5
-                skor += 18 if (kapanis > ema20 > sma50 > sma200) else 10
-                skor += 12 if (float(macd.iat[-1]) > float(sig.iat[-1])) else 0
-                if 45 <= rsi <= 68:
-                    skor += 15
-                if float(sk.iat[-1]) > float(sd.iat[-1]):
-                    skor += 10
-                if adx >= 25:
-                    skor += 10
-                elif adx >= 20:
-                    skor += 5
-                if 45 <= mfi <= 75:
-                    skor += 10
-
-                fk_y, pd_y, tem_y = "-", "-", "-"
-                if fk is not None and pd.notna(fk):
-                    fk_y = round(float(fk), 2)
-                    skor += 8 if 0 < float(fk) <= 12 else 0
-                if pddd is not None and pd.notna(pddd):
-                    pd_y = round(float(pddd), 2)
-                    skor += 5 if 0 < float(pddd) <= 2.5 else 0
-                if tem is not None and pd.notna(tem):
-                    tem_y = round(float(tem), 2)
-
-                sonuclar.append({
-                    "Hisse": temiz,
-                    "Bölge": bolge_durumu,
-                    "Skor": skor,
-                    "Fiyat": round(kapanis, 2),
-                    "Al Bölgesi": f"{al_alt} - {al_ust}",
-                    "Stop-Loss": stop_loss,
-                    "Sat Bölgesi": sat_bolgesi,
-                    "Getiri(%)": round(getiri, 2),
-                    "Hacim(x)": round(hacim_x, 2),
-                    "RSI": round(rsi, 1),
-                    "MFI": round(mfi, 1),
-                    "ADX": round(adx, 1),
-                    "F/K": fk_y,
-                    "PD/DD": pd_y,
-                    "Temettü(%)": tem_y
-                })
-                grafikler.update({sembol: df})
-            except Exception:
-                pass
-
-        if sonuclar:
-            df_sonuc = pd.DataFrame(sonuclar).sort_values(by="Skor", ascending=False).reset_index(drop=True)
-            st.success(f"Tarama tamamlandı! Kriterlere uygun {len(df_sonuc)} hisse bulundu.")
-            st.dataframe(df_sonuc, use_container_width=True)
-
-            buffer = io.BytesIO()
-            with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Tarama')
-            st.download_button(
-                "📥 Excel Olarak İndir",
-                data=buffer.getvalue(),
-                file_name="bist_tarama_sonuclari.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
-
-            st.subheader(f"📊 En Yüksek Skorlu İlk {min(grafik_sayisi, len(df_sonuc))} Hisse Grafiği")
-            for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-                sembol_tam = f"{satir.get('Hisse')}.IS"
-                fig = grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
+                st.dataframe(pd.DataFrame((satir_bilgi,)), use_container_width=True)
+                fig = grafik_ciz(sembol_tam, islenmis_df, satir_bilgi, 1)
                 st.pyplot(fig)
-        else:
-            st.warning("Kriterlere uygun hisse bulunamadı.")
+            else:
+                st.error(f"'{temiz_kod}' kodlu hisse için yeterli veri bulunamadı. Hisse kodunu doğru yazdığınızdan emin olun.")
