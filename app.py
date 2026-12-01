@@ -84,7 +84,6 @@ def hibrit_veri_getir():
     temel_sozluk, guncel_piyasa, hisseler = {}, {}, set()
     headers = {"User-Agent": "Mozilla/5.0"}
 
-    # 1. Kaynak: borsapy temel ve tarama verisi
     try:
         df_bp = bp.screen_stocks()
         for _, s in df_bp.iterrows():
@@ -104,7 +103,6 @@ def hibrit_veri_getir():
     except Exception:
         pass
 
-    # 2. Kaynak: İş Yatırım güncel tablo (Fiyat ve Günlük Değişim % için güvenilir kaynak)
     try:
         url_is = "https://isyatirim.com.tr"
         resp = requests.get(url_is, headers=headers, timeout=10)
@@ -154,23 +152,38 @@ def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True
     yerel_degisim = yerel_bilgi.get('degisim')
     veri_kaynagi = yerel_bilgi.get('kaynak', '')
 
-    # Yerel kaynakta yoksa yfinance fast_info üzerinden resmi kapanış ve önceki kapanışı doğrula
+    # 1. Öncelik: borsapy fast_info üzerinden son fiyat ve resmi önceki kapanış ile kesin yüzdelik
+    try:
+        fi_bp = bp.Ticker(temiz).fast_info
+        son_bp = fi_bp.get('last_price')
+        onceki_bp = fi_bp.get('previous_close')
+        if son_bp is not None and float(son_bp) > 0:
+            yerel_fiyat = float(son_bp)
+            if onceki_bp is not None and float(onceki_bp) > 0:
+                yerel_degisim = ((yerel_fiyat - float(onceki_bp)) / float(onceki_bp)) * 100
+                veri_kaynagi = 'Borsapy Kesin Kapanış'
+    except Exception:
+        pass
+
+    # 2. Öncelik: Eğer hala eksikse Yahoo fast_info kontrolü
     if yerel_fiyat is None or yerel_degisim is None:
         try:
-            fi = yf.Ticker(sembol).fast_info
-            son_f = fi.get('lastPrice', fi.get('last_price'))
-            onceki_k = fi.get('previousClose', fi.get('previous_close'))
+            fi_yf = yf.Ticker(sembol).fast_info
+            son_f = fi_yf.get('lastPrice', fi_yf.get('last_price'))
+            onceki_k = fi_yf.get('previousClose', fi_yf.get('previous_close'))
             if son_f is not None and float(son_f) > 0:
-                yerel_fiyat = float(son_f)
-                if onceki_k is not None and float(onceki_k) > 0:
+                if yerel_fiyat is None:
+                    yerel_fiyat = float(son_f)
+                if yerel_degisim is None and onceki_k is not None and float(onceki_k) > 0:
                     yerel_degisim = ((yerel_fiyat - float(onceki_k)) / float(onceki_k)) * 100
-                veri_kaynagi = 'Yahoo Resmi Kapanış'
+                if not veri_kaynagi:
+                    veri_kaynagi = 'Yahoo Resmi Kapanış'
         except Exception:
             if not veri_kaynagi:
                 veri_kaynagi = 'Yahoo Günlük'
 
     if yerel_fiyat is not None and yerel_fiyat > 0:
-        son_indeks = df.index[-1]
+        son_indeks = df.index.max()
         df.loc[son_indeks, "Close"] = yerel_fiyat
         if yerel_fiyat > float(df.loc[son_indeks, "High"]):
             df.loc[son_indeks, "High"] = yerel_fiyat
@@ -182,7 +195,7 @@ def hisse_analiz_et(sembol, df, temel_veriler, guncel_piyasa, filtre_uygula=True
     dun = float(df.get("Close").iat[-2])
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").tail(20).mean())
-    son_tarih = str(df.index[-1])[:10]
+    son_tarih = str(df.index.max())[:10]
 
     if yerel_degisim is not None:
         getiri = float(yerel_degisim)
