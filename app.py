@@ -11,8 +11,8 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-st.set_page_config(page_title="BIST Standart & Çoklu Vade Tarama Robotu", layout="wide")
-st.title("📈 BIST Günlük / Orta / Uzun Vade Hisse Tarama Robotu")
+st.set_page_config(page_title="BIST Standart & Portföy Alarm Robotu", layout="wide")
+st.title("📈 BIST Günlük / Orta / Uzun Vade & Portföy Robotu")
 
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -134,7 +134,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     if len(df) < 205:
         return None, None
 
-    # 1. Öncelik: Canlı tarama tablosundan veya anlık kaynaktan gelen fiyat & değişim
     canli_fiyat = None
     canli_degisim = None
     resmi_onceki = None
@@ -160,7 +159,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         canli_fiyat = float(manuel_fiyat)
         canli_degisim = None
 
-    # Grafiğin son mumunu canlı fiyatla senkronize et
     tablo_son_fiyat = float(df.get("Close").iat[-1])
     if canli_fiyat is not None and abs(canli_fiyat - tablo_son_fiyat) > 0.001:
         son_indeks = df.index.max()
@@ -172,7 +170,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
 
     kapanis = float(df.get("Close").iat[-1])
 
-    # Yüzdelik getiri hesabı (Önce canlı değişim, yoksa resmi önceki kapanış)
     if canli_degisim is not None and manuel_fiyat == 0.0:
         getiri = canli_degisim
     elif resmi_onceki is not None and resmi_onceki > 0:
@@ -185,7 +182,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
     hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
 
-    # Standart İndikatörler
     df = df.assign(
         RSI=hesapla_rsi(df.get("Close"), 14),
         EMA9=df.get("Close").ewm(span=9, adjust=False).mean(),
@@ -206,10 +202,9 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     adx = float(df.get("ADX").iat[-1])
     mfi = float(df.get("MFI").iat[-1])
 
-    fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
+    fk, pddd = tv.get('fk'), tv.get('pddd')
     vade = ayarlar.get('vade', 'Orta Vade')
 
-    # VADE BAZLI FİLTRELEME
     if filtre_uygula:
         if (kapanis * ort_h20) < ayarlar.get('min_tl_hacim', 5_000_000):
             return None, None
@@ -231,7 +226,7 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
             if fk is None or pd.isna(fk) or float(fk) <= 0 or float(fk) > max_fk:
                 return None, None
 
-    macd, sig, hist = hesapla_macd(df.get("Close"))
+    macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
     bbu = float(df.get("BBU").iat[-1])
@@ -240,7 +235,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     macd_son, sig_son = float(macd.iat[-1]), float(sig.iat[-1])
     sk_son, sd_son = float(sk.iat[-1]), float(sd.iat[-1])
 
-    # VADE BAZLI AL / STOP-LOSS / HEDEF SEVİYELERİ
     if vade == "Günlük Al-Sat":
         al_alt = round(min(ema9, ema21) * 0.995, 2)
         al_ust = round(max(ema9, kapanis) * 1.003, 2)
@@ -253,14 +247,13 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         stop_loss = round(kapanis - (atr * 1.6), 2)
         hedef_1 = round(kapanis + (atr * 2.4), 2)
         hedef_2 = round(max(bbu, kapanis + (atr * 3.5)), 2)
-    else:  # Uzun Vade
+    else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
         al_ust = round(kapanis + (atr * 0.6), 2)
         stop_loss = round(kapanis - (atr * 2.2), 2)
         hedef_1 = round(kapanis + (atr * 3.5), 2)
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.0)), 2)
 
-    # SİNYAL KARARI
     al_onay = sum([
         kapanis > ema21,
         macd_son > sig_son,
@@ -280,7 +273,6 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     else:
         karar = "⚪ İZLE / NÖTR"
 
-    # SKORLAMA
     skor = 0
     skor += 15 if hacim_x >= 1.5 else (10 if hacim_x >= 1.0 else 5)
     skor += 20 if (kapanis > ema9 > ema21 > sma50 > sma200) else (12 if kapanis > sma50 else 5)
@@ -379,17 +371,18 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     plt.tight_layout()
     return fig
 
-sekme1, sekme2, sekme3 = st.tabs(("🔍 Genel Piyasa Taraması", "🎯 Tekil Hisse Analizi", "⚖️ Hisse Kıyaslama"))
+sekme1, sekme2, sekme3, sekme4 = st.tabs((
+    "🔍 Genel Piyasa Taraması",
+    "🎯 Tekil Hisse Analizi",
+    "⚖️ Hisse Kıyaslama",
+    "💼 Portföy & Alarm"
+))
 
 with sekme1:
     with st.expander("⚙️ Vade Seçimi ve Standart Tarama Kriterleri", expanded=True):
         f1, f2, f3 = st.columns(3)
         with f1:
-            vade_secimi = st.selectbox(
-                "İşlem Vadesi Seçin",
-                options=["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
-                index=1
-            )
+            vade_secimi = st.selectbox("İşlem Vadesi Seçin", options=["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=1)
             trend_sarti = st.checkbox("Vade Trend Şartını Uygula (EMA/SMA Üzeri)", value=True)
             sadece_al_bolgesi = st.checkbox("Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster", value=False)
         with f2:
@@ -423,10 +416,7 @@ with sekme1:
                     veri = yf.download(grup, period="1y", group_by="ticker", auto_adjust=False, progress=False, threads=True)
                     for s in grup:
                         try:
-                            if len(grup) == 1:
-                                toplu_veri.update({s: veri})
-                            else:
-                                toplu_veri.update({s: veri.get(s)})
+                            toplu_veri.update({s: veri if len(grup) == 1 else veri.get(s)})
                         except Exception:
                             pass
                 except Exception:
@@ -520,6 +510,7 @@ with sekme2:
                 st.pyplot(grafik_ciz(sembol_tek, islenmis_df, bilgi, 1))
             else:
                 st.error(f"'{temiz_tek}' kodu için yeterli veri bulunamadı.")
+
 with sekme3:
     st.subheader("⚖️ Hisseleri Rakamlarla ve Grafiklerle Kıyaslayın")
     col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
@@ -576,3 +567,133 @@ with sekme3:
                     st.pyplot(grafik_ciz(sembol_tam, kiyas_grafikler.get(sembol_tam), satir, idx + 1))
             else:
                 st.warning("Girilen hisse kodları için veri bulunamadı.")
+with sekme4:
+    st.subheader("💼 Portföy Takip Listesi & Otomatik Al/Sat Alarm Sistemi")
+
+    if "portfoy_df" not in st.session_state:
+        st.session_state.portfoy_df = pd.DataFrame([
+            {"Hisse": "THYAO", "Lot": 100, "Maliyet": 310.0, "Hedef_Satis": 365.0, "Ozel_Stop": 295.0},
+            {"Hisse": "ASELS", "Lot": 200, "Maliyet": 72.5, "Hedef_Satis": 88.0, "Ozel_Stop": 68.0}
+        ])
+
+    c_p1, c_p2 = st.columns((3, 1))
+    with c_p1:
+        st.info("Aşağıdaki tabloya kendi hisselerinizi ekleyebilir, silebilir veya rakamları düzenleyebilirsiniz.")
+    with c_p2:
+        yuklenen_dosya = st.file_uploader("📂 Kayıtlı Portföy Yükle (CSV)", type=["csv"])
+        if yuklenen_dosya is not None:
+            try:
+                st.session_state.portfoy_df = pd.read_csv(yuklenen_dosya)
+                st.success("Portföy yüklendi!")
+            except Exception:
+                st.error("Dosya okunamadı.")
+
+    duzenlenen_portfoy = st.data_editor(
+        st.session_state.portfoy_df,
+        num_rows="dynamic",
+        use_container_width=True,
+        key="portfoy_editor"
+    )
+    st.session_state.portfoy_df = duzenlenen_portfoy
+
+    col_btn1, col_btn2, col_btn3 = st.columns((2, 1.5, 1.5))
+    with col_btn1:
+        portfoy_vade = st.selectbox("Teknik Alarm Vadesi", ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=0, key="portfoy_vade")
+    with col_btn2:
+        st.write("")
+        st.write("")
+        csv_veri = duzenlenen_portfoy.to_csv(index=False).encode("utf-8")
+        st.download_button("💾 Portföyü Yedekle (CSV)", data=csv_veri, file_name="portfoyum.csv", mime="text/csv", use_container_width=True)
+    with col_btn3:
+        st.write("")
+        st.write("")
+        portfoy_tara = st.button("🔔 Portföyü Analiz Et & Alarmları Kontrol Et", use_container_width=True)
+
+    if portfoy_tara and not duzenlenen_portfoy.empty:
+        with st.spinner("Portföy hisseleri analiz ediliyor ve alarm seviyeleri kontrol ediliyor..."):
+            _, temel_veriler = liste_getir()
+            takip_listesi = []
+            alarmlar = []
+            toplam_maliyet_tl = 0.0
+            toplam_guncel_tl = 0.0
+
+            for _, satir in duzenlenen_portfoy.iterrows():
+                kod = str(satir.get("Hisse", "")).strip().upper().replace(".IS", "")
+                if not kod or kod == "NAN":
+                    continue
+
+                lot = float(satir.get("Lot", 0) or 0)
+                maliyet = float(satir.get("Maliyet", 0) or 0)
+                hedef_sat = float(satir.get("Hedef_Satis", 0) or 0)
+                ozel_stop = float(satir.get("Ozel_Stop", 0) or 0)
+
+                sembol_tam = f"{kod}.IS"
+                veri = yf.download(sembol_tam, period="1y", auto_adjust=False, progress=False)
+                bilgi, _ = hisse_analiz_et(
+                    sembol_tam, veri, temel_veriler,
+                    filtre_uygula=False, ayarlar={'vade': portfoy_vade}, tekil_mod=True
+                )
+
+                if bilgi is not None:
+                    fiyat = float(bilgi.get("Fiyat"))
+                    teknik_stop = float(bilgi.get("Stop-Loss"))
+                    teknik_hedef1 = float(bilgi.get("Hedef 1"))
+                    sinyal = bilgi.get("Sinyal")
+
+                    maliyet_tutar = lot * maliyet
+                    guncel_tutar = lot * fiyat
+                    kz_tl = guncel_tutar - maliyet_tutar
+                    kz_yuzde = ((fiyat - maliyet) / maliyet * 100) if maliyet > 0 else 0.0
+
+                    toplam_maliyet_tl += maliyet_tutar
+                    toplam_guncel_tl += guncel_tutar
+
+                    alarm_durumu = "✅ Normal Seyir"
+                    if ozel_stop > 0 and fiyat <= ozel_stop:
+                        alarm_durumu = "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
+                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), belirlediğiniz stop seviyesinin ({ozel_stop} ₺) altına indi!")
+                    elif fiyat <= teknik_stop:
+                        alarm_durumu = "🛑 TEKNİK STOP-LOSS UYARISI!"
+                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), indikatör stop seviyesinin ({teknik_stop} ₺) altında!")
+                    elif hedef_sat > 0 and fiyat >= hedef_sat:
+                        alarm_durumu = "🎯 HEDEF SATIŞ FİYATINA ULAŞTI!"
+                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), belirlediğiniz satış hedefine ({hedef_sat} ₺) ulaştı!")
+                    elif fiyat >= teknik_hedef1:
+                        alarm_durumu = "💰 TEKNİK HEDEF 1 GÖRÜLDÜ (Kâr Al Bölgesi)"
+                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), ilk teknik direnç hedefine ({teknik_hedef1} ₺) ulaştı.")
+                    elif "GÜÇLÜ AL" in sinyal:
+                        alarm_durumu = "🟢 EKLEME / ALIM FIRSATI"
+                        alarmlar.append(f"**{kod}**: Teknik indikatörler yeniden 'GÜÇLÜ AL' sinyali üretiyor.")
+
+                    takip_listesi.append({
+                        "Hisse": kod,
+                        "Alarm Durumu": alarm_durumu,
+                        "Teknik Sinyal": sinyal,
+                        "Lot": int(lot),
+                        "Maliyet": round(maliyet, 2),
+                        "Güncel Fiyat": fiyat,
+                        "Kâr/Zarar (₺)": round(kz_tl, 2),
+                        "Kâr/Zarar (%)": round(kz_yuzde, 2),
+                        "Teknik Stop": teknik_stop,
+                        "Teknik Hedef 1": teknik_hedef1
+                    })
+
+            if takip_listesi:
+                genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
+                genel_kz_yuzde = ((genel_kz_tl / toplam_maliyet_tl) * 100) if toplam_maliyet_tl > 0 else 0.0
+
+                st.markdown("### 📊 Portföy Genel Özeti")
+                pm1, pm2, pm3 = st.columns(3)
+                pm1.metric("Toplam Maliyet", f"{toplam_maliyet_tl:,.2f} ₺")
+                pm2.metric("Güncel Portföy Değeri", f"{toplam_guncel_tl:,.2f} ₺")
+                pm3.metric("Toplam Net Kâr / Zarar", f"{genel_kz_tl:,.2f} ₺", f"%{genel_kz_yuzde:.2f}")
+
+                if alarmlar:
+                    st.markdown("### 🔔 Aktif Uyarılar ve Alarmlar")
+                    for u in alarmlar:
+                        st.warning(u)
+                else:
+                    st.success("Portföyünüzdeki hisselerde şu an kritik bir stop veya hedef alarmı bulunmuyor.")
+
+                st.markdown("### 📋 Detaylı Portföy Takip Tablosu")
+                st.dataframe(pd.DataFrame(takip_listesi), use_container_width=True)
