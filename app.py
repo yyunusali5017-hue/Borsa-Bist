@@ -102,10 +102,10 @@ def liste_getir():
 def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None, tekil_mod=False):
     if ayarlar is None:
         ayarlar = {
-            'min_rsi': 40,
-            'max_rsi': 72,
-            'min_hacim': 0.85,
-            'min_tl_hacim': 10_000_000,
+            'min_rsi': 35,
+            'max_rsi': 75,
+            'min_hacim': 0.50,
+            'min_tl_hacim': 5_000_000,
             'fk_aktif': False,
             'max_fk': 18.0,
             'sma200_sarti': True,
@@ -114,7 +114,7 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
 
     temiz = sembol.replace(".IS", "")
 
-    if tekil_mod:
+    if tekil_mod or df is None or df.empty or len(df) < 205:
         try:
             df_bp = bp.Ticker(temiz).history(period="1y")
             if df_bp is not None and not df_bp.empty and len(df_bp) >= 205:
@@ -168,10 +168,10 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     acilis = float(df.get("Open").iat[-1])
     dun = float(df.get("Close").iat[-2])
     bugun_h = float(df.get("Volume").iat[-1])
-    ort_h20 = float(df.get("Volume").tail(20).mean())
+    ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
 
     getiri = ((kapanis - dun) / dun) * 100
-    hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 0
+    hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
 
     df = df.assign(
         RSI=hesapla_rsi(df.get("Close")),
@@ -197,13 +197,11 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     fk, pddd, tem = tv.get('fk'), tv.get('pddd'), tv.get('temettu')
 
     if filtre_uygula:
-        if (kapanis * ort_h20) < ayarlar.get('min_tl_hacim', 10_000_000):
+        if (kapanis * ort_h20) < ayarlar.get('min_tl_hacim', 5_000_000):
             return None, None
-        if getiri < -1.0 and kapanis < acilis:
+        if hacim_x < ayarlar.get('min_hacim', 0.50):
             return None, None
-        if hacim_x < ayarlar.get('min_hacim', 0.85):
-            return None, None
-        if pd.isna(rsi) or rsi < ayarlar.get('min_rsi', 40) or rsi > ayarlar.get('max_rsi', 72):
+        if pd.isna(rsi) or rsi < ayarlar.get('min_rsi', 35) or rsi > ayarlar.get('max_rsi', 75):
             return None, None
         if ayarlar.get('sma200_sarti', True) and kapanis < sma200:
             return None, None
@@ -244,7 +242,7 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         macd_son > sig_son,
         sk_son > sd_son and sk_son < 80,
         42 <= rsi <= 68,
-        hacim_x >= 0.95
+        hacim_x >= 0.85
     ])
 
     if kapanis < stop_loss or (kapanis < ema21 and macd_son < sig_son):
@@ -370,12 +368,12 @@ with sekme1:
             sma200_sarti = st.checkbox("Sadece SMA 200 Üzerindeki Hisseler", value=True)
             sadece_al_bolgesi = st.checkbox("Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster", value=False)
         with f2:
-            rsi_aralik = st.slider("RSI Aralığı", min_value=10, max_value=95, value=(40, 72))
+            rsi_aralik = st.slider("RSI Aralığı", min_value=10, max_value=95, value=(35, 75))
             fk_aktif = st.checkbox("F/K Oranı Filtresini Devreye Al", value=False)
             max_fk = st.number_input("Maksimum F/K Değeri", min_value=1.0, max_value=100.0, value=18.0, step=1.0, disabled=not fk_aktif)
         with f3:
-            min_hacim = st.number_input("Minimum Hacim Artışı (x kat)", min_value=0.1, max_value=10.0, value=0.85, step=0.1)
-            min_tl_milyon = st.number_input("Min. Günlük İşlem Hacmi (Milyon TL)", min_value=0.0, max_value=500.0, value=10.0, step=5.0)
+            min_hacim = st.number_input("Minimum Hacim Artışı (x kat)", min_value=0.1, max_value=10.0, value=0.50, step=0.1)
+            min_tl_milyon = st.number_input("Min. Günlük İşlem Hacmi (Milyon TL)", min_value=0.0, max_value=500.0, value=5.0, step=5.0)
 
     grafik_sayisi = st.slider("Çizilecek Grafik Sayısı", min_value=1, max_value=20, value=5)
 
@@ -391,7 +389,7 @@ with sekme1:
     }
 
     if st.button("🚀 Taramayı Başlat", use_container_width=True):
-        with st.spinner("BIST verileri taranıyor ve hassas teknik analiz yapılıyor..."):
+        with st.spinner("BIST verileri çift kaynaktan çekiliyor ve taranıyor..."):
             hisseler, temel_veriler = liste_getir()
             toplu_veri = {}
             for i in range(0, len(hisseler), 50):
@@ -408,12 +406,18 @@ with sekme1:
                             pass
                 except Exception:
                     pass
-                time.sleep(0.3)
+                time.sleep(0.2)
 
             sonuclar, grafikler = list(), {}
-            for sembol in hisseler:
+            veri_gelen_sayisi = 0
+            ilerleme = st.progress(0)
+
+            for idx_h, sembol in enumerate(hisseler):
                 try:
-                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, toplu_veri.get(sembol), temel_veriler, filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False)
+                    ham_df = toplu_veri.get(sembol)
+                    satir_bilgi, islenmis_df = hisse_analiz_et(sembol, ham_df, temel_veriler, filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False)
+                    if islenmis_df is not None:
+                        veri_gelen_sayisi += 1
                     if satir_bilgi is not None:
                         if sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Sinyal", ""):
                             continue
@@ -421,10 +425,14 @@ with sekme1:
                         grafikler.update({sembol: islenmis_df})
                 except Exception:
                     pass
+                if idx_h % 10 == 0 or idx_h == len(hisseler) - 1:
+                    ilerleme.progress((idx_h + 1) / len(hisseler))
+
+            ilerleme.empty()
 
             if sonuclar:
                 df_sonuc = pd.DataFrame(sonuclar).sort_values(by="Skor", ascending=False).reset_index(drop=True)
-                st.success(f"Tarama tamamlandı! Kriterlere uygun {len(df_sonuc)} hisse bulundu.")
+                st.success(f"Tarama tamamlandı! Toplam {len(hisseler)} hisse incelendi, kriterlere uygun {len(df_sonuc)} hisse bulundu.")
                 st.dataframe(df_sonuc, use_container_width=True)
 
                 buffer = io.BytesIO()
@@ -443,7 +451,7 @@ with sekme1:
                     fig = grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
                     st.pyplot(fig)
             else:
-                st.warning("Seçtiğiniz kriterlere uygun hisse bulunamadı. Filtreleri biraz esnetip tekrar deneyebilirsiniz.")
+                st.warning(f"Toplam {len(hisseler)} hisseden {veri_gelen_sayisi} tanesinin verisi analiz edildi ancak seçtiğiniz filtrelere uyan hisse çıkmadı. 'SMA 200' veya 'Hacim Artışı' filtresini düşürerek tekrar deneyebilirsiniz.")
 with sekme2:
     st.subheader("🎯 Tekil Hisse Hassas Al / Sat / Tut ve Stop-Loss Sorgulama")
     col_t1, col_t2, col_t3 = st.columns((2, 1, 1))
