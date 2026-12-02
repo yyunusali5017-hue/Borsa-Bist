@@ -568,25 +568,38 @@ with sekme3:
             else:
                 st.warning("Girilen hisse kodları için veri bulunamadı.")
 with sekme4:
-    st.subheader("💼 Portföy Takip Listesi & Otomatik Al/Sat Alarm Sistemi")
+    st.subheader("💼 Portföy Takip Listesi & Kalıcı Hafıza Sistemi")
+
+    kayit_dosyasi = "portfoy_kayit.csv"
+    varsayilan_liste = [
+        {"Hisse": "THYAO", "Lot": 100, "Maliyet": 310.0, "Hedef_Satis": 365.0, "Ozel_Stop": 295.0},
+        {"Hisse": "ASELS", "Lot": 200, "Maliyet": 72.5, "Hedef_Satis": 88.0, "Ozel_Stop": 68.0}
+    ]
 
     if "portfoy_df" not in st.session_state:
-        st.session_state.portfoy_df = pd.DataFrame([
-            {"Hisse": "THYAO", "Lot": 100, "Maliyet": 310.0, "Hedef_Satis": 365.0, "Ozel_Stop": 295.0},
-            {"Hisse": "ASELS", "Lot": 200, "Maliyet": 72.5, "Hedef_Satis": 88.0, "Ozel_Stop": 68.0}
-        ])
+        try:
+            st.session_state.portfoy_df = pd.read_csv(kayit_dosyasi)
+        except Exception:
+            st.session_state.portfoy_df = pd.DataFrame(varsayilan_liste)
 
-    c_p1, c_p2 = st.columns((3, 1))
-    with c_p1:
-        st.info("Aşağıdaki tabloya kendi hisselerinizi ekleyebilir, silebilir veya rakamları düzenleyebilirsiniz.")
-    with c_p2:
-        yuklenen_dosya = st.file_uploader("📂 Kayıtlı Portföy Yükle (CSV)", type=["csv"])
-        if yuklenen_dosya is not None:
-            try:
-                st.session_state.portfoy_df = pd.read_csv(yuklenen_dosya)
-                st.success("Portföy yüklendi!")
-            except Exception:
-                st.error("Dosya okunamadı.")
+    ust_c1, ust_c2, ust_c3 = st.columns((1.5, 1.5, 1.2))
+    with ust_c1:
+        st.write("")
+        hafiza_kaydet = st.button("💾 Hafızaya Kaydet (Kalıcı Yap)", type="primary", use_container_width=True)
+    with ust_c2:
+        mevcut_kodlar = [
+            str(h).strip().upper()
+            for h in st.session_state.portfoy_df.get("Hisse", [])
+            if pd.notna(h) and str(h).strip() != ""
+        ]
+        silinecek_hisse = st.selectbox(
+            "Silinecek Hisseyi Seçin",
+            options=["Seçiniz..."] + mevcut_kodlar,
+            label_visibility="collapsed"
+        )
+    with ust_c3:
+        st.write("")
+        sil_butonu = st.button("🗑️ Seçili Hisseyi Sil", use_container_width=True)
 
     duzenlenen_portfoy = st.data_editor(
         st.session_state.portfoy_df,
@@ -594,22 +607,63 @@ with sekme4:
         use_container_width=True,
         key="portfoy_editor"
     )
-    st.session_state.portfoy_df = duzenlenen_portfoy
 
-    col_btn1, col_btn2, col_btn3 = st.columns((2, 1.5, 1.5))
+    if sil_butonu:
+        if silinecek_hisse != "Seçiniz...":
+            kalan_df = duzenlenen_portfoy[
+                duzenlenen_portfoy["Hisse"].astype(str).str.strip().str.upper() != silinecek_hisse
+            ].reset_index(drop=True)
+            kalan_df.to_csv(kayit_dosyasi, index=False)
+            st.session_state.portfoy_df = kalan_df
+            st.success(f"🗑️ **{silinecek_hisse}** portföyden ve hafızadan silindi!")
+            st.rerun()
+        else:
+            st.warning("Lütfen önce yanındaki kutudan silmek istediğiniz hisseyi seçin.")
+
+    if hafiza_kaydet:
+        temiz_df = duzenlenen_portfoy.dropna(subset=["Hisse"]).copy()
+        temiz_df["Hisse"] = temiz_df["Hisse"].astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
+        temiz_df = temiz_df[temiz_df["Hisse"] != ""].reset_index(drop=True)
+        temiz_df.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = temiz_df
+        st.success("✅ Portföyünüz hafızaya kaydedildi! Sayfa yenilense bile bu liste açılacaktır.")
+        st.rerun()
+    with st.expander("📂 Yedek Dosya Yükle / GitHub Kalıcı Kodu Gör", expanded=False):
+        y1, y2 = st.columns(2)
+        with y1:
+            csv_veri = duzenlenen_portfoy.to_csv(index=False).encode("utf-8")
+            st.download_button("📥 Bilgisayara/Telefona İndir (CSV)", data=csv_veri, file_name="portfoyum.csv", mime="text/csv", use_container_width=True)
+            yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", type=["csv"], key="csv_yukleyici")
+            if yuklenen_dosya is not None and st.session_state.get("son_yuklenen") != yuklenen_dosya.name:
+                try:
+                    okunan = pd.read_csv(yuklenen_dosya)
+                    okunan.to_csv(kayit_dosyasi, index=False)
+                    st.session_state.portfoy_df = okunan
+                    st.session_state.son_yuklenen = yuklenen_dosya.name
+                    st.rerun()
+                except Exception:
+                    st.error("Dosya okunamadı.")
+        with y2:
+            st.caption("Streamlit uyku moduna geçerse bile hiç silinmemesi için bu kodu Bölüm 5'teki `varsayilan_liste` yerine yapıştırabilirsiniz:")
+            kod_satirlari = ["varsayilan_liste = ["]
+            for _, r in duzenlenen_portfoy.iterrows():
+                h = str(r.get("Hisse", "")).strip().upper()
+                if h and h != "NAN":
+                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": {int(r.get("Lot", 0) or 0)}, "Maliyet": {float(r.get("Maliyet", 0) or 0)}, "Hedef_Satis": {float(r.get("Hedef_Satis", 0) or 0)}, "Ozel_Stop": {float(r.get("Ozel_Stop", 0) or 0)}}},')
+            kod_satirlari.append("]")
+            st.code("\n".join(kod_satirlari), language="python")
+
+    col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox("Teknik Alarm Vadesi", ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=0, key="portfoy_vade")
     with col_btn2:
         st.write("")
         st.write("")
-        csv_veri = duzenlenen_portfoy.to_csv(index=False).encode("utf-8")
-        st.download_button("💾 Portföyü Yedekle (CSV)", data=csv_veri, file_name="portfoyum.csv", mime="text/csv", use_container_width=True)
-    with col_btn3:
-        st.write("")
-        st.write("")
         portfoy_tara = st.button("🔔 Portföyü Analiz Et & Alarmları Kontrol Et", use_container_width=True)
 
     if portfoy_tara and not duzenlenen_portfoy.empty:
+        duzenlenen_portfoy.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = duzenlenen_portfoy.copy()
         with st.spinner("Portföy hisseleri analiz ediliyor ve alarm seviyeleri kontrol ediliyor..."):
             _, temel_veriler = liste_getir()
             takip_listesi = []
@@ -619,7 +673,7 @@ with sekme4:
 
             for _, satir in duzenlenen_portfoy.iterrows():
                 kod = str(satir.get("Hisse", "")).strip().upper().replace(".IS", "")
-                if not kod or kod == "NAN":
+                if not kod or kod == "NAN" or kod == "NONE":
                     continue
 
                 lot = float(satir.get("Lot", 0) or 0)
