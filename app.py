@@ -628,6 +628,14 @@ with sekme4:
         st.session_state.portfoy_df = temiz_df
         st.success("✅ Portföyünüz hafızaya kaydedildi! Sayfa yenilense bile bu liste açılacaktır.")
         st.rerun()
+    def guvenli_sayi(deger):
+        try:
+            if deger is None or pd.isna(deger) or str(deger).strip() == "":
+                return 0.0
+            return float(deger)
+        except Exception:
+            return 0.0
+
     with st.expander("📂 Yedek Dosya Yükle / GitHub Kalıcı Kodu Gör", expanded=False):
         y1, y2 = st.columns(2)
         with y1:
@@ -648,8 +656,12 @@ with sekme4:
             kod_satirlari = ["varsayilan_liste = ["]
             for _, r in duzenlenen_portfoy.iterrows():
                 h = str(r.get("Hisse", "")).strip().upper()
-                if h and h != "NAN":
-                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": {int(r.get("Lot", 0) or 0)}, "Maliyet": {float(r.get("Maliyet", 0) or 0)}, "Hedef_Satis": {float(r.get("Hedef_Satis", 0) or 0)}, "Ozel_Stop": {float(r.get("Ozel_Stop", 0) or 0)}}},')
+                if h and h not in ("NAN", "NONE"):
+                    l_val = int(guvenli_sayi(r.get("Lot")))
+                    m_val = guvenli_sayi(r.get("Maliyet"))
+                    h_val = guvenli_sayi(r.get("Hedef_Satis"))
+                    s_val = guvenli_sayi(r.get("Ozel_Stop"))
+                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": {l_val}, "Maliyet": {m_val}, "Hedef_Satis": {h_val}, "Ozel_Stop": {s_val}}},')
             kod_satirlari.append("]")
             st.code("\n".join(kod_satirlari), language="python")
 
@@ -673,13 +685,13 @@ with sekme4:
 
             for _, satir in duzenlenen_portfoy.iterrows():
                 kod = str(satir.get("Hisse", "")).strip().upper().replace(".IS", "")
-                if not kod or kod == "NAN" or kod == "NONE":
+                if not kod or kod in ("NAN", "NONE"):
                     continue
 
-                lot = float(satir.get("Lot", 0) or 0)
-                maliyet = float(satir.get("Maliyet", 0) or 0)
-                hedef_sat = float(satir.get("Hedef_Satis", 0) or 0)
-                ozel_stop = float(satir.get("Ozel_Stop", 0) or 0)
+                lot = guvenli_sayi(satir.get("Lot"))
+                maliyet = guvenli_sayi(satir.get("Maliyet"))
+                hedef_sat = guvenli_sayi(satir.get("Hedef_Satis"))
+                ozel_stop = guvenli_sayi(satir.get("Ozel_Stop"))
 
                 sembol_tam = f"{kod}.IS"
                 veri = yf.download(sembol_tam, period="1y", auto_adjust=False, progress=False)
