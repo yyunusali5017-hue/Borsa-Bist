@@ -474,7 +474,7 @@ with sekme2:
     with col_t2:
         tek_vade = st.selectbox("Analiz Vadesi", ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=0, key="tek_vade")
     with col_t3:
-        banka_fiyat = st.number_input("Banka Anlık Fiyatı (Opsiyonel)", min_value=0.0, value=0.0, step=0.05)
+        banka_fiyat_str = st.text_input("Banka Fiyatı (Opsiyonel)", value="").strip()
     with col_t4:
         st.write("")
         st.write("")
@@ -483,6 +483,11 @@ with sekme2:
     if tek_buton and tek_kod:
         temiz_tek = tek_kod.replace(".IS", "")
         sembol_tek = f"{temiz_tek}.IS"
+        try:
+            banka_fiyat = float(banka_fiyat_str.replace(",", ".")) if banka_fiyat_str else 0.0
+        except Exception:
+            banka_fiyat = 0.0
+
         with st.spinner(f"{temiz_tek} verileri çekiliyor..."):
             _, temel_veriler = liste_getir()
             tek_veri = yf.download(sembol_tek, period="1y", auto_adjust=False, progress=False)
@@ -570,15 +575,27 @@ with sekme3:
 with sekme4:
     st.subheader("💼 Portföy Takip Listesi & Kalıcı Hafıza Sistemi")
 
+    def guvenli_sayi(deger):
+        try:
+            if deger is None or pd.isna(deger):
+                return 0.0
+            metin = str(deger).strip().replace(",", ".")
+            if metin == "":
+                return 0.0
+            return float(metin)
+        except Exception:
+            return 0.0
+
     kayit_dosyasi = "portfoy_kayit.csv"
     varsayilan_liste = [
-        {"Hisse": "THYAO", "Lot": 100, "Maliyet": 310.0, "Hedef_Satis": 365.0, "Ozel_Stop": 295.0},
-        {"Hisse": "ASELS", "Lot": 200, "Maliyet": 72.5, "Hedef_Satis": 88.0, "Ozel_Stop": 68.0}
+        {"Hisse": "THYAO", "Lot": "100", "Maliyet": "310.0", "Hedef_Satis": "365.0", "Ozel_Stop": "295.0"},
+        {"Hisse": "ASELS", "Lot": "200", "Maliyet": "72.5", "Hedef_Satis": "88.0", "Ozel_Stop": "68.0"}
     ]
 
     if "portfoy_df" not in st.session_state:
         try:
-            st.session_state.portfoy_df = pd.read_csv(kayit_dosyasi)
+            okunan_df = pd.read_csv(kayit_dosyasi, dtype=str)
+            st.session_state.portfoy_df = okunan_df
         except Exception:
             st.session_state.portfoy_df = pd.DataFrame(varsayilan_liste)
 
@@ -602,7 +619,7 @@ with sekme4:
         sil_butonu = st.button("🗑️ Seçili Hisseyi Sil", use_container_width=True)
 
     duzenlenen_portfoy = st.data_editor(
-        st.session_state.portfoy_df,
+        st.session_state.portfoy_df.astype(str).replace("nan", ""),
         num_rows="dynamic",
         use_container_width=True,
         key="portfoy_editor"
@@ -623,19 +640,14 @@ with sekme4:
     if hafiza_kaydet:
         temiz_df = duzenlenen_portfoy.dropna(subset=["Hisse"]).copy()
         temiz_df["Hisse"] = temiz_df["Hisse"].astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
-        temiz_df = temiz_df[temiz_df["Hisse"] != ""].reset_index(drop=True)
+        temiz_df = temiz_df[(temiz_df["Hisse"] != "") & (temiz_df["Hisse"] != "NONE")].reset_index(drop=True)
+        for sutun in ("Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"):
+            if sutun in temiz_df.columns:
+                temiz_df[sutun] = temiz_df[sutun].apply(lambda x: str(guvenli_sayi(x)))
         temiz_df.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_df
-        st.success("✅ Portföyünüz hafızaya kaydedildi! Sayfa yenilense bile bu liste açılacaktır.")
+        st.success("✅ Portföyünüz hafızaya kaydedildi! Nokta ve virgül girişleri otomatik düzenlendi.")
         st.rerun()
-    def guvenli_sayi(deger):
-        try:
-            if deger is None or pd.isna(deger) or str(deger).strip() == "":
-                return 0.0
-            return float(deger)
-        except Exception:
-            return 0.0
-
     with st.expander("📂 Yedek Dosya Yükle / GitHub Kalıcı Kodu Gör", expanded=False):
         y1, y2 = st.columns(2)
         with y1:
@@ -644,7 +656,7 @@ with sekme4:
             yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", type=["csv"], key="csv_yukleyici")
             if yuklenen_dosya is not None and st.session_state.get("son_yuklenen") != yuklenen_dosya.name:
                 try:
-                    okunan = pd.read_csv(yuklenen_dosya)
+                    okunan = pd.read_csv(yuklenen_dosya, dtype=str)
                     okunan.to_csv(kayit_dosyasi, index=False)
                     st.session_state.portfoy_df = okunan
                     st.session_state.son_yuklenen = yuklenen_dosya.name
@@ -661,7 +673,7 @@ with sekme4:
                     m_val = guvenli_sayi(r.get("Maliyet"))
                     h_val = guvenli_sayi(r.get("Hedef_Satis"))
                     s_val = guvenli_sayi(r.get("Ozel_Stop"))
-                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": {l_val}, "Maliyet": {m_val}, "Hedef_Satis": {h_val}, "Ozel_Stop": {s_val}}},')
+                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": "{l_val}", "Maliyet": "{m_val}", "Hedef_Satis": "{h_val}", "Ozel_Stop": "{s_val}"}},')
             kod_satirlari.append("]")
             st.code("\n".join(kod_satirlari), language="python")
 
@@ -674,8 +686,13 @@ with sekme4:
         portfoy_tara = st.button("🔔 Portföyü Analiz Et & Alarmları Kontrol Et", use_container_width=True)
 
     if portfoy_tara and not duzenlenen_portfoy.empty:
-        duzenlenen_portfoy.to_csv(kayit_dosyasi, index=False)
-        st.session_state.portfoy_df = duzenlenen_portfoy.copy()
+        temiz_kayit = duzenlenen_portfoy.copy()
+        for sutun in ("Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"):
+            if sutun in temiz_kayit.columns:
+                temiz_kayit[sutun] = temiz_kayit[sutun].apply(lambda x: str(guvenli_sayi(x)))
+        temiz_kayit.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = temiz_kayit
+
         with st.spinner("Portföy hisseleri analiz ediliyor ve alarm seviyeleri kontrol ediliyor..."):
             _, temel_veriler = liste_getir()
             takip_listesi = []
@@ -683,7 +700,7 @@ with sekme4:
             toplam_maliyet_tl = 0.0
             toplam_guncel_tl = 0.0
 
-            for _, satir in duzenlenen_portfoy.iterrows():
+            for _, satir in temiz_kayit.iterrows():
                 kod = str(satir.get("Hisse", "")).strip().upper().replace(".IS", "")
                 if not kod or kod in ("NAN", "NONE"):
                     continue
@@ -714,19 +731,23 @@ with sekme4:
                     toplam_maliyet_tl += maliyet_tutar
                     toplam_guncel_tl += guncel_tutar
 
+                    # Teknik Sinyal ve Fiyat Alarmı Tam Uyumlu Kontrol
                     alarm_durumu = "✅ Normal Seyir"
                     if ozel_stop > 0 and fiyat <= ozel_stop:
                         alarm_durumu = "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), belirlediğiniz stop seviyesinin ({ozel_stop} ₺) altına indi!")
                     elif fiyat <= teknik_stop:
-                        alarm_durumu = "🛑 TEKNİK STOP-LOSS UYARISI!"
+                        alarm_durumu = "🛑 TEKNİK STOP-LOSS KIRILDI!"
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), indikatör stop seviyesinin ({teknik_stop} ₺) altında!")
+                    elif "STOP / SAT" in sinyal:
+                        alarm_durumu = "⚠️ TREND BOZULDU (Stop Yakın)"
+                        alarmlar.append(f"**{kod}**: Trend göstergeleri zayıfladı (Stop: {teknik_stop} ₺ seviyesini yakından izleyin).")
                     elif hedef_sat > 0 and fiyat >= hedef_sat:
                         alarm_durumu = "🎯 HEDEF SATIŞ FİYATINA ULAŞTI!"
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), belirlediğiniz satış hedefine ({hedef_sat} ₺) ulaştı!")
-                    elif fiyat >= teknik_hedef1:
-                        alarm_durumu = "💰 TEKNİK HEDEF 1 GÖRÜLDÜ (Kâr Al Bölgesi)"
-                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), ilk teknik direnç hedefine ({teknik_hedef1} ₺) ulaştı.")
+                    elif "KAR AL" in sinyal or fiyat >= teknik_hedef1:
+                        alarm_durumu = "💰 KÂR AL / DİRENÇ BÖLGESİ"
+                        alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), ilk teknik hedefe ({teknik_hedef1} ₺) veya aşırı alım bölgesine ulaştı.")
                     elif "GÜÇLÜ AL" in sinyal:
                         alarm_durumu = "🟢 EKLEME / ALIM FIRSATI"
                         alarmlar.append(f"**{kod}**: Teknik indikatörler yeniden 'GÜÇLÜ AL' sinyali üretiyor.")
