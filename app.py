@@ -99,7 +99,7 @@ def liste_getir():
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
-def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None, tekil_mod=False):
+def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None, tekil_mod=False, manuel_fiyat=0.0):
     if ayarlar is None:
         ayarlar = {
             'min_rsi': 35,
@@ -132,16 +132,32 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
 
     canli_fiyat = None
     resmi_onceki = None
+
+    if tekil_mod:
+        try:
+            df_1m = yf.download(sembol, period="1d", interval="1m", progress=False)
+            if df_1m is not None and not df_1m.empty:
+                if isinstance(df_1m.columns, pd.MultiIndex):
+                    df_1m.columns = df_1m.columns.get_level_values(0)
+                son_1m = float(df_1m["Close"].dropna().iat[-1])
+                if son_1m > 0:
+                    canli_fiyat = son_1m
+        except Exception:
+            pass
+
     try:
         fi = bp.Ticker(temiz).fast_info
         son_d = fi.get('last_price', fi.get('lastPrice'))
         onc_d = fi.get('previous_close', fi.get('previousClose'))
-        if son_d is not None and float(son_d) > 0:
+        if canli_fiyat is None and son_d is not None and float(son_d) > 0:
             canli_fiyat = float(son_d)
         if onc_d is not None and float(onc_d) > 0:
             resmi_onceki = float(onc_d)
     except Exception:
         pass
+
+    if manuel_fiyat is not None and float(manuel_fiyat) > 0:
+        canli_fiyat = float(manuel_fiyat)
 
     tablo_son_fiyat = float(df.get("Close").iat[-1])
     if canli_fiyat is not None and abs(canli_fiyat - tablo_son_fiyat) > 0.001:
@@ -161,12 +177,10 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
                 df.loc[son_indeks, "High"] = canli_fiyat
             if canli_fiyat < float(df.loc[son_indeks, "Low"]):
                 df.loc[son_indeks, "Low"] = canli_fiyat
-            if resmi_onceki is not None:
-                df.iloc[-2, df.columns.get_loc("Close")] = resmi_onceki
 
     kapanis = float(df.get("Close").iat[-1])
     acilis = float(df.get("Open").iat[-1])
-    dun = float(df.get("Close").iat[-2])
+    dun = resmi_onceki if (resmi_onceki is not None and resmi_onceki > 0) else float(df.get("Close").iat[-2])
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
 
@@ -454,14 +468,16 @@ with sekme1:
                 st.warning(f"Toplam {len(hisseler)} hisseden {veri_gelen_sayisi} tanesinin verisi analiz edildi ancak seçtiğiniz filtrelere uyan hisse çıkmadı. 'SMA 200' veya 'Hacim Artışı' filtresini düşürerek tekrar deneyebilirsiniz.")
 with sekme2:
     st.subheader("🎯 Tekil Hisse Hassas Al / Sat / Tut ve Stop-Loss Sorgulama")
-    col_t1, col_t2, col_t3 = st.columns((2, 1, 1))
+    col_t1, col_t2, col_t3, col_t4 = st.columns((2, 1.5, 1, 1))
     with col_t1:
         tek_kod = st.text_input("Hisse Kodunu Yazın (Örn: THYAO)", value="THYAO").strip().upper()
     with col_t2:
+        banka_fiyat = st.number_input("Banka Anlık Fiyatı (Opsiyonel)", min_value=0.0, value=0.0, step=0.05)
+    with col_t3:
         st.write("")
         st.write("")
         tek_gunluk = st.checkbox("⚡ Günlük Mod", value=True, key="tek_gunluk")
-    with col_t3:
+    with col_t4:
         st.write("")
         st.write("")
         tek_buton = st.button("🔎 Hisseyi Analiz Et", use_container_width=True)
@@ -473,7 +489,11 @@ with sekme2:
             _, temel_veriler = liste_getir()
             tek_veri = yf.download(sembol_tek, period="1y", auto_adjust=False, progress=False)
             tek_ayar = {'gunluk_mod': tek_gunluk}
-            bilgi, islenmis_df = hisse_analiz_et(sembol_tek, tek_veri, temel_veriler, filtre_uygula=False, ayarlar=tek_ayar, tekil_mod=True)
+            bilgi, islenmis_df = hisse_analiz_et(
+                sembol_tek, tek_veri, temel_veriler,
+                filtre_uygula=False, ayarlar=tek_ayar,
+                tekil_mod=True, manuel_fiyat=banka_fiyat
+            )
 
             if bilgi is not None:
                 st.success(f"{temiz_tek} analizi tamamlandı!")
@@ -502,12 +522,14 @@ with sekme2:
                 st.pyplot(fig)
             else:
                 st.error(f"'{temiz_tek}' kodu için yeterli veri bulunamadı.")
-
 with sekme3:
     st.subheader("⚖️ Hisseleri Rakamlarla ve Grafiklerle Yan Yana Kıyaslayın")
     col_k1, col_k2, col_k3 = st.columns((2, 1, 1))
     with col_k1:
-        kiyas_kodlar = st.text_input("Kıyaslanacak Hisseleri Virgülle Yazın (Örn: THYAO, ASELS, GARAN)", value="THYAO, ASELS, GARAN").upper()
+        kiyas_kodlar = st.text_input(
+            "Kıyaslanacak Hisseleri Virgülle Yazın (Örn: THYAO, ASELS, GARAN)",
+            value="THYAO, ASELS, GARAN"
+        ).upper()
     with col_k2:
         st.write("")
         st.write("")
@@ -527,7 +549,10 @@ with sekme3:
             for temiz_kod in kod_listesi:
                 sembol_tam = f"{temiz_kod}.IS"
                 veri = yf.download(sembol_tam, period="1y", auto_adjust=False, progress=False)
-                satir_bilgi, islenmis_df = hisse_analiz_et(sembol_tam, veri, temel_veriler, filtre_uygula=False, ayarlar=kiyas_ayar, tekil_mod=True)
+                satir_bilgi, islenmis_df = hisse_analiz_et(
+                    sembol_tam, veri, temel_veriler,
+                    filtre_uygula=False, ayarlar=kiyas_ayar, tekil_mod=True
+                )
                 if satir_bilgi is not None:
                     kiyas_sonuclar.append(satir_bilgi)
                     kiyas_grafikler.update({sembol_tam: islenmis_df})
