@@ -667,7 +667,7 @@ with sekme4:
                 use_container_width=True
             )
         with y2:
-            yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", type=["csv"], key="csv_yukleyici")
+            yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", key="csv_yukleyici")
             if yuklenen_dosya is not None:
                 if st.button("🔄 Seçili Dosyayı Tabloya Aktar", use_container_width=True):
                     try:
