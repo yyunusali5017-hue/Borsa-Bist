@@ -598,6 +598,9 @@ with sekme4:
         except Exception:
             st.session_state.portfoy_df = pd.DataFrame(varsayilan_liste)
 
+    if "editor_sayac" not in st.session_state:
+        st.session_state.editor_sayac = 0
+
     ust_c1, ust_c2, ust_c3 = st.columns((1.5, 1.5, 1.2))
     with ust_c1:
         st.write("")
@@ -621,7 +624,7 @@ with sekme4:
         st.session_state.portfoy_df.astype(str).replace("nan", ""),
         num_rows="dynamic",
         use_container_width=True,
-        key="portfoy_editor"
+        key=f"portfoy_editor_{st.session_state.editor_sayac}"
     )
 
     if sil_butonu:
@@ -631,6 +634,7 @@ with sekme4:
             ].reset_index(drop=True)
             kalan_df.to_csv(kayit_dosyasi, index=False)
             st.session_state.portfoy_df = kalan_df
+            st.session_state.editor_sayac += 1
             st.success(f"🗑️ **{silinecek_hisse}** portföyden silindi!")
             st.rerun()
         else:
@@ -645,7 +649,8 @@ with sekme4:
                 temiz_df[sutun] = temiz_df[sutun].apply(lambda x: str(guvenli_sayi(x)))
         temiz_df.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_df
-        st.success("✅ Portföyünüz güncellendi! Kalıcı yedek için aşağıdaki 'Güncel Portföyü İndir' butonunu kullanabilirsiniz.")
+        st.session_state.editor_sayac += 1
+        st.success("✅ Portföyünüz güncellendi!")
         st.rerun()
 
     with st.expander("📂 Yedek Dosya İndir / Geri Yükle (CSV)", expanded=True):
@@ -669,15 +674,18 @@ with sekme4:
         with y2:
             yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", key="csv_yukleyici")
             if yuklenen_dosya is not None:
-                if st.button("🔄 Seçili Dosyayı Tabloya Aktar", use_container_width=True):
+                if st.button("🔄 Seçili Dosyayı Tabloya Aktar", type="primary", use_container_width=True):
                     try:
-                        okunan = pd.read_csv(yuklenen_dosya, dtype=str)
+                        yuklenen_dosya.seek(0)
+                        okunan = pd.read_csv(yuklenen_dosya, sep=None, engine="python", dtype=str)
+                        okunan.columns = [c.strip().replace("\ufeff", "") for c in okunan.columns]
                         okunan.to_csv(kayit_dosyasi, index=False)
                         st.session_state.portfoy_df = okunan
-                        st.success("✅ Yedek başarıyla yüklendi!")
+                        st.session_state.editor_sayac += 1
+                        st.success("✅ Yedek başarıyla tabloya aktarıldı!")
                         st.rerun()
-                    except Exception:
-                        st.error("Dosya okunamadı. Lütfen geçerli bir CSV seçin.")
+                    except Exception as hata:
+                        st.error(f"Dosya okunamadı: {hata}")
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox("Teknik Alarm Vadesi", ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=0, key="portfoy_vade")
