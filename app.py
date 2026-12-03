@@ -11,8 +11,8 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-st.set_page_config(page_title="BIST Standart & Portföy Alarm Robotu", layout="wide")
-st.title("📈 BIST Günlük / Orta / Uzun Vade & Portföy Robotu")
+st.set_page_config(page_title="BIST Pro İndikatör & Portföy Robotu", layout="wide")
+st.title("📈 BIST Pro (VWAP • SuperTrend • Ichimoku • OBV) & Portföy Robotu")
 
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -64,6 +64,49 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     negatif_toplam = negatif_akis.rolling(window=periyot).sum()
     mfi_orani = pozitif_toplam / negatif_toplam.replace(0, 1e-9)
     return 100 - (100 / (1 + mfi_orani))
+def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
+    tipik = (yuksek + dusuk + kapanis) / 3
+    tp_hacim = tipik * hacim
+    return tp_hacim.rolling(window=periyot).sum() / hacim.rolling(window=periyot).sum().replace(0, 1e-9)
+
+def hesapla_supertrend(yuksek, dusuk, kapanis, periyot=10, carpan=3.0):
+    atr = hesapla_atr(yuksek, dusuk, kapanis, periyot)
+    hl2 = (yuksek + dusuk) / 2
+    ust_bant = hl2 + (carpan * atr)
+    alt_bant = hl2 - (carpan * atr)
+    
+    st_cizgi = pd.Series(index=kapanis.index, dtype=float)
+    yon = pd.Series(1, index=kapanis.index, dtype=int)
+    
+    for i in range(1, len(kapanis)):
+        if pd.isna(atr.iloc[i]):
+            continue
+        if kapanis.iloc[i] > ust_bant.iloc[i-1]:
+            yon.iloc[i] = 1
+        elif kapanis.iloc[i] < alt_bant.iloc[i-1]:
+            yon.iloc[i] = -1
+        else:
+            yon.iloc[i] = yon.iloc[i-1]
+            if yon.iloc[i] == 1 and alt_bant.iloc[i] < alt_bant.iloc[i-1]:
+                alt_bant.iloc[i] = alt_bant.iloc[i-1]
+            if yon.iloc[i] == -1 and ust_bant.iloc[i] > ust_bant.iloc[i-1]:
+                ust_bant.iloc[i] = ust_bant.iloc[i-1]
+        st_cizgi.iloc[i] = alt_bant.iloc[i] if yon.iloc[i] == 1 else ust_bant.iloc[i]
+    return st_cizgi, yon
+
+def hesapla_ichimoku(yuksek, dusuk):
+    tenkan = (yuksek.rolling(window=9).max() + dusuk.rolling(window=9).min()) / 2
+    kijun = (yuksek.rolling(window=26).max() + dusuk.rolling(window=26).min()) / 2
+    senkou_a = ((tenkan + kijun) / 2).shift(26)
+    senkou_b = ((yuksek.rolling(window=52).max() + dusuk.rolling(window=52).min()) / 2).shift(26)
+    return senkou_a, senkou_b
+
+def hesapla_obv(kapanis, hacim):
+    degisim = kapanis.diff()
+    yon = degisim.apply(lambda x: 1 if x > 0 else (-1 if x < 0 else 0))
+    obv = (hacim * yon).cumsum()
+    obv_ema = obv.ewm(span=20, adjust=False).mean()
+    return obv, obv_ema
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
     try:
@@ -181,6 +224,9 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
     hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
+    st_cizgi, st_yon = hesapla_supertrend(df.get("High"), df.get("Low"), df.get("Close"))
+    senkou_a, senkou_b = hesapla_ichimoku(df.get("High"), df.get("Low"))
+    obv, obv_ema = hesapla_obv(df.get("Close"), df.get("Volume"))
 
     df = df.assign(
         RSI=hesapla_rsi(df.get("Close"), 14),
@@ -190,7 +236,14 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         SMA200=df.get("Close").rolling(window=200).mean(),
         ATR=hesapla_atr(df.get("High"), df.get("Low"), df.get("Close"), 14),
         ADX=hesapla_adx(df.get("High"), df.get("Low"), df.get("Close"), 14),
-        MFI=hesapla_mfi(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"), 14)
+        MFI=hesapla_mfi(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"), 14),
+        VWAP=hesapla_vwap(df.get("High"), df.get("Low"), df.get("Close"), df.get("Volume"), 20),
+        ST=st_cizgi,
+        ST_YON=st_yon,
+        ICHI_A=senkou_a,
+        ICHI_B=senkou_b,
+        OBV=obv,
+        OBV_EMA=obv_ema
     )
 
     rsi = float(df.get("RSI").iat[-1])
@@ -201,6 +254,10 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     atr = float(df.get("ATR").iat[-1])
     adx = float(df.get("ADX").iat[-1])
     mfi = float(df.get("MFI").iat[-1])
+    vwap = float(df.get("VWAP").iat[-1])
+    st_son_yon = int(df.get("ST_YON").iat[-1])
+    ichi_ust = max(float(df.get("ICHI_A").iat[-1]), float(df.get("ICHI_B").iat[-1]))
+    obv_pozitif = float(df.get("OBV").iat[-1]) > float(df.get("OBV_EMA").iat[-1])
 
     fk, pddd = tv.get('fk'), tv.get('pddd')
     vade = ayarlar.get('vade', 'Orta Vade')
@@ -214,11 +271,11 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
             return None, None
 
         if ayarlar.get('trend_sarti', True):
-            if vade == "Günlük Al-Sat" and not (kapanis > ema9 and kapanis > ema21):
+            if vade == "Günlük Al-Sat" and not (kapanis > ema9 and kapanis > vwap):
                 return None, None
-            elif vade == "Orta Vade" and not (kapanis > ema21 and kapanis > sma50):
+            elif vade == "Orta Vade" and not (kapanis > ema21 and st_son_yon == 1):
                 return None, None
-            elif vade == "Uzun Vade" and not (kapanis > sma200):
+            elif vade == "Uzun Vade" and not (kapanis > sma200 and kapanis > ichi_ust):
                 return None, None
 
         if ayarlar.get('fk_aktif', False):
@@ -236,7 +293,7 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
     sk_son, sd_son = float(sk.iat[-1]), float(sd.iat[-1])
 
     if vade == "Günlük Al-Sat":
-        al_alt = round(min(ema9, ema21) * 0.995, 2)
+        al_alt = round(min(ema9, vwap) * 0.995, 2)
         al_ust = round(max(ema9, kapanis) * 1.003, 2)
         stop_loss = round(kapanis - (atr * 1.1), 2)
         hedef_1 = round(kapanis + (atr * 1.6), 2)
@@ -255,40 +312,39 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.0)), 2)
 
     al_onay = sum([
-        kapanis > ema21,
+        kapanis > vwap,
+        st_son_yon == 1,
+        kapanis > ichi_ust,
+        obv_pozitif,
         macd_son > sig_son,
-        sk_son > sd_son,
-        40 <= rsi <= 68,
-        kapanis > sma50
+        40 <= rsi <= 68
     ])
 
-    if kapanis < stop_loss or (kapanis < sma50 and macd_son < sig_son):
+    if kapanis < stop_loss or (st_son_yon == -1 and macd_son < sig_son):
         karar = "🛑 STOP / SAT"
     elif rsi >= 74 or mfi >= 82:
         karar = "🔴 KAR AL / AŞIRI ALIM"
-    elif al_onay >= 4:
+    elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
-    elif kapanis > ema21:
+    elif st_son_yon == 1 or kapanis > ema21:
         karar = "🟡 TUT / TREND POZİTİF"
     else:
         karar = "⚪ İZLE / NÖTR"
 
     skor = 0
-    skor += 15 if hacim_x >= 1.5 else (10 if hacim_x >= 1.0 else 5)
-    skor += 20 if (kapanis > ema9 > ema21 > sma50 > sma200) else (12 if kapanis > sma50 else 5)
-    skor += 15 if macd_son > sig_son else 0
+    skor += 12 if kapanis > vwap else 0
+    skor += 15 if st_son_yon == 1 else 0
+    skor += 13 if kapanis > ichi_ust else 0
+    skor += 12 if obv_pozitif else 0
+    skor += 10 if hacim_x >= 1.3 else (6 if hacim_x >= 0.9 else 3)
+    skor += 12 if (kapanis > ema21 > sma50 > sma200) else (7 if kapanis > sma50 else 2)
+    skor += 10 if macd_son > sig_son else 0
     if 45 <= rsi <= 66:
-        skor += 15
+        skor += 10
     elif 35 <= rsi < 45:
-        skor += 10
-    if sk_son > sd_son:
-        skor += 10
+        skor += 6
     if adx >= 22:
-        skor += 10
-    if 45 <= mfi <= 75:
-        skor += 10
-    if fk is not None and pd.notna(fk) and 0 < float(fk) <= 15:
-        skor += 5
+        skor += 6
 
     fk_y = round(float(fk), 2) if (fk is not None and pd.notna(fk)) else "-"
     pd_y = round(float(pddd), 2) if (pddd is not None and pd.notna(pddd)) else "-"
@@ -299,37 +355,39 @@ def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None,
         "Skor": min(skor, 100),
         "Fiyat": round(kapanis, 2),
         "Getiri(%)": round(getiri, 2),
+        "VWAP": "Üstü ✅" if kapanis > vwap else "Altı ❌",
+        "SuperTrend": "AL 🟢" if st_son_yon == 1 else "SAT 🔴",
+        "Ichimoku": "Bulut Üstü ☁️" if kapanis > ichi_ust else "Bulut Altı",
+        "OBV": "Para Girişi 📈" if obv_pozitif else "Zayıf 📉",
         "Al Bölgesi": f"{al_alt} - {al_ust}",
         "Stop-Loss": stop_loss,
         "Hedef 1": hedef_1,
         "Hedef 2": hedef_2,
         "Hacim(x)": round(hacim_x, 2),
         "RSI": round(rsi, 1),
-        "MFI": round(mfi, 1),
-        "ADX": round(adx, 1),
         "F/K": fk_y,
         "PD/DD": pd_y
     }
     return sonuc_dict, df
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
-    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8), gridspec_kw={'height_ratios': (3, 1, 1)}, sharex=True)
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 8.5), gridspec_kw={'height_ratios': (3.2, 1, 1)}, sharex=True)
     fig.patch.set_facecolor('#121212')
 
     ax1.set_facecolor('#1e1e1e')
-    ax1.plot(son_60.index, son_60.get('Close'), label='Kapanış', color='white', linewidth=1.6)
-    ax1.plot(son_60.index, son_60.get('EMA9'), label='EMA 9', color='#00e5ff', linewidth=1)
-    ax1.plot(son_60.index, son_60.get('EMA21'), label='EMA 21', color='#00cc66', linewidth=1)
+    ax1.plot(son_60.index, son_60.get('Close'), label='Kapanış', color='white', linewidth=1.7)
+    ax1.plot(son_60.index, son_60.get('VWAP'), label='VWAP', color='#00e5ff', linestyle='-.', linewidth=1.1)
+    ax1.plot(son_60.index, son_60.get('ST'), label='SuperTrend', color='#76ff03', linewidth=1.3)
     ax1.plot(son_60.index, son_60.get('SMA50'), label='SMA 50', color='#ffab00', linewidth=1)
     ax1.plot(son_60.index, son_60.get('SMA200'), label='SMA 200', color='#ff5252', linewidth=1.1)
-    ax1.fill_between(son_60.index, son_60.get('BBL'), son_60.get('BBU'), color='#888888', alpha=0.15, label='Bollinger')
+    ax1.fill_between(son_60.index, son_60.get('ICHI_A'), son_60.get('ICHI_B'), color='#26a69a', alpha=0.18, label='Ichimoku Bulutu')
 
     ax1.axhline(satir_bilgi.get('Hedef 1'), color='#69f0ae', linestyle='--', linewidth=1, label=f"Hedef 1: {satir_bilgi.get('Hedef 1')}")
     ax1.axhline(satir_bilgi.get('Hedef 2'), color='#ff4444', linestyle='--', linewidth=1, label=f"Hedef 2: {satir_bilgi.get('Hedef 2')}")
     ax1.axhline(satir_bilgi.get('Stop-Loss'), color='#ff9800', linestyle=':', linewidth=1.2, label=f"Stop: {satir_bilgi.get('Stop-Loss')}")
 
     ax1.set_title(f"#{sira_no} - {satir_bilgi.get('Hisse')} | {satir_bilgi.get('Sinyal')} | Skor: {satir_bilgi.get('Skor')}", color='white', fontsize=12)
-    ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8)
+    ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8, ncol=2)
     ax1.tick_params(colors='white')
 
     ax2.set_facecolor('#1e1e1e')
@@ -378,11 +436,11 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "💼 Portföy & Alarm"
 ))
 with sekme1:
-    with st.expander("⚙️ Vade Seçimi ve Standart Tarama Kriterleri", expanded=True):
+    with st.expander("⚙️ Vade Seçimi ve Pro Tarama Kriterleri", expanded=True):
         f1, f2, f3 = st.columns(3)
         with f1:
             vade_secimi = st.selectbox("İşlem Vadesi Seçin", options=["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=1)
-            trend_sarti = st.checkbox("Vade Trend Şartını Uygula (EMA/SMA Üzeri)", value=True)
+            trend_sarti = st.checkbox("Pro Vade Şartını Uygula (VWAP / SuperTrend / Ichimoku)", value=True)
             sadece_al_bolgesi = st.checkbox("Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster", value=False)
         with f2:
             rsi_aralik = st.slider("RSI (14) Standart Aralığı", min_value=10, max_value=95, value=(35, 75))
@@ -405,8 +463,8 @@ with sekme1:
         'trend_sarti': trend_sarti
     }
 
-    if st.button("🚀 Taramayı Başlat", use_container_width=True):
-        with st.spinner("Tüm BIST hisseleri güncel fiyatlarla taranıyor..."):
+    if st.button("🚀 Pro Taramayı Başlat", use_container_width=True):
+        with st.spinner("Tüm BIST hisseleri VWAP, SuperTrend, Ichimoku ve OBV ile taranıyor..."):
             hisseler, temel_veriler = liste_getir()
             toplu_veri = {}
             for i in range(0, len(hisseler), 60):
@@ -450,11 +508,11 @@ with sekme1:
 
                 buffer = io.BytesIO()
                 with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                    df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Tarama')
+                    df_sonuc.to_excel(writer, index=False, sheet_name='BIST_Pro_Tarama')
                 st.download_button(
                     "📥 Excel Olarak İndir",
                     data=buffer.getvalue(),
-                    file_name="bist_standart_tarama.xlsx",
+                    file_name="bist_pro_tarama.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
 
@@ -749,7 +807,7 @@ with sekme4:
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), indikatör stop seviyesinin ({teknik_stop} ₺) altında!")
                     elif "STOP / SAT" in sinyal:
                         alarm_durumu = "⚠️ TREND BOZULDU (Stop Yakın)"
-                        alarmlar.append(f"**{kod}**: Trend göstergeleri zayıfladı (Stop: {teknik_stop} ₺ seviyesini yakından izleyin).")
+                        alarmlar.append(f"**{kod}**: SuperTrend/MACD göstergeleri zayıfladı (Stop: {teknik_stop} ₺ seviyesini yakından izleyin).")
                     elif hedef_sat > 0 and fiyat >= hedef_sat:
                         alarm_durumu = "🎯 HEDEF SATIŞ FİYATINA ULAŞTI!"
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), belirlediğiniz satış hedefine ({hedef_sat} ₺) ulaştı!")
@@ -758,12 +816,15 @@ with sekme4:
                         alarmlar.append(f"**{kod}**: Güncel fiyat ({fiyat} ₺), ilk teknik hedefe ({teknik_hedef1} ₺) veya aşırı alım bölgesine ulaştı.")
                     elif "GÜÇLÜ AL" in sinyal:
                         alarm_durumu = "🟢 EKLEME / ALIM FIRSATI"
-                        alarmlar.append(f"**{kod}**: Teknik indikatörler yeniden 'GÜÇLÜ AL' sinyali üretiyor.")
+                        alarmlar.append(f"**{kod}**: VWAP, SuperTrend, Ichimoku ve OBV göstergeleri 'GÜÇLÜ AL' sinyali üretiyor.")
 
                     takip_listesi.append({
                         "Hisse": kod,
                         "Alarm Durumu": alarm_durumu,
                         "Teknik Sinyal": sinyal,
+                        "SuperTrend": bilgi.get("SuperTrend"),
+                        "VWAP": bilgi.get("VWAP"),
+                        "OBV": bilgi.get("OBV"),
                         "Lot": int(lot),
                         "Maliyet": round(maliyet, 2),
                         "Güncel Fiyat": fiyat,
