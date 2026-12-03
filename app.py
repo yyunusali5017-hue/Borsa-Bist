@@ -245,8 +245,7 @@ def hesapla_squeeze(yuksek, dusuk, kapanis, periyot=20):
     kc_alt = sma - (1.5 * atr)
     kc_ust = sma + (1.5 * atr)
 
-    sikisma = (bb_alt > kc_alt) & (bb_ust < kc_ust)
-    return sikisma
+    return (bb_alt > kc_alt) & (bb_ust < kc_ust)
 
 
 def hesapla_fibonacci(yuksek, dusuk, periyot=60):
@@ -322,7 +321,8 @@ def hisse_analiz_et(
             'fk_aktif': False,
             'max_fk': 20.0,
             'trend_sarti': True,
-            'sadece_sikisma': False
+            'sadece_sikisma': False,
+            'sadece_patlama': False
         }
 
     temiz = sembol.replace(".IS", "")
@@ -466,7 +466,6 @@ def hisse_analiz_et(
     sma50 = float(df.get("SMA50").iat[-1])
     sma200 = float(df.get("SMA200").iat[-1])
     atr = float(df.get("ATR").iat[-1])
-    adx = float(df.get("ADX").iat[-1])
     mfi = float(df.get("MFI").iat[-1])
     vwap = float(df.get("VWAP").iat[-1])
     st_son_yon = int(df.get("ST_YON").iat[-1])
@@ -480,16 +479,36 @@ def hisse_analiz_et(
     stok_k_son = float(df.get("STOK_K").iat[-1])
     stok_d_son = float(df.get("STOK_D").iat[-1])
     cmf_son = float(df.get("CMF").iat[-1])
-    sikisma_var = bool(
-        df.get("SIKISMA").iat[-1]
-        or df.get("SIKISMA").iat[-2]
+
+    son_3_sikisma = bool(df.get("SIKISMA").tail(3).any())
+    bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
+    patlama_var = bool(
+        son_3_sikisma
+        and hacim_x >= 1.30
+        and getiri > 0.5
+        and cmf_son > 0
     )
+
+    if patlama_var:
+        sikisma_etiket = "🚀 PATLAMA BAŞLADI"
+    elif bugun_sikisma:
+        sikisma_etiket = "🔥 SIKIŞMA VAR"
+    else:
+        sikisma_etiket = "Normal"
 
     fk = tv.get('fk')
     vade = ayarlar.get('vade', 'Orta Vade')
 
     if filtre_uygula:
-        if ayarlar.get('sadece_sikisma', False) and not sikisma_var:
+        if (
+            ayarlar.get('sadece_patlama', False)
+            and not patlama_var
+        ):
+            return None, None
+        if (
+            ayarlar.get('sadece_sikisma', False)
+            and not (bugun_sikisma or patlama_var)
+        ):
             return None, None
         min_tl = ayarlar.get('min_tl_hacim', 5_000_000)
         if (kapanis * ort_h20) < min_tl:
@@ -590,6 +609,9 @@ def hisse_analiz_et(
     elif rsi >= 74 or mfi >= 82:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat şişkin bölgede, kâr realizasyonu düşünülebilir."
+    elif patlama_var and al_onay >= 5:
+        karar = "🟢 GÜÇLÜ AL (PATLAMA)"
+        ozet = "Sıkışma sonrası yüksek hacimli yukarı kırılım başladı!"
     elif al_onay >= 6:
         karar = "🟢 GÜÇLÜ AL"
         ozet = "Trend, momentum ve kurumsal para girişi yükselişi onaylıyor."
@@ -602,12 +624,12 @@ def hisse_analiz_et(
 
     skor = 0
     skor += 10 if kapanis > vwap else 0
-    skor += 14 if st_son_yon == 1 else 0
-    skor += 11 if kapanis > ichi_ust else 0
-    skor += 10 if obv_pozitif else 0
+    skor += 13 if st_son_yon == 1 else 0
+    skor += 10 if kapanis > ichi_ust else 0
+    skor += 9 if obv_pozitif else 0
     skor += 10 if cmf_son > 0.05 else (5 if cmf_son > 0 else 0)
-    skor += 7 if stok_k_son > stok_d_son else 0
-    skor += 6 if sikisma_var else 0
+    skor += 6 if stok_k_son > stok_d_son else 0
+    skor += 8 if patlama_var else (5 if bugun_sikisma else 0)
     skor += (
         8 if hacim_x >= 1.3
         else (5 if hacim_x >= 0.9 else 2)
@@ -618,15 +640,15 @@ def hisse_analiz_et(
     )
     skor += 8 if macd_son > sig_son else 0
     if 45 <= rsi <= 66:
-        skor += 6
+        skor += 8
     elif 35 <= rsi < 45:
-        skor += 4
+        skor += 5
 
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
         "Skor": min(skor, 100),
-        "Sıkışma": "🔥 VAR" if sikisma_var else "Normal",
+        "Sıkışma / Patlama": sikisma_etiket,
         "CMF Para Girişi": round(cmf_son, 2),
         "Önceki Fiyat": round(onceki_kapanis, 2),
         "Güncel Fiyat": round(kapanis, 2),
@@ -638,8 +660,6 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
-
-
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2) = plt.subplots(
@@ -689,8 +709,10 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     hisse_adi = satir_bilgi.get('Hisse')
     sinyal_adi = satir_bilgi.get('Karar / Sinyal')
     skor_deger = satir_bilgi.get('Skor')
-    sikisma_durum = satir_bilgi.get('Sıkışma', '')
-    ek_etiket = " | 🔥 SIKIŞMA" if "VAR" in sikisma_durum else ""
+    sp_durum = satir_bilgi.get('Sıkışma / Patlama', '')
+    ek_etiket = (
+        f" | {sp_durum}" if sp_durum != "Normal" else ""
+    )
 
     ax1.set_title(
         f"#{sira_no} - {hisse_adi} | {sinyal_adi} | "
@@ -718,6 +740,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
+
+
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
@@ -792,8 +816,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         )
 
     return styler
-
-
 sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "🔍 Genel Piyasa Taraması",
     "🎯 Tekil Hisse Analizi",
@@ -839,6 +861,10 @@ with sekme1:
                 step=1.0,
                 disabled=not fk_aktif
             )
+            sadece_patlama = st.checkbox(
+                "🚀 Sadece Patlama Başlayanları Göster",
+                value=False
+            )
         with f3:
             min_hacim = st.number_input(
                 "Minimum Hacim Artışı (x kat)",
@@ -855,7 +881,7 @@ with sekme1:
                 step=5.0
             )
             sadece_sikisma = st.checkbox(
-                "🔥 Sadece Sıkışma (Patlama Adayı) Olanları Göster",
+                "🔥 Sadece Sıkışma / Patlama Adaylarını Göster",
                 value=False
             )
 
@@ -875,7 +901,8 @@ with sekme1:
         'fk_aktif': fk_aktif,
         'max_fk': max_fk,
         'trend_sarti': trend_sarti,
-        'sadece_sikisma': sadece_sikisma
+        'sadece_sikisma': sadece_sikisma,
+        'sadece_patlama': sadece_patlama
     }
 
     if st.button(
