@@ -12,10 +12,10 @@ import warnings
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="BIST Akıllı Al-Sat & Portföy Robotu",
+    page_title="BIST Akıllı Al-Sat & Portföy Robotu Pro",
     layout="wide"
 )
-st.title("📈 BIST Akıllı Al-Sat, Hedef & Stop-Loss Robotu")
+st.title("📈 BIST Akıllı Al-Sat, Hedef & Stop-Loss Robotu (Pro)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -87,7 +87,7 @@ def hesapla_rsi(seri, periyot=14):
     ort_kayip = kayip.ewm(
         com=periyot - 1, min_periods=periyot
     ).mean()
-    rs = ort_kazanc / ort_kayip
+    rs = ort_kazanc / ort_kayip.replace(0, 1e-9)
     return 100 - (100 / (1 + rs))
 
 
@@ -152,8 +152,6 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     neg_top = negatif.rolling(window=periyot).sum()
     oran = poz_top / neg_top.replace(0, 1e-9)
     return 100 - (100 / (1 + oran))
-
-
 def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
     tipik = (yuksek + dusuk + kapanis) / 3
     tp_hacim = tipik * hacim
@@ -227,6 +225,37 @@ def hesapla_obv(kapanis, hacim):
     obv = (hacim * yon).cumsum()
     obv_ema = obv.ewm(span=20, adjust=False).mean()
     return obv, obv_ema
+
+
+def hesapla_cmf(yuksek, dusuk, kapanis, hacim, periyot=20):
+    aralik = (yuksek - dusuk).replace(0, 1e-9)
+    mf_carpan = ((kapanis - dusuk) - (yuksek - kapanis)) / aralik
+    mf_hacim = mf_carpan * hacim
+    hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
+    return mf_hacim.rolling(window=periyot).sum() / hacim_top
+
+
+def hesapla_squeeze(yuksek, dusuk, kapanis, periyot=20):
+    sma = kapanis.rolling(window=periyot).mean()
+    std = kapanis.rolling(window=periyot).std()
+    bb_alt = sma - (2.0 * std)
+    bb_ust = sma + (2.0 * std)
+
+    atr = hesapla_atr(yuksek, dusuk, kapanis, periyot)
+    kc_alt = sma - (1.5 * atr)
+    kc_ust = sma + (1.5 * atr)
+
+    sikisma = (bb_alt > kc_alt) & (bb_ust < kc_ust)
+    return sikisma
+
+
+def hesapla_fibonacci(yuksek, dusuk, periyot=60):
+    tepe = float(yuksek.tail(periyot).max())
+    dip = float(dusuk.tail(periyot).min())
+    fark = tepe - dip
+    fib_618 = tepe - (0.618 * fark)
+    fib_382 = tepe - (0.382 * fark)
+    return dip, fib_618, fib_382, tepe
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
     try:
@@ -292,7 +321,8 @@ def hisse_analiz_et(
             'min_tl_hacim': 5_000_000,
             'fk_aktif': False,
             'max_fk': 20.0,
-            'trend_sarti': True
+            'trend_sarti': True,
+            'sadece_sikisma': False
         }
 
     temiz = sembol.replace(".IS", "")
@@ -360,14 +390,10 @@ def hisse_analiz_et(
         and manuel_fiyat == 0.0
     ):
         onceki_kapanis = resmi_onceki
-        getiri = (
-            (kapanis - onceki_kapanis) / onceki_kapanis
-        ) * 100
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
-        getiri = (
-            (kapanis - onceki_kapanis) / onceki_kapanis
-        ) * 100
+
+    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
 
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
@@ -381,6 +407,18 @@ def hisse_analiz_et(
     )
     obv, obv_ema = hesapla_obv(
         df.get("Close"), df.get("Volume")
+    )
+    stok_k, stok_d = hesapla_stokastik(
+        df.get("High"), df.get("Low"), df.get("Close")
+    )
+    cmf_seri = hesapla_cmf(
+        df.get("High"),
+        df.get("Low"),
+        df.get("Close"),
+        df.get("Volume")
+    )
+    sikisma_seri = hesapla_squeeze(
+        df.get("High"), df.get("Low"), df.get("Close")
     )
 
     df = df.assign(
@@ -416,7 +454,11 @@ def hisse_analiz_et(
         ICHI_A=senkou_a,
         ICHI_B=senkou_b,
         OBV=obv,
-        OBV_EMA=obv_ema
+        OBV_EMA=obv_ema,
+        STOK_K=stok_k,
+        STOK_D=stok_d,
+        CMF=cmf_seri,
+        SIKISMA=sikisma_seri
     )
     rsi = float(df.get("RSI").iat[-1])
     ema9 = float(df.get("EMA9").iat[-1])
@@ -431,14 +473,24 @@ def hisse_analiz_et(
     ichi_a = float(df.get("ICHI_A").iat[-1])
     ichi_b = float(df.get("ICHI_B").iat[-1])
     ichi_ust = max(ichi_a, ichi_b)
-    obv_son = float(df.get("OBV").iat[-1])
-    obv_ema_son = float(df.get("OBV_EMA").iat[-1])
-    obv_pozitif = obv_son > obv_ema_son
+    obv_pozitif = (
+        float(df.get("OBV").iat[-1])
+        > float(df.get("OBV_EMA").iat[-1])
+    )
+    stok_k_son = float(df.get("STOK_K").iat[-1])
+    stok_d_son = float(df.get("STOK_D").iat[-1])
+    cmf_son = float(df.get("CMF").iat[-1])
+    sikisma_var = bool(
+        df.get("SIKISMA").iat[-1]
+        or df.get("SIKISMA").iat[-2]
+    )
 
-    fk, pddd = tv.get('fk'), tv.get('pddd')
+    fk = tv.get('fk')
     vade = ayarlar.get('vade', 'Orta Vade')
 
     if filtre_uygula:
+        if ayarlar.get('sadece_sikisma', False) and not sikisma_var:
+            return None, None
         min_tl = ayarlar.get('min_tl_hacim', 5_000_000)
         if (kapanis * ort_h20) < min_tl:
             return None, None
@@ -476,9 +528,12 @@ def hisse_analiz_et(
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
     bbu = float(df.get("BBU").iat[-1])
-
     macd_son = float(macd.iat[-1])
     sig_son = float(sig.iat[-1])
+
+    _, fib_618, fib_382, fib_tepe = hesapla_fibonacci(
+        df.get("High"), df.get("Low"), 60
+    )
 
     if vade == "Günlük Al-Sat":
         al_alt = round(min(ema9, vwap) * 0.995, 2)
@@ -489,9 +544,23 @@ def hisse_analiz_et(
     elif vade == "Orta Vade":
         al_alt = round(min(ema21, sma50) * 0.99, 2)
         al_ust = round(kapanis + (atr * 0.4), 2)
-        stop_loss = round(kapanis - (atr * 1.6), 2)
-        hedef_1 = round(kapanis + (atr * 2.4), 2)
-        hedef_2 = round(max(bbu, kapanis + (atr * 3.5)), 2)
+        atr_stop = kapanis - (atr * 1.6)
+        stop_loss = round(
+            max(atr_stop, fib_618 * 0.99)
+            if fib_618 < kapanis
+            else atr_stop,
+            2
+        )
+        atr_h1 = kapanis + (atr * 2.4)
+        hedef_1 = round(
+            max(atr_h1, fib_382)
+            if fib_382 > kapanis
+            else atr_h1,
+            2
+        )
+        hedef_2 = round(
+            max(bbu, fib_tepe, kapanis + (atr * 3.5)), 2
+        )
     else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
         al_ust = round(kapanis + (atr * 0.6), 2)
@@ -507,7 +576,9 @@ def hisse_analiz_et(
         kapanis > ichi_ust,
         obv_pozitif,
         macd_son > sig_son,
-        40 <= rsi <= 68
+        40 <= rsi <= 68,
+        cmf_son > 0.05,
+        stok_k_son > stok_d_son
     ])
 
     if (
@@ -519,9 +590,9 @@ def hisse_analiz_et(
     elif rsi >= 74 or mfi >= 82:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat şişkin bölgede, kâr realizasyonu düşünülebilir."
-    elif al_onay >= 5:
+    elif al_onay >= 6:
         karar = "🟢 GÜÇLÜ AL"
-        ozet = "Tüm indikatörler ve para girişi yükselişi onaylıyor."
+        ozet = "Trend, momentum ve kurumsal para girişi yükselişi onaylıyor."
     elif st_son_yon == 1 or kapanis > ema21:
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend yukarı yönlü, pozisyon korunabilir."
@@ -530,30 +601,33 @@ def hisse_analiz_et(
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
 
     skor = 0
-    skor += 12 if kapanis > vwap else 0
-    skor += 15 if st_son_yon == 1 else 0
-    skor += 13 if kapanis > ichi_ust else 0
-    skor += 12 if obv_pozitif else 0
+    skor += 10 if kapanis > vwap else 0
+    skor += 14 if st_son_yon == 1 else 0
+    skor += 11 if kapanis > ichi_ust else 0
+    skor += 10 if obv_pozitif else 0
+    skor += 10 if cmf_son > 0.05 else (5 if cmf_son > 0 else 0)
+    skor += 7 if stok_k_son > stok_d_son else 0
+    skor += 6 if sikisma_var else 0
     skor += (
-        10 if hacim_x >= 1.3
-        else (6 if hacim_x >= 0.9 else 3)
+        8 if hacim_x >= 1.3
+        else (5 if hacim_x >= 0.9 else 2)
     )
     skor += (
-        12 if (kapanis > ema21 > sma50 > sma200)
-        else (7 if kapanis > sma50 else 2)
+        10 if (kapanis > ema21 > sma50 > sma200)
+        else (6 if kapanis > sma50 else 2)
     )
-    skor += 10 if macd_son > sig_son else 0
+    skor += 8 if macd_son > sig_son else 0
     if 45 <= rsi <= 66:
-        skor += 10
+        skor += 6
     elif 35 <= rsi < 45:
-        skor += 6
-    if adx >= 22:
-        skor += 6
+        skor += 4
 
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
         "Skor": min(skor, 100),
+        "Sıkışma": "🔥 VAR" if sikisma_var else "Normal",
+        "CMF Para Girişi": round(cmf_son, 2),
         "Önceki Fiyat": round(onceki_kapanis, 2),
         "Güncel Fiyat": round(kapanis, 2),
         "Günlük (%)": round(getiri, 2),
@@ -584,7 +658,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     )
     ax1.plot(
         son_60.index, son_60.get('ST'),
-        label='Trend Çizgisi', color='#00e676', linewidth=1.3
+        label='SuperTrend', color='#00e676', linewidth=1.3
     )
     ax1.plot(
         son_60.index, son_60.get('SMA50'),
@@ -615,10 +689,14 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     hisse_adi = satir_bilgi.get('Hisse')
     sinyal_adi = satir_bilgi.get('Karar / Sinyal')
     skor_deger = satir_bilgi.get('Skor')
+    sikisma_durum = satir_bilgi.get('Sıkışma', '')
+    ek_etiket = " | 🔥 SIKIŞMA" if "VAR" in sikisma_durum else ""
+
     ax1.set_title(
-        f"#{sira_no} - {hisse_adi} | {sinyal_adi} | Skor: {skor_deger}/100",
+        f"#{sira_no} - {hisse_adi} | {sinyal_adi} | "
+        f"Skor: {skor_deger}/100{ek_etiket}",
         color='white',
-        fontsize=12
+        fontsize=11.5
     )
     ax1.legend(
         loc='upper left', facecolor='#1e1e1e',
@@ -640,8 +718,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-
-
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
@@ -691,7 +767,8 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         "Hedef 1": "{:.2f} ₺",
         "Hedef 2": "{:.2f} ₺",
         "Maliyet": "{:.2f} ₺",
-        "Kâr/Zarar (₺)": "{:+.2f} ₺"
+        "Kâr/Zarar (₺)": "{:+.2f} ₺",
+        "CMF Para Girişi": "{:+.2f}"
     }, na_rep="-")
 
     for col in yuzde_sutunlar:
@@ -704,7 +781,10 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         styler = styler.map(
             degisim_renklendir, subset=["Kâr/Zarar (₺)"]
         )
-
+    if "CMF Para Girişi" in df.columns:
+        styler = styler.map(
+            degisim_renklendir, subset=["CMF Para Girişi"]
+        )
     if "Önceki Fiyat" in df.columns:
         styler = styler.map(
             lambda _: 'color: #e2e8f0;',
@@ -712,6 +792,8 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         )
 
     return styler
+
+
 sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "🔍 Genel Piyasa Taraması",
     "🎯 Tekil Hisse Analizi",
@@ -772,6 +854,10 @@ with sekme1:
                 value=5.0,
                 step=5.0
             )
+            sadece_sikisma = st.checkbox(
+                "🔥 Sadece Sıkışma (Patlama Adayı) Olanları Göster",
+                value=False
+            )
 
     grafik_sayisi = st.slider(
         "Çizilecek Grafik Sayısı",
@@ -788,7 +874,8 @@ with sekme1:
         'min_tl_hacim': min_tl_milyon * 1_000_000,
         'fk_aktif': fk_aktif,
         'max_fk': max_fk,
-        'trend_sarti': trend_sarti
+        'trend_sarti': trend_sarti,
+        'sadece_sikisma': sadece_sikisma
     }
 
     if st.button(
