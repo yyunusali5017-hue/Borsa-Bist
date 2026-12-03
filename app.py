@@ -64,7 +64,6 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     negatif_toplam = negatif_akis.rolling(window=periyot).sum()
     mfi_orani = pozitif_toplam / negatif_toplam.replace(0, 1e-9)
     return 100 - (100 / (1 + mfi_orani))
-
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
     try:
@@ -102,6 +101,7 @@ def liste_getir():
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
+
 def hisse_analiz_et(sembol, df, temel_veriler, filtre_uygula=True, ayarlar=None, tekil_mod=False, manuel_fiyat=0.0):
     if ayarlar is None:
         ayarlar = {
@@ -377,7 +377,6 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "⚖️ Hisse Kıyaslama",
     "💼 Portföy & Alarm"
 ))
-
 with sekme1:
     with st.expander("⚙️ Vade Seçimi ve Standart Tarama Kriterleri", expanded=True):
         f1, f2, f3 = st.columns(3)
@@ -573,7 +572,7 @@ with sekme3:
             else:
                 st.warning("Girilen hisse kodları için veri bulunamadı.")
 with sekme4:
-    st.subheader("💼 Portföy Takip Listesi & Kalıcı Hafıza Sistemi")
+    st.subheader("💼 Portföy Takip Listesi & CSV Yedekleme Sistemi")
 
     def guvenli_sayi(deger):
         try:
@@ -602,7 +601,7 @@ with sekme4:
     ust_c1, ust_c2, ust_c3 = st.columns((1.5, 1.5, 1.2))
     with ust_c1:
         st.write("")
-        hafiza_kaydet = st.button("💾 Hafızaya Kaydet (Kalıcı Yap)", type="primary", use_container_width=True)
+        hafiza_kaydet = st.button("💾 Tabloyu Düzenle & Kaydet", type="primary", use_container_width=True)
     with ust_c2:
         mevcut_kodlar = [
             str(h).strip().upper()
@@ -632,51 +631,53 @@ with sekme4:
             ].reset_index(drop=True)
             kalan_df.to_csv(kayit_dosyasi, index=False)
             st.session_state.portfoy_df = kalan_df
-            st.success(f"🗑️ **{silinecek_hisse}** portföyden ve hafızadan silindi!")
+            st.success(f"🗑️ **{silinecek_hisse}** portföyden silindi!")
             st.rerun()
         else:
             st.warning("Lütfen önce yanındaki kutudan silmek istediğiniz hisseyi seçin.")
 
     if hafiza_kaydet:
-        temiz_df = duzenlenen_portfoy.dropna(subset=["Hisse"]).copy()
-        temiz_df["Hisse"] = temiz_df["Hisse"].astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
-        temiz_df = temiz_df[(temiz_df["Hisse"] != "") & (temiz_df["Hisse"] != "NONE")].reset_index(drop=True)
+        temiz_df = duzenlenen_portfoy.copy()
+        temiz_df["Hisse"] = temiz_df["Hisse"].fillna("").astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
+        temiz_df = temiz_df[~temiz_df["Hisse"].isin(["", "NONE", "NAN"])].reset_index(drop=True)
         for sutun in ("Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"):
             if sutun in temiz_df.columns:
                 temiz_df[sutun] = temiz_df[sutun].apply(lambda x: str(guvenli_sayi(x)))
         temiz_df.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_df
-        st.success("✅ Portföyünüz hafızaya kaydedildi! Nokta ve virgül girişleri otomatik düzenlendi.")
+        st.success("✅ Portföyünüz güncellendi! Kalıcı yedek için aşağıdaki 'Güncel Portföyü İndir' butonunu kullanabilirsiniz.")
         st.rerun()
-    with st.expander("📂 Yedek Dosya Yükle / GitHub Kalıcı Kodu Gör", expanded=False):
+
+    with st.expander("📂 Yedek Dosya İndir / Geri Yükle (CSV)", expanded=True):
         y1, y2 = st.columns(2)
         with y1:
-            csv_veri = duzenlenen_portfoy.to_csv(index=False).encode("utf-8")
-            st.download_button("📥 Bilgisayara/Telefona İndir (CSV)", data=csv_veri, file_name="portfoyum.csv", mime="text/csv", use_container_width=True)
-            yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", type=["csv"], key="csv_yukleyici")
-            if yuklenen_dosya is not None and st.session_state.get("son_yuklenen") != yuklenen_dosya.name:
-                try:
-                    okunan = pd.read_csv(yuklenen_dosya, dtype=str)
-                    okunan.to_csv(kayit_dosyasi, index=False)
-                    st.session_state.portfoy_df = okunan
-                    st.session_state.son_yuklenen = yuklenen_dosya.name
-                    st.rerun()
-                except Exception:
-                    st.error("Dosya okunamadı.")
-        with y2:
-            st.caption("Streamlit uyku moduna geçerse bile hiç silinmemesi için bu kodu Bölüm 5'teki `varsayilan_liste` yerine yapıştırabilirsiniz:")
-            kod_satirlari = ["varsayilan_liste = ["]
-            for _, r in duzenlenen_portfoy.iterrows():
-                h = str(r.get("Hisse", "")).strip().upper()
-                if h and h not in ("NAN", "NONE"):
-                    l_val = int(guvenli_sayi(r.get("Lot")))
-                    m_val = guvenli_sayi(r.get("Maliyet"))
-                    h_val = guvenli_sayi(r.get("Hedef_Satis"))
-                    s_val = guvenli_sayi(r.get("Ozel_Stop"))
-                    kod_satirlari.append(f'    {{"Hisse": "{h}", "Lot": "{l_val}", "Maliyet": "{m_val}", "Hedef_Satis": "{h_val}", "Ozel_Stop": "{s_val}"}},')
-            kod_satirlari.append("]")
-            st.code("\n".join(kod_satirlari), language="python")
+            indirilecek_df = duzenlenen_portfoy.copy()
+            indirilecek_df["Hisse"] = indirilecek_df["Hisse"].fillna("").astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
+            indirilecek_df = indirilecek_df[~indirilecek_df["Hisse"].isin(["", "NONE", "NAN"])]
+            for sutun in ("Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"):
+                if sutun in indirilecek_df.columns:
+                    indirilecek_df[sutun] = indirilecek_df[sutun].apply(lambda x: str(guvenli_sayi(x)))
 
+            csv_veri = indirilecek_df.to_csv(index=False).encode("utf-8")
+            st.download_button(
+                "📥 Güncel Portföyü İndir (CSV)",
+                data=csv_veri,
+                file_name="portfoy_yedek.csv",
+                mime="text/csv",
+                use_container_width=True
+            )
+        with y2:
+            yuklenen_dosya = st.file_uploader("📤 Yedekten Geri Yükle (CSV)", type=["csv"], key="csv_yukleyici")
+            if yuklenen_dosya is not None:
+                if st.button("🔄 Seçili Dosyayı Tabloya Aktar", use_container_width=True):
+                    try:
+                        okunan = pd.read_csv(yuklenen_dosya, dtype=str)
+                        okunan.to_csv(kayit_dosyasi, index=False)
+                        st.session_state.portfoy_df = okunan
+                        st.success("✅ Yedek başarıyla yüklendi!")
+                        st.rerun()
+                    except Exception:
+                        st.error("Dosya okunamadı. Lütfen geçerli bir CSV seçin.")
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox("Teknik Alarm Vadesi", ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"], index=0, key="portfoy_vade")
@@ -731,7 +732,6 @@ with sekme4:
                     toplam_maliyet_tl += maliyet_tutar
                     toplam_guncel_tl += guncel_tutar
 
-                    # Teknik Sinyal ve Fiyat Alarmı Tam Uyumlu Kontrol
                     alarm_durumu = "✅ Normal Seyir"
                     if ozel_stop > 0 and fiyat <= ozel_stop:
                         alarm_durumu = "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
