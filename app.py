@@ -80,17 +80,21 @@ def yuzde_formatla(val):
         return val
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
+    bp_ana = "https://bigpara." + "hurriyet.com.tr"
+    is_ana = "https://www." + "isyatirim.com.tr"
+
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36"
-        )
+        ),
+        "Referer": bp_ana + "/"
     }
 
     if api_url and api_url.strip():
         try:
             hedef = api_url.strip().replace("{SEMBOL}", temiz)
-            r = requests.get(hedef, headers=headers, timeout=4)
+            r = requests.get(hedef, headers=headers, timeout=5)
             if r.status_code == 200:
                 j = r.json()
                 son = float(j.get("son") or j.get("last") or 0)
@@ -101,11 +105,8 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
             pass
 
     try:
-        bp_url = (
-            "https://hurriyet.com.tr"
-            f"api/v1/borsa/hisseyuzeysel/{temiz}"
-        )
-        r = requests.get(bp_url, headers=headers, timeout=4)
+        bp_url = bp_ana + "/api/v1/borsa/hisseyuzeysel/" + temiz
+        r = requests.get(bp_url, headers=headers, timeout=5)
         if r.status_code == 200:
             veri = r.json().get("data", {}).get("hisseYuzeysel", {})
             son = float(veri.get("son") or veri.get("alis") or 0)
@@ -117,11 +118,11 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
 
     try:
         is_url = (
-            "https://isyatirim.com.tr"
-            "Isyatirim.Website/Common/Data.aspx/OneEndeks?"
-            f"endeks={temiz}"
+            is_ana
+            + "/_layouts/15/Isyatirim.Website/Common/Data.aspx/OneEndeks?endeks="
+            + temiz
         )
-        r = requests.get(is_url, headers=headers, timeout=4)
+        r = requests.get(is_url, headers=headers, timeout=5)
         if r.status_code == 200:
             liste = r.json()
             if isinstance(liste, list) and len(liste) > 0:
@@ -327,6 +328,7 @@ def hesapla_ichimoku(yuksek, dusuk):
         / 2
     ).shift(26)
     return senkou_a, senkou_b
+
 def hesapla_obv(kapanis, hacim):
     degisim = kapanis.diff()
     yon = np.where(degisim > 0, 1, np.where(degisim < 0, -1, 0))
@@ -416,6 +418,7 @@ def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
                     af = min(af + adim, maks_adim)
 
     return pd.Series(psar_arr, index=kapanis.index)
+
 def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     tepe = float(yuksek.tail(periyot).max())
     dip = float(dusuk.tail(periyot).min())
@@ -535,7 +538,10 @@ def liste_getir():
 
     if not hisseler:
         try:
-            url = "https://isyatirim.com.tr"
+            url = (
+                "https://www."
+                + "isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx"
+            )
             yanit = requests.get(url, timeout=10).text
             soup = BeautifulSoup(yanit, "html.parser")
             for a in soup.find_all("a", href=True):
@@ -840,6 +846,7 @@ def hisse_analiz_et(
                 or float(fk) > max_fk
             ):
                 return None, None
+
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
@@ -1010,6 +1017,7 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
+
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2) = plt.subplots(
@@ -1094,7 +1102,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
@@ -1193,7 +1200,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
 
     return styler
 
-
 def sutun_ayarlari_getir():
     return {
         "Önceki Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
@@ -1211,7 +1217,6 @@ def sutun_ayarlari_getir():
         "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
         "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
     }
-
 
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
