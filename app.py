@@ -322,6 +322,7 @@ def hesapla_supertrend(
         pd.Series(st_arr, index=kapanis.index),
         pd.Series(yon_arr, index=kapanis.index)
     )
+
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
         yuksek.rolling(window=9).max()
@@ -526,17 +527,25 @@ def liste_getir():
     try:
         df_scr = bp.screen_stocks()
         for _, s in df_scr.iterrows():
-            kod = str(s.get('symbol', '')).strip().upper()
+            kod = str(s.get('symbol', s.get('Hisse', ''))).strip().upper()
             if kod:
                 hisseler.add(f"{kod}.IS")
                 temel_sozluk.update({kod: {
-                    'fk': s.get('pe', s.get('criteria_7')),
-                    'pddd': s.get('pb', s.get('criteria_8')),
-                    'piyasa_degeri': s.get(
-                        'market_cap', s.get('criteria_10')
+                    'fk': (
+                        s.get('pe') or s.get('fk') or s.get('F/K')
+                        or s.get('price_earnings') or s.get('criteria_7')
                     ),
-                    'temettu': s.get(
-                        'dividend_yield', s.get('criteria_9')
+                    'pddd': (
+                        s.get('pb') or s.get('pddd') or s.get('PD/DD')
+                        or s.get('price_to_book') or s.get('criteria_8')
+                    ),
+                    'piyasa_degeri': (
+                        s.get('market_cap') or s.get('piyasa_degeri')
+                        or s.get('criteria_10')
+                    ),
+                    'temettu': (
+                        s.get('dividend_yield') or s.get('temettu')
+                        or s.get('criteria_9')
                     )
                 }})
     except Exception:
@@ -821,6 +830,33 @@ def hisse_analiz_et(
     fk = _temel_sayi(tv.get('fk'))
     pddd = _temel_sayi(tv.get('pddd'))
     temettu_val = _temel_sayi(tv.get('temettu'))
+
+    if tekil_mod and (fk is None or pddd is None):
+        try:
+            info_veri = bp.Ticker(temiz).info
+            if fk is None:
+                fk = _temel_sayi(
+                    info_veri.get("trailingPE")
+                    or info_veri.get("forwardPE")
+                    or info_veri.get("pe")
+                )
+            if pddd is None:
+                pddd = _temel_sayi(
+                    info_veri.get("priceToBook")
+                    or info_veri.get("pb")
+                )
+            if temettu_val is None:
+                t_ham = info_veri.get("dividendYield")
+                if t_ham is not None and float(t_ham) > 0:
+                    t_yuzde = (
+                        float(t_ham) * 100
+                        if float(t_ham) < 1
+                        else float(t_ham)
+                    )
+                    temettu_val = round(t_yuzde, 2)
+        except Exception:
+            pass
+
     vade = ayarlar.get('vade', 'Orta Vade')
 
     if filtre_uygula:
@@ -899,6 +935,7 @@ def hisse_analiz_et(
         stop_loss = round(kapanis - (atr * 2.2), 2)
         hedef_1 = round(kapanis + (atr * 3.5), 2)
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.0)), 2)
+
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
@@ -1205,7 +1242,24 @@ def sutun_ayarlari_getir():
         "Skor": st.column_config.ProgressColumn(
             "Skor", min_value=0, max_value=100, format="%d"
         ),
-        "Robot Özeti": st.column_config.TextColumn(width="large")
+        "Robot Özeti": st.column_config.TextColumn(width="large"),
+        "Rölatif Güç (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "Oynaklık (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "Günlük (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "Kâr/Zarar (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "F/K": st.column_config.NumberColumn(format="%.2f"),
+        "PD/DD": st.column_config.NumberColumn(format="%.2f"),
+        "Temettü (%)": st.column_config.NumberColumn(format="%.2f%%"),
+        "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
+        "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
+        "Önceki Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Güncel Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Hedef 1": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
     }
 
 with st.sidebar:
@@ -1773,6 +1827,7 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
+
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
