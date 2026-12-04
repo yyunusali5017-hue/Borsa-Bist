@@ -991,6 +991,25 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
 
 
 def tablo_stil_uygula(df, yuzde_sutunlar):
+    df_temiz = df.copy()
+    iki_hane = (
+        "Önceki Fiyat", "Güncel Fiyat", "Stop-Loss",
+        "Hedef 1", "Hedef 2", "Maliyet",
+        "Kâr/Zarar (₺)", "CMF Para Girişi",
+        "Oynaklık (%)", "Günlük (%)",
+        "Rölatif Güç (%)", "Kâr/Zarar (%)"
+    )
+    for col in iki_hane:
+        if col in df_temiz.columns:
+            df_temiz[col] = pd.to_numeric(
+                df_temiz[col], errors="coerce"
+            ).round(2)
+
+    if "Trend Gücü (ADX)" in df_temiz.columns:
+        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(
+            df_temiz["Trend Gücü (ADX)"], errors="coerce"
+        ).round(1)
+
     format_sozluk = {
         "Önceki Fiyat": "{:.2f} ₺",
         "Güncel Fiyat": "{:.2f} ₺",
@@ -1004,31 +1023,50 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         "Oynaklık (%)": "%{:.2f}"
     }
     aktif_format = {
-        k: v for k, v in format_sozluk.items() if k in df.columns
+        k: v for k, v in format_sozluk.items()
+        if k in df_temiz.columns
     }
-    styler = df.style.format(aktif_format, na_rep="-")
+    styler = df_temiz.style.format(aktif_format, na_rep="-")
 
     for col in yuzde_sutunlar:
-        if col in df.columns:
+        if col in df_temiz.columns:
             styler = styler.format(
                 {col: yuzde_formatla}
             ).map(degisim_renklendir, subset=[col])
 
-    if "Kâr/Zarar (₺)" in df.columns:
+    if "Kâr/Zarar (₺)" in df_temiz.columns:
         styler = styler.map(
             degisim_renklendir, subset=["Kâr/Zarar (₺)"]
         )
-    if "CMF Para Girişi" in df.columns:
+    if "CMF Para Girişi" in df_temiz.columns:
         styler = styler.map(
             degisim_renklendir, subset=["CMF Para Girişi"]
         )
-    if "Önceki Fiyat" in df.columns:
+    if "Önceki Fiyat" in df_temiz.columns:
         styler = styler.map(
             lambda _: 'color: #e2e8f0;',
             subset=["Önceki Fiyat"]
         )
 
     return styler
+
+
+def sutun_ayarlari_getir():
+    return {
+        "Önceki Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Güncel Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Hedef 1": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Günlük (%)": st.column_config.NumberColumn(format="%%%.2f"),
+        "Rölatif Güç (%)": st.column_config.NumberColumn(format="%%%.2f"),
+        "Oynaklık (%)": st.column_config.NumberColumn(format="%%%.2f"),
+        "Kâr/Zarar (%)": st.column_config.NumberColumn(format="%%%.2f"),
+        "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
+        "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
+    }
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir()
 if xu_fiyat > 0:
     if xu_degisim <= -1.5:
@@ -1223,7 +1261,8 @@ with sekme1:
                     tablo_stil_uygula(
                         df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
-                    use_container_width=True
+                    use_container_width=True,
+                    column_config=sutun_ayarlari_getir()
                 )
 
                 buffer = io.BytesIO()
@@ -1380,7 +1419,8 @@ with sekme2:
                         pd.DataFrame([bilgi]),
                         ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
-                    use_container_width=True
+                    use_container_width=True,
+                    column_config=sutun_ayarlari_getir()
                 )
                 st.pyplot(
                     grafik_ciz(
@@ -1500,7 +1540,8 @@ with sekme3:
                         df_kiyas,
                         ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
-                    use_container_width=True
+                    use_container_width=True,
+                    column_config=sutun_ayarlari_getir()
                 )
 
                 if len(kiyas_grafikler) > 1:
@@ -1954,5 +1995,6 @@ with sekme4:
                         pd.DataFrame(takip_listesi),
                         ["Kâr/Zarar (%)"]
                     ),
-                    use_container_width=True
+                    use_container_width=True,
+                    column_config=sutun_ayarlari_getir()
                 )
