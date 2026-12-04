@@ -122,6 +122,8 @@ def endeks_durumu_getir():
         return round(son, 2), round(degisim, 2), trend_pozitif, durum
     except Exception:
         return 0.0, 0.0, True, "Normal"
+
+
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -156,14 +158,14 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
-
-
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift()).abs()
     tr3 = (dusuk - kapanis.shift()).abs()
     tr = pd.concat((tr1, tr2, tr3), axis=1).max(axis=1)
-    return tr.rolling(window=periyot).mean()
+    return tr.ewm(
+        alpha=1/periyot, min_periods=periyot, adjust=False
+    ).mean()
 
 
 def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
@@ -175,17 +177,18 @@ def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     minus_dm = minus_dm.where(
         (minus_dm > plus_dm) & (minus_dm > 0), 0.0
     )
-    atr = hesapla_atr(yuksek, dusuk, kapanis, periyot)
-    atr_guvenli = atr.replace(0, 1e-9)
+    atr = hesapla_atr(
+        yuksek, dusuk, kapanis, periyot
+    ).replace(0, 1e-9)
     plus_di = 100 * (
-        plus_dm.ewm(alpha=1/periyot).mean() / atr_guvenli
+        plus_dm.ewm(alpha=1/periyot, adjust=False).mean() / atr
     )
     minus_di = 100 * (
-        minus_dm.ewm(alpha=1/periyot).mean() / atr_guvenli
+        minus_dm.ewm(alpha=1/periyot, adjust=False).mean() / atr
     )
     dx_payda = (plus_di + minus_di).replace(0, 1e-9)
     dx = (abs(plus_di - minus_di) / dx_payda) * 100
-    return dx.ewm(alpha=1/periyot).mean()
+    return dx.ewm(alpha=1/periyot, adjust=False).mean()
 
 
 def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
@@ -197,6 +200,8 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     neg_top = negatif.rolling(window=periyot).sum()
     oran = poz_top / neg_top.replace(0, 1e-9)
     return 100 - (100 / (1 + oran))
+
+
 def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
     tipik = (yuksek + dusuk + kapanis) / 3
     tp_hacim = tipik * hacim
@@ -209,38 +214,36 @@ def hesapla_supertrend(
 ):
     atr = hesapla_atr(yuksek, dusuk, kapanis, periyot)
     hl2 = (yuksek + dusuk) / 2
-    ust_bant = hl2 + (carpan * atr)
-    alt_bant = hl2 - (carpan * atr)
+    ust_bant = (hl2 + (carpan * atr)).to_numpy(copy=True)
+    alt_bant = (hl2 - (carpan * atr)).to_numpy(copy=True)
+    kap_arr = kapanis.to_numpy()
+    atr_arr = atr.to_numpy()
 
-    st_cizgi = pd.Series(index=kapanis.index, dtype=float)
-    yon = pd.Series(1, index=kapanis.index, dtype=int)
+    n = len(kap_arr)
+    st_arr = np.full(n, np.nan)
+    yon_arr = np.ones(n, dtype=int)
 
-    for i in range(1, len(kapanis)):
-        if pd.isna(atr.iloc[i]):
+    for i in range(1, n):
+        if np.isnan(atr_arr[i]):
             continue
-        if kapanis.iloc[i] > ust_bant.iloc[i-1]:
-            yon.iloc[i] = 1
-        elif kapanis.iloc[i] < alt_bant.iloc[i-1]:
-            yon.iloc[i] = -1
+        if kap_arr[i] > ust_bant[i - 1]:
+            yon_arr[i] = 1
+        elif kap_arr[i] < alt_bant[i - 1]:
+            yon_arr[i] = -1
         else:
-            yon.iloc[i] = yon.iloc[i-1]
-            if (
-                yon.iloc[i] == 1
-                and alt_bant.iloc[i] < alt_bant.iloc[i-1]
-            ):
-                alt_bant.iloc[i] = alt_bant.iloc[i-1]
-            if (
-                yon.iloc[i] == -1
-                and ust_bant.iloc[i] > ust_bant.iloc[i-1]
-            ):
-                ust_bant.iloc[i] = ust_bant.iloc[i-1]
-        st_cizgi.iloc[i] = (
-            alt_bant.iloc[i]
-            if yon.iloc[i] == 1
-            else ust_bant.iloc[i]
+            yon_arr[i] = yon_arr[i - 1]
+            if yon_arr[i] == 1 and alt_bant[i] < alt_bant[i - 1]:
+                alt_bant[i] = alt_bant[i - 1]
+            if yon_arr[i] == -1 and ust_bant[i] > ust_bant[i - 1]:
+                ust_bant[i] = ust_bant[i - 1]
+        st_arr[i] = (
+            alt_bant[i] if yon_arr[i] == 1 else ust_bant[i]
         )
-    return st_cizgi, yon
 
+    return (
+        pd.Series(st_arr, index=kapanis.index),
+        pd.Series(yon_arr, index=kapanis.index)
+    )
 
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
@@ -264,9 +267,7 @@ def hesapla_ichimoku(yuksek, dusuk):
 
 def hesapla_obv(kapanis, hacim):
     degisim = kapanis.diff()
-    yon = degisim.apply(
-        lambda x: 1 if x > 0 else (-1 if x < 0 else 0)
-    )
+    yon = np.where(degisim > 0, 1, np.where(degisim < 0, -1, 0))
     obv = (hacim * yon).cumsum()
     obv_ema = obv.ewm(span=20, adjust=False).mean()
     return obv, obv_ema
@@ -307,49 +308,52 @@ def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
 
 
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
-    uzunluk = len(kapanis)
-    psar = kapanis.copy()
+    y_arr = yuksek.to_numpy()
+    d_arr = dusuk.to_numpy()
+    k_arr = kapanis.to_numpy()
+    psar_arr = np.copy(k_arr)
+
     yukselis = True
     af = adim
-    ep = float(yuksek.iloc[0])
-    psar.iloc[0] = float(dusuk.iloc[0])
+    ep = float(y_arr[0])
+    psar_arr[0] = float(d_arr[0])
 
-    for i in range(1, uzunluk):
-        onceki_psar = float(psar.iloc[i - 1])
+    for i in range(1, len(k_arr)):
+        onceki = psar_arr[i - 1]
         if yukselis:
-            psar.iloc[i] = onceki_psar + af * (ep - onceki_psar)
-            psar.iloc[i] = min(
-                float(psar.iloc[i]),
-                float(dusuk.iloc[i - 1]),
-                float(dusuk.iloc[max(0, i - 2)])
+            val = min(
+                onceki + af * (ep - onceki),
+                d_arr[i - 1],
+                d_arr[max(0, i - 2)]
             )
-            if float(dusuk.iloc[i]) < float(psar.iloc[i]):
+            if d_arr[i] < val:
                 yukselis = False
-                psar.iloc[i] = ep
-                ep = float(dusuk.iloc[i])
+                psar_arr[i] = ep
+                ep = float(d_arr[i])
                 af = adim
             else:
-                if float(yuksek.iloc[i]) > ep:
-                    ep = float(yuksek.iloc[i])
+                psar_arr[i] = val
+                if y_arr[i] > ep:
+                    ep = float(y_arr[i])
                     af = min(af + adim, maks_adim)
         else:
-            psar.iloc[i] = onceki_psar + af * (ep - onceki_psar)
-            psar.iloc[i] = max(
-                float(psar.iloc[i]),
-                float(yuksek.iloc[i - 1]),
-                float(yuksek.iloc[max(0, i - 2)])
+            val = max(
+                onceki + af * (ep - onceki),
+                y_arr[i - 1],
+                y_arr[max(0, i - 2)]
             )
-            if float(yuksek.iloc[i]) > float(psar.iloc[i]):
+            if y_arr[i] > val:
                 yukselis = True
-                psar.iloc[i] = ep
-                ep = float(yuksek.iloc[i])
+                psar_arr[i] = ep
+                ep = float(y_arr[i])
                 af = adim
             else:
-                if float(dusuk.iloc[i]) < ep:
-                    ep = float(dusuk.iloc[i])
+                psar_arr[i] = val
+                if d_arr[i] < ep:
+                    ep = float(d_arr[i])
                     af = min(af + adim, maks_adim)
-    return psar
 
+    return pd.Series(psar_arr, index=kapanis.index)
 
 def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     tepe = float(yuksek.tail(periyot).max())
@@ -365,6 +369,88 @@ def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     r1 = (2 * pivot) - son_d
     s1 = (2 * pivot) - son_y
     return dip, fib_618, fib_382, tepe, r1, s1
+
+
+def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
+    if len(df) < 100:
+        return 0, 0.0, 0.0, "Yetersiz Veri"
+
+    if vade == "Günlük Al-Sat":
+        tutma_gun, atr_stop_c, atr_hedef_c = 5, 1.35, 1.80
+    elif vade == "Orta Vade":
+        tutma_gun, atr_stop_c, atr_hedef_c = 15, 1.65, 2.50
+    else:
+        tutma_gun, atr_stop_c, atr_hedef_c = 30, 2.20, 3.50
+
+    kap = df["Close"].to_numpy()
+    yuk = df["High"].to_numpy()
+    dus = df["Low"].to_numpy()
+    atr = df["ATR"].to_numpy()
+    st_yon = df["ST_YON"].to_numpy()
+    rsi = df["RSI"].to_numpy()
+    cmf = df["CMF"].to_numpy()
+    adx = df["ADX"].to_numpy()
+    vwap = df["VWAP"].to_numpy()
+    psar = df["PSAR"].to_numpy()
+
+    basarili, basarisiz = 0, 0
+    getiriler = []
+    son_sinyal_idx = -999
+    bitis = len(df) - tutma_gun
+
+    for i in range(60, bitis):
+        if i - son_sinyal_idx < max(4, tutma_gun // 2):
+            continue
+        if np.isnan(atr[i]) or np.isnan(rsi[i]) or atr[i] <= 0:
+            continue
+
+        sinyal_kosulu = (
+            st_yon[i] == 1
+            and kap[i] > vwap[i]
+            and kap[i] > psar[i]
+            and cmf[i] > 0.05
+            and adx[i] >= 20
+            and 40 <= rsi[i] <= 68
+        )
+        if not sinyal_kosulu:
+            continue
+
+        son_sinyal_idx = i
+        giris = kap[i]
+        hedef = giris + (atr[i] * atr_hedef_c)
+        stop = giris - (atr[i] * atr_stop_c)
+
+        sonuc_bulundu = False
+        for j in range(i + 1, i + tutma_gun + 1):
+            if dus[j] <= stop:
+                basarisiz += 1
+                getiriler.append(((stop - giris) / giris) * 100)
+                sonuc_bulundu = True
+                break
+            elif yuk[j] >= hedef:
+                basarili += 1
+                getiriler.append(((hedef - giris) / giris) * 100)
+                sonuc_bulundu = True
+                break
+
+        if not sonuc_bulundu:
+            degisim_y = ((kap[i + tutma_gun] - giris) / giris) * 100
+            getiriler.append(degisim_y)
+            if degisim_y > 0:
+                basarili += 1
+            else:
+                basarisiz += 1
+
+    toplam = basarili + basarisiz
+    if toplam == 0:
+        return 0, 0.0, 0.0, "Sinyal Yok"
+
+    oran = round((basarili / toplam) * 100, 1)
+    ort_getiri = round(float(np.mean(getiriler)), 2)
+    karne_ozet = f"%{oran:.0f} ({basarili}/{toplam})"
+    return toplam, oran, ort_getiri, karne_ozet
+
+
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
     try:
@@ -459,7 +545,6 @@ def hisse_analiz_et(
     if len(df) < 205:
         return None, None
 
-    # Otomatik Bölünme (Split) Düzeltme Koruması
     oranlar = df["Close"] / df["Close"].shift(1)
     bolunme_noktalari = df.index[oranlar < 0.65]
     for b_tarih in bolunme_noktalari:
@@ -523,7 +608,6 @@ def hisse_analiz_et(
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
     hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
-
     st_cizgi, st_yon = hesapla_supertrend(
         df.get("High"), df.get("Low"), df.get("Close")
     )
@@ -604,20 +688,21 @@ def hisse_analiz_et(
     mfi = float(df.get("MFI").iat[-1])
     vwap = float(df.get("VWAP").iat[-1])
     st_son_yon = int(df.get("ST_YON").iat[-1])
-    ichi_a = float(df.get("ICHI_A").iat[-1])
-    ichi_b = float(df.get("ICHI_B").iat[-1])
+
+    ichi_a_seri = df.get("ICHI_A").dropna()
+    ichi_b_seri = df.get("ICHI_B").dropna()
+    ichi_a = float(ichi_a_seri.iat[-1]) if not ichi_a_seri.empty else kapanis
+    ichi_b = float(ichi_b_seri.iat[-1]) if not ichi_b_seri.empty else kapanis
     ichi_ust = max(ichi_a, ichi_b)
+
     obv_pozitif = (
         float(df.get("OBV").iat[-1])
         > float(df.get("OBV_EMA").iat[-1])
     )
-    stok_k_son = float(df.get("STOK_K").iat[-1])
-    stok_d_son = float(df.get("STOK_D").iat[-1])
     cmf_son = float(df.get("CMF").iat[-1])
     sqz_mom_son = float(df.get("SQZ_MOM").iat[-1])
     will_r_son = float(df.get("WILL_R").iat[-1])
     psar_pozitif = kapanis > float(df.get("PSAR").iat[-1])
-
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     temiz_mum = (kapanis > acilis) and (ust_fitil <= govde * 1.1)
@@ -768,6 +853,9 @@ def hisse_analiz_et(
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
+    gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet = (
+        gecmis_sinyal_karnesi_hesapla(df, vade=vade)
+    )
 
     al_onay = sum([
         kapanis > vwap,
@@ -777,7 +865,6 @@ def hisse_analiz_et(
         macd_son > sig_son,
         40 <= rsi <= 68,
         cmf_son > 0.05,
-        stok_k_son > stok_d_son,
         psar_pozitif,
         adx_son >= 20
     ])
@@ -799,15 +886,15 @@ def hisse_analiz_et(
     elif rsi >= 75 or mfi >= 82 or will_r_son > -10:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
-    elif endeks_baskili and al_onay >= 7:
+    elif endeks_baskili and al_onay >= 6:
         karar = "⚠️ ENDEKS BASKILI (DİKKAT)"
-        ozet = "Hisse güçlü ancak BIST100 sert satıcılı; kademeli ve temkinli olunmalı."
-    elif patlama_var and al_onay >= 7:
+        ozet = "Hisse güçlü ancak BIST100 sert satıcılı; temkinli olunmalı."
+    elif patlama_var and al_onay >= 6:
         karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
-        ozet = "Hacim, ADX ve PSAR onaylı gerçek yukarı kırılım başladı!"
-    elif al_onay >= 7:
+        ozet = f"Onaylı kırılım başladı! (Geçmiş sinyal başarısı: {karne_ozet})"
+    elif al_onay >= 6:
         karar = "🟢 GÜÇLÜ AL"
-        ozet = "Trend, trend gücü (ADX) ve para girişi yükselişi onaylıyor."
+        ozet = f"Trend ve para girişi onaylı. (Geçmiş sinyal başarısı: {karne_ozet})"
     elif st_son_yon == 1 or kapanis > ema21:
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend yukarı yönlü, pozisyon korunabilir."
@@ -816,16 +903,14 @@ def hisse_analiz_et(
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
 
     skor = 0
-    skor += 8 if kapanis > vwap else 0
     skor += 10 if st_son_yon == 1 else 0
-    skor += 8 if kapanis > ichi_ust else 0
-    skor += 7 if obv_pozitif else 0
-    skor += 8 if cmf_son > 0.05 else (4 if cmf_son > 0 else 0)
-    skor += 5 if stok_k_son > stok_d_son else 0
-    skor += 7 if psar_pozitif else 0
-    skor += 7 if adx_son >= 22 else (4 if adx_son >= 18 else 0)
-    skor += 9 if patlama_var else (5 if (bugun_sikisma and sqz_mom_son > 0) else 0)
-    skor += 6 if rolatif_guc >= 1.0 else (3 if rolatif_guc > 0 else 0)
+    skor += 9 if kapanis > vwap else 0
+    skor += 9 if kapanis > ichi_ust else 0
+    skor += 8 if psar_pozitif else 0
+    skor += 10 if cmf_son > 0.05 else (5 if cmf_son > 0 else 0)
+    skor += 8 if adx_son >= 22 else (4 if adx_son >= 18 else 0)
+    skor += 10 if patlama_var else (5 if (bugun_sikisma and sqz_mom_son > 0) else 0)
+    skor += 7 if rolatif_guc >= 1.0 else (3 if rolatif_guc > 0 else 0)
     skor += (
         7 if hacim_x >= 1.75
         else (4 if hacim_x >= 1.1 else 2)
@@ -840,6 +925,12 @@ def hisse_analiz_et(
     elif 35 <= rsi < 45:
         skor += 3
 
+    if gecmis_adet >= 3:
+        if gecmis_oran >= 70:
+            skor += 8
+        elif gecmis_oran >= 55:
+            skor += 4
+
     if getiri <= -3.0:
         skor = max(skor - 15, 0)
 
@@ -847,6 +938,8 @@ def hisse_analiz_et(
         "Hisse": temiz,
         "Karar / Sinyal": karar,
         "Skor": min(skor, 100),
+        "Geçmiş Başarı": karne_ozet,
+        "Ort. Sinyal Getiri (%)": gecmis_getiri,
         "Sıkışma / Patlama": sikisma_etiket,
         "Rölatif Güç (%)": round(rolatif_guc, 2),
         "Oynaklık (%)": round(oynaklik_yuzde, 2),
@@ -948,7 +1041,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     plt.tight_layout()
     return fig
 
-
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
@@ -988,8 +1080,6 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     ax.tick_params(colors='white')
     plt.tight_layout()
     return fig
-
-
 def tablo_stil_uygula(df, yuzde_sutunlar):
     df_temiz = df.copy()
     iki_hane = (
@@ -997,7 +1087,8 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         "Hedef 1", "Hedef 2", "Maliyet",
         "Kâr/Zarar (₺)", "CMF Para Girişi",
         "Oynaklık (%)", "Günlük (%)",
-        "Rölatif Güç (%)", "Kâr/Zarar (%)"
+        "Rölatif Güç (%)", "Kâr/Zarar (%)",
+        "Ort. Sinyal Getiri (%)"
     )
     for col in iki_hane:
         if col in df_temiz.columns:
@@ -1028,20 +1119,17 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
     }
     styler = df_temiz.style.format(aktif_format, na_rep="-")
 
-    for col in yuzde_sutunlar:
+    tum_yuzdeler = list(yuzde_sutunlar) + ["Ort. Sinyal Getiri (%)"]
+    for col in tum_yuzdeler:
         if col in df_temiz.columns:
             styler = styler.format(
                 {col: yuzde_formatla}
             ).map(degisim_renklendir, subset=[col])
 
-    if "Kâr/Zarar (₺)" in df_temiz.columns:
-        styler = styler.map(
-            degisim_renklendir, subset=["Kâr/Zarar (₺)"]
-        )
-    if "CMF Para Girişi" in df_temiz.columns:
-        styler = styler.map(
-            degisim_renklendir, subset=["CMF Para Girişi"]
-        )
+    for col in ("Kâr/Zarar (₺)", "CMF Para Girişi"):
+        if col in df_temiz.columns:
+            styler = styler.map(degisim_renklendir, subset=[col])
+
     if "Önceki Fiyat" in df_temiz.columns:
         styler = styler.map(
             lambda _: 'color: #e2e8f0;',
@@ -1064,9 +1152,12 @@ def sutun_ayarlari_getir():
         "Rölatif Güç (%)": st.column_config.NumberColumn(format="%%%.2f"),
         "Oynaklık (%)": st.column_config.NumberColumn(format="%%%.2f"),
         "Kâr/Zarar (%)": st.column_config.NumberColumn(format="%%%.2f"),
+        "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn(format="%%%.2f"),
         "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
         "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
     }
+
+
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir()
 if xu_fiyat > 0:
     if xu_degisim <= -1.5:
@@ -1093,7 +1184,6 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "⚖️ Hisse Kıyaslama",
     "💼 Portföy & Alarm"
 ))
-
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -1180,7 +1270,7 @@ with sekme1:
         "🚀 Piyasa Taramasını Başlat", use_container_width=True
     ):
         with st.spinner(
-            "Ünalın BIST Robotu tüm hisseleri 17 indikatör ile tarıyor..."
+            "Ünalın BIST Robotu tüm hisseleri indikatörler ve geçmiş başarı karnesiyle tarıyor..."
         ):
             hisseler, temel_veriler = liste_getir()
             toplu_veri = {}
@@ -1400,7 +1490,7 @@ with sekme2:
                     f"{bilgi.get('Stop-Loss')} ₺"
                 )
 
-                c1, c2, c3 = st.columns(3)
+                c1, c2, c3, c4 = st.columns(4)
                 c1.info(
                     "🟢 **Al Bölgesi:** "
                     f"{bilgi.get('Al Bölgesi')} ₺"
@@ -1412,6 +1502,11 @@ with sekme2:
                 c3.error(
                     "🚀 **Hedef 2:** "
                     f"{bilgi.get('Hedef 2')} ₺"
+                )
+                c4.success(
+                    "📊 **Geçmiş Başarı:** "
+                    f"{bilgi.get('Geçmiş Başarı')} | "
+                    f"Ort: %{bilgi.get('Ort. Sinyal Getiri (%)')}"
                 )
 
                 st.dataframe(
@@ -1528,6 +1623,10 @@ with sekme3:
                             "**Skor:** "
                             f"{bilgi.get('Skor')} / 100"
                         )
+                        st.write(
+                            "**Geçmiş Başarı:** "
+                            f"{bilgi.get('Geçmiş Başarı')}"
+                        )
 
                 st.markdown("### 📊 Özet Kıyaslama Tablosu")
                 df_kiyas = (
@@ -1569,6 +1668,7 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
+
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
@@ -1939,6 +2039,7 @@ with sekme4:
                         "Hisse": kod,
                         "Alarm Durumu": alarm_durumu,
                         "Karar / Sinyal": sinyal,
+                        "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
                         "Lot": int(lot),
                         "Maliyet": round(maliyet, 2),
                         "Önceki Fiyat": onceki_f,
