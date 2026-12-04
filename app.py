@@ -790,6 +790,12 @@ def hisse_analiz_et(
     ):
         karar = "🛑 STOP / SAT"
         ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
+    elif getiri <= -3.0:
+        karar = "⚠️ SERT DÜŞÜŞ / BEKLE"
+        ozet = (
+            "Hissede bugün sert satış var; taban oluşumu ve "
+            "stop seviyesi yakından izlenmeli."
+        )
     elif rsi >= 75 or mfi >= 82 or will_r_son > -10:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
@@ -833,6 +839,9 @@ def hisse_analiz_et(
         skor += 5
     elif 35 <= rsi < 45:
         skor += 3
+
+    if getiri <= -3.0:
+        skor = max(skor - 15, 0)
 
     sonuc_dict = {
         "Hisse": temiz,
@@ -982,7 +991,7 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
 
 
 def tablo_stil_uygula(df, yuzde_sutunlar):
-    styler = df.style.format({
+    format_sozluk = {
         "Önceki Fiyat": "{:.2f} ₺",
         "Güncel Fiyat": "{:.2f} ₺",
         "Stop-Loss": "{:.2f} ₺",
@@ -993,7 +1002,11 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         "CMF Para Girişi": "{:+.2f}",
         "Trend Gücü (ADX)": "{:.1f}",
         "Oynaklık (%)": "%{:.2f}"
-    }, na_rep="-")
+    }
+    aktif_format = {
+        k: v for k, v in format_sozluk.items() if k in df.columns
+    }
+    styler = df.style.format(aktif_format, na_rep="-")
 
     for col in yuzde_sutunlar:
         if col in df.columns:
