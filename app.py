@@ -13,10 +13,10 @@ import warnings
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="BIST Akıllı Al-Sat & Portföy Robotu Ultra Pro",
+    page_title="Ünalın BIST Robotu",
     layout="wide"
 )
-st.title("📈 BIST Akıllı Al-Sat, Hedef & Stop-Loss Robotu (Ultra Pro)")
+st.title("📈 Ünalın BIST Robotu")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -459,6 +459,19 @@ def hisse_analiz_et(
     if len(df) < 205:
         return None, None
 
+    # Otomatik Bölünme (Split) Düzeltme Koruması
+    oranlar = df["Close"] / df["Close"].shift(1)
+    bolunme_noktalari = df.index[oranlar < 0.65]
+    for b_tarih in bolunme_noktalari:
+        konum = df.index.get_loc(b_tarih)
+        if isinstance(konum, slice):
+            konum = konum.start
+        if konum > 0:
+            carpan = float(oranlar.iloc[konum])
+            if 0.01 < carpan < 0.65:
+                for sutun in ("Open", "High", "Low", "Close"):
+                    df.iloc[:konum, df.columns.get_loc(sutun)] *= carpan
+
     canli_fiyat = None
     resmi_onceki = None
 
@@ -728,14 +741,20 @@ def hisse_analiz_et(
             2
         )
         atr_h1 = kapanis + (atr * 2.5)
-        hedef_1 = round(
-            max(atr_h1, fib_382)
-            if fib_382 > kapanis
-            else atr_h1,
-            2
+        fibo_h1 = (
+            fib_382
+            if (kapanis < fib_382 < kapanis * 1.35)
+            else atr_h1
+        )
+        hedef_1 = round(max(atr_h1, fibo_h1), 2)
+
+        fibo_h2 = (
+            fib_tepe
+            if (kapanis < fib_tepe < kapanis * 1.65)
+            else (kapanis + atr * 3.8)
         )
         hedef_2 = round(
-            max(bbu, fib_tepe, kapanis + (atr * 3.6)), 2
+            max(bbu, fibo_h2, kapanis + (atr * 3.6)), 2
         )
     else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
@@ -1110,7 +1129,7 @@ with sekme1:
         "🚀 Piyasa Taramasını Başlat", use_container_width=True
     ):
         with st.spinner(
-            "Tüm BIST hisseleri 17 indikatör ve Endeks Kalkanı ile analiz ediliyor..."
+            "Ünalın BIST Robotu tüm hisseleri 17 indikatör ile tarıyor..."
         ):
             hisseler, temel_veriler = liste_getir()
             toplu_veri = {}
@@ -1206,7 +1225,7 @@ with sekme1:
                 st.download_button(
                     "📥 Excel Olarak İndir",
                     data=buffer.getvalue(),
-                    file_name="bist_akilli_tarama_ultra.xlsx",
+                    file_name="unalin_bist_robotu_tarama.xlsx",
                     mime=(
                         "application/vnd.openxmlformats-"
                         "officedocument.spreadsheetml.sheet"
@@ -1660,7 +1679,7 @@ with sekme4:
             st.download_button(
                 "📥 Güncel Portföyü İndir (CSV)",
                 data=csv_veri,
-                file_name="portfoy_yedek.csv",
+                file_name="unalin_portfoy_yedek.csv",
                 mime="text/csv",
                 use_container_width=True
             )
