@@ -13,10 +13,10 @@ import warnings
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="BIST Akıllı Al-Sat & Portföy Robotu Pro+",
+    page_title="BIST Akıllı Al-Sat & Portföy Robotu Ultra Pro",
     layout="wide"
 )
-st.title("📈 BIST Akıllı Al-Sat, Hedef & Stop-Loss Robotu (Pro+)")
+st.title("📈 BIST Akıllı Al-Sat, Hedef & Stop-Loss Robotu (Ultra Pro)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -78,6 +78,50 @@ def yuzde_formatla(val):
         return f"%{sayi:.2f}"
     except Exception:
         return val
+def endeks_durumu_getir():
+    try:
+        xu100 = yf.download(
+            "XU100.IS",
+            period="3mo",
+            auto_adjust=False,
+            progress=False
+        )
+        if isinstance(xu100.columns, pd.MultiIndex):
+            xu100.columns = xu100.columns.get_level_values(0)
+        xu100 = xu100.dropna(subset=["Close"])
+        if len(xu100) < 25:
+            return 0.0, 0.0, True, "Normal"
+
+        son = float(xu100["Close"].iat[-1])
+        onceki = float(xu100["Close"].iat[-2])
+        ema21 = float(xu100["Close"].ewm(span=21).mean().iat[-1])
+
+        try:
+            fi = bp.Ticker("XU100").fast_info
+            c_son = fi.get("last_price", fi.get("lastPrice"))
+            c_onc = fi.get("previous_close", fi.get("previousClose"))
+            if c_son and float(c_son) > 0:
+                son = float(c_son)
+            if c_onc and float(c_onc) > 0:
+                onceki = float(c_onc)
+        except Exception:
+            pass
+
+        degisim = ((son - onceki) / onceki) * 100
+        trend_pozitif = son >= ema21
+
+        if degisim <= -1.5:
+            durum = "SERT SATICILI"
+        elif degisim < -0.4 and not trend_pozitif:
+            durum = "ZAYIF / BASKILI"
+        elif degisim >= 0.8 and trend_pozitif:
+            durum = "GÜÇLÜ YÜKSELİŞ"
+        else:
+            durum = "YATAY / DENGELİ"
+
+        return round(son, 2), round(degisim, 2), trend_pozitif, durum
+    except Exception:
+        return 0.0, 0.0, True, "Normal"
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -373,7 +417,8 @@ def hisse_analiz_et(
     filtre_uygula=True,
     ayarlar=None,
     tekil_mod=False,
-    manuel_fiyat=0.0
+    manuel_fiyat=0.0,
+    endeks_degisim=0.0
 ):
     if ayarlar is None:
         ayarlar = {
@@ -460,6 +505,7 @@ def hisse_analiz_et(
         onceki_kapanis = float(df.get("Close").iat[-2])
 
     getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
+    rolatif_guc = getiri - endeks_degisim
 
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
@@ -539,6 +585,7 @@ def hisse_analiz_et(
     sma50 = float(df.get("SMA50").iat[-1])
     sma200 = float(df.get("SMA200").iat[-1])
     atr = float(df.get("ATR").iat[-1])
+    oynaklik_yuzde = (atr / kapanis) * 100 if kapanis > 0 else 0.0
     adx_son = float(df.get("ADX").iat[-1])
     adx_onceki = float(df.get("ADX").iat[-2])
     mfi = float(df.get("MFI").iat[-1])
@@ -558,7 +605,6 @@ def hisse_analiz_et(
     will_r_son = float(df.get("WILL_R").iat[-1])
     psar_pozitif = kapanis > float(df.get("PSAR").iat[-1])
 
-    # Sahte Kırılım (Üst Fitil) Kontrolü
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     temiz_mum = (kapanis > acilis) and (ust_fitil <= govde * 1.1)
@@ -566,7 +612,6 @@ def hisse_analiz_et(
     son_3_sikisma = bool(df.get("SIKISMA").tail(3).any())
     bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
 
-    # Sıkılaştırılmış Zırhlı Patlama Koşulu
     patlama_var = bool(
         son_3_sikisma
         and hacim_x >= 1.75
@@ -660,29 +705,29 @@ def hisse_analiz_et(
         al_alt = round(min(ema9, vwap) * 0.995, 2)
         al_ust = round(max(ema9, kapanis) * 1.003, 2)
         stop_loss = round(
-            max(kapanis - (atr * 1.1), piv_s1 * 0.995)
+            max(kapanis - (atr * 1.35), piv_s1 * 0.995)
             if piv_s1 < kapanis
-            else kapanis - (atr * 1.1),
+            else kapanis - (atr * 1.35),
             2
         )
         hedef_1 = round(
-            max(kapanis + (atr * 1.6), piv_r1)
+            max(kapanis + (atr * 1.8), piv_r1)
             if piv_r1 > kapanis
-            else kapanis + (atr * 1.6),
+            else kapanis + (atr * 1.8),
             2
         )
-        hedef_2 = round(max(bbu, kapanis + (atr * 2.4)), 2)
+        hedef_2 = round(max(bbu, kapanis + (atr * 2.6)), 2)
     elif vade == "Orta Vade":
         al_alt = round(min(ema21, sma50) * 0.99, 2)
         al_ust = round(kapanis + (atr * 0.4), 2)
-        atr_stop = kapanis - (atr * 1.6)
+        atr_stop = kapanis - (atr * 1.65)
         stop_loss = round(
             max(atr_stop, fib_618 * 0.99)
             if fib_618 < kapanis
             else atr_stop,
             2
         )
-        atr_h1 = kapanis + (atr * 2.4)
+        atr_h1 = kapanis + (atr * 2.5)
         hedef_1 = round(
             max(atr_h1, fib_382)
             if fib_382 > kapanis
@@ -690,7 +735,7 @@ def hisse_analiz_et(
             2
         )
         hedef_2 = round(
-            max(bbu, fib_tepe, kapanis + (atr * 3.5)), 2
+            max(bbu, fib_tepe, kapanis + (atr * 3.6)), 2
         )
     else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
@@ -700,6 +745,10 @@ def hisse_analiz_et(
         hedef_2 = round(
             max(bbu * 1.05, kapanis + (atr * 5.0)), 2
         )
+
+    risk = max(kapanis - stop_loss, 0.01)
+    odul = max(hedef_1 - kapanis, 0.0)
+    rr_oran = round(odul / risk, 2)
 
     al_onay = sum([
         kapanis > vwap,
@@ -714,6 +763,8 @@ def hisse_analiz_et(
         adx_son >= 20
     ])
 
+    endeks_baskili = endeks_degisim <= -1.5
+
     if (
         kapanis < stop_loss
         or (st_son_yon == -1 and macd_son < sig_son)
@@ -723,6 +774,9 @@ def hisse_analiz_et(
     elif rsi >= 75 or mfi >= 82 or will_r_son > -10:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
+    elif endeks_baskili and al_onay >= 7:
+        karar = "⚠️ ENDEKS BASKILI (DİKKAT)"
+        ozet = "Hisse güçlü ancak BIST100 sert satıcılı; kademeli ve temkinli olunmalı."
     elif patlama_var and al_onay >= 7:
         karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
         ozet = "Hacim, ADX ve PSAR onaylı gerçek yukarı kırılım başladı!"
@@ -738,17 +792,18 @@ def hisse_analiz_et(
 
     skor = 0
     skor += 8 if kapanis > vwap else 0
-    skor += 11 if st_son_yon == 1 else 0
+    skor += 10 if st_son_yon == 1 else 0
     skor += 8 if kapanis > ichi_ust else 0
-    skor += 8 if obv_pozitif else 0
+    skor += 7 if obv_pozitif else 0
     skor += 8 if cmf_son > 0.05 else (4 if cmf_son > 0 else 0)
     skor += 5 if stok_k_son > stok_d_son else 0
     skor += 7 if psar_pozitif else 0
-    skor += 8 if adx_son >= 22 else (4 if adx_son >= 18 else 0)
-    skor += 10 if patlama_var else (5 if (bugun_sikisma and sqz_mom_son > 0) else 0)
+    skor += 7 if adx_son >= 22 else (4 if adx_son >= 18 else 0)
+    skor += 9 if patlama_var else (5 if (bugun_sikisma and sqz_mom_son > 0) else 0)
+    skor += 6 if rolatif_guc >= 1.0 else (3 if rolatif_guc > 0 else 0)
     skor += (
-        8 if hacim_x >= 1.75
-        else (5 if hacim_x >= 1.1 else 2)
+        7 if hacim_x >= 1.75
+        else (4 if hacim_x >= 1.1 else 2)
     )
     skor += (
         7 if (kapanis > ema21 > sma50 > sma200)
@@ -756,15 +811,18 @@ def hisse_analiz_et(
     )
     skor += 6 if macd_son > sig_son else 0
     if 45 <= rsi <= 66:
-        skor += 6
+        skor += 5
     elif 35 <= rsi < 45:
-        skor += 4
+        skor += 3
 
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
         "Skor": min(skor, 100),
         "Sıkışma / Patlama": sikisma_etiket,
+        "Rölatif Güç (%)": round(rolatif_guc, 2),
+        "Oynaklık (%)": round(oynaklik_yuzde, 2),
+        "Risk/Ödül": f"1 : {rr_oran}",
         "Trend Gücü (ADX)": round(adx_son, 1),
         "CMF Para Girişi": round(cmf_son, 2),
         "Önceki Fiyat": round(onceki_kapanis, 2),
@@ -914,7 +972,8 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         "Maliyet": "{:.2f} ₺",
         "Kâr/Zarar (₺)": "{:+.2f} ₺",
         "CMF Para Girişi": "{:+.2f}",
-        "Trend Gücü (ADX)": "{:.1f}"
+        "Trend Gücü (ADX)": "{:.1f}",
+        "Oynaklık (%)": "%{:.2f}"
     }, na_rep="-")
 
     for col in yuzde_sutunlar:
@@ -938,6 +997,26 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         )
 
     return styler
+xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir()
+if xu_fiyat > 0:
+    if xu_degisim <= -1.5:
+        st.error(
+            f"🛡️ **ENDEKS KALKANI AKTİF — BIST100:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Durum: **{xu_durum}** — "
+            "Piyasada sert satış baskısı var, robot alım sinyallerini temkinli moda aldı."
+        )
+    elif xu_degisim < -0.4:
+        st.warning(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Görünüm: **{xu_durum}** — "
+            "Endeksten pozitif ayrışan (Rölatif Gücü yüksek) hisselere odaklanın."
+        )
+    else:
+        st.info(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"(+%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**"
+        )
+
 sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "🔍 Genel Piyasa Taraması",
     "🎯 Tekil Hisse Analizi",
@@ -1031,7 +1110,7 @@ with sekme1:
         "🚀 Piyasa Taramasını Başlat", use_container_width=True
     ):
         with st.spinner(
-            "Tüm BIST hisseleri 17 indikatör ile analiz ediliyor..."
+            "Tüm BIST hisseleri 17 indikatör ve Endeks Kalkanı ile analiz ediliyor..."
         ):
             hisseler, temel_veriler = liste_getir()
             toplu_veri = {}
@@ -1071,7 +1150,8 @@ with sekme1:
                         temel_veriler,
                         filtre_uygula=True,
                         ayarlar=ayarlar_sozluk,
-                        tekil_mod=False
+                        tekil_mod=False,
+                        endeks_degisim=xu_degisim
                     )
                     if satir_bilgi is not None:
                         sinyal_txt = satir_bilgi.get(
@@ -1109,7 +1189,7 @@ with sekme1:
                 )
                 st.dataframe(
                     tablo_stil_uygula(
-                        df_sonuc, ["Günlük (%)"]
+                        df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
                     use_container_width=True
                 )
@@ -1126,7 +1206,7 @@ with sekme1:
                 st.download_button(
                     "📥 Excel Olarak İndir",
                     data=buffer.getvalue(),
-                    file_name="bist_akilli_tarama_pro.xlsx",
+                    file_name="bist_akilli_tarama_ultra.xlsx",
                     mime=(
                         "application/vnd.openxmlformats-"
                         "officedocument.spreadsheetml.sheet"
@@ -1202,7 +1282,7 @@ with sekme2:
             banka_fiyat = 0.0
 
         with st.spinner(
-            f"{temiz_tek} verileri 17 indikatör ile analiz ediliyor..."
+            f"{temiz_tek} verileri analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
             tek_veri = yf.download(
@@ -1219,7 +1299,8 @@ with sekme2:
                 filtre_uygula=False,
                 ayarlar=tek_ayar,
                 tekil_mod=True,
-                manuel_fiyat=banka_fiyat
+                manuel_fiyat=banka_fiyat,
+                endeks_degisim=xu_degisim
             )
 
             if bilgi is not None:
@@ -1264,7 +1345,8 @@ with sekme2:
 
                 st.dataframe(
                     tablo_stil_uygula(
-                        pd.DataFrame([bilgi]), ["Günlük (%)"]
+                        pd.DataFrame([bilgi]),
+                        ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
                     use_container_width=True
                 )
@@ -1330,7 +1412,8 @@ with sekme3:
                     temel_veriler,
                     filtre_uygula=False,
                     ayarlar=kiyas_ayar,
-                    tekil_mod=True
+                    tekil_mod=True,
+                    endeks_degisim=xu_degisim
                 )
                 if satir_bilgi is not None:
                     kiyas_sonuclar.append(satir_bilgi)
@@ -1382,7 +1465,8 @@ with sekme3:
                 )
                 st.dataframe(
                     tablo_stil_uygula(
-                        df_kiyas, ["Günlük (%)"]
+                        df_kiyas,
+                        ["Günlük (%)", "Rölatif Güç (%)"]
                     ),
                     use_container_width=True
                 )
@@ -1685,7 +1769,8 @@ with sekme4:
                     temel_veriler,
                     filtre_uygula=False,
                     ayarlar={'vade': portfoy_vade},
-                    tekil_mod=True
+                    tekil_mod=True,
+                    endeks_degisim=xu_degisim
                 )
 
                 if bilgi is not None:
