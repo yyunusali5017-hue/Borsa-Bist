@@ -18,7 +18,6 @@ st.set_page_config(
 )
 st.title("📈 Ünalın BIST Robotu")
 
-
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     if yuzde > 0:
         renk = "#00e676"
@@ -57,7 +56,6 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     </div>
     """, unsafe_allow_html=True)
 
-
 def degisim_renklendir(val):
     try:
         sayi = float(val)
@@ -68,7 +66,6 @@ def degisim_renklendir(val):
         return 'color: #e2e8f0;'
     except Exception:
         return ''
-
 
 def yuzde_formatla(val):
     try:
@@ -145,7 +142,6 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
 
     return None, None
 
-
 def endeks_durumu_getir(api_url=""):
     try:
         xu100 = yf.download(
@@ -166,9 +162,15 @@ def endeks_durumu_getir(api_url=""):
         )
 
         tr_son, tr_onc = turk_kaynak_fiyat_getir("XU100", api_url)
-        if tr_son and tr_onc and tr_son > 0 and tr_onc > 0:
+        if tr_son and tr_son > 0:
             son = tr_son
-            onceki = tr_onc
+            if tr_onc and tr_onc > 0 and abs(tr_son - tr_onc) > 0.01:
+                onceki = tr_onc
+            elif len(xu100) >= 2:
+                if abs(son - float(xu100["Close"].iat[-1])) < 1.0:
+                    onceki = float(xu100["Close"].iat[-2])
+                else:
+                    onceki = float(xu100["Close"].iat[-1])
 
         if son <= 0 or onceki <= 0:
             return 0.0, 0.0, True, "Normal"
@@ -201,7 +203,6 @@ def hesapla_rsi(seri, periyot=14):
     rs = ort_kazanc / ort_kayip.replace(0, 1e-9)
     return 100 - (100 / (1 + rs))
 
-
 def hesapla_macd(seri):
     ema12 = seri.ewm(span=12, adjust=False).mean()
     ema26 = seri.ewm(span=26, adjust=False).mean()
@@ -209,12 +210,10 @@ def hesapla_macd(seri):
     sinyal = macd.ewm(span=9, adjust=False).mean()
     return macd, sinyal, macd - sinyal
 
-
 def hesapla_bollinger(seri, periyot=20, std_carpan=2):
     sma = seri.rolling(window=periyot).mean()
     std = seri.rolling(window=periyot).std()
     return sma - (std * std_carpan), sma + (std * std_carpan)
-
 
 def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     en_dusuk = dusuk.rolling(window=k_p).min()
@@ -222,7 +221,6 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
-
 
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
@@ -232,7 +230,6 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     return tr.ewm(
         alpha=1/periyot, min_periods=periyot, adjust=False
     ).mean()
-
 
 def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     plus_dm = yuksek.diff()
@@ -265,13 +262,11 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     oran = poz_top / neg_top.replace(0, 1e-9)
     return 100 - (100 / (1 + oran))
 
-
 def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
     tipik = (yuksek + dusuk + kapanis) / 3
     tp_hacim = tipik * hacim
     hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
     return tp_hacim.rolling(window=periyot).sum() / hacim_top
-
 
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -309,7 +304,6 @@ def hesapla_supertrend(
         pd.Series(yon_arr, index=kapanis.index)
     )
 
-
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
         yuksek.rolling(window=9).max()
@@ -336,14 +330,12 @@ def hesapla_obv(kapanis, hacim):
     obv_ema = obv.ewm(span=20, adjust=False).mean()
     return obv, obv_ema
 
-
 def hesapla_cmf(yuksek, dusuk, kapanis, hacim, periyot=20):
     aralik = (yuksek - dusuk).replace(0, 1e-9)
     mf_carpan = ((kapanis - dusuk) - (yuksek - kapanis)) / aralik
     mf_hacim = mf_carpan * hacim
     hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
     return mf_hacim.rolling(window=periyot).sum() / hacim_top
-
 
 def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     sma = kapanis.rolling(window=periyot).mean()
@@ -363,13 +355,11 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     momentum = kapanis - orta_hat
     return sikisma, momentum
 
-
 def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
     en_yuksek = yuksek.rolling(window=periyot).max()
     en_dusuk = dusuk.rolling(window=periyot).min()
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     return -100 * ((en_yuksek - kapanis) / payda)
-
 
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
@@ -433,7 +423,6 @@ def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     r1 = (2 * pivot) - son_d
     s1 = (2 * pivot) - son_y
     return dip, fib_618, fib_382, tepe, r1, s1
-
 
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     if len(df) < 100:
@@ -513,7 +502,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     ort_getiri = round(float(np.mean(getiriler)), 2)
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam})"
     return toplam, oran, ort_getiri, karne_ozet
-
 
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
@@ -632,7 +620,7 @@ def hisse_analiz_et(
         tr_son, tr_onc = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
             canli_fiyat = tr_son
-        if tr_onc and tr_onc > 0:
+        if tr_onc and tr_onc > 0 and tr_son and abs(tr_son - tr_onc) > 0.001:
             resmi_onceki = tr_onc
 
     if manuel_fiyat is not None and float(manuel_fiyat) > 0:
@@ -846,7 +834,6 @@ def hisse_analiz_et(
                 or float(fk) > max_fk
             ):
                 return None, None
-
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
@@ -1103,6 +1090,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     plt.tight_layout()
     return fig
 
+
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
@@ -1200,6 +1188,7 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
 
     return styler
 
+
 def sutun_ayarlari_getir():
     return {
         "Önceki Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
@@ -1217,6 +1206,7 @@ def sutun_ayarlari_getir():
         "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
         "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
     }
+
 
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
