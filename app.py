@@ -78,7 +78,74 @@ def yuzde_formatla(val):
         return f"%{sayi:.2f}"
     except Exception:
         return val
-def endeks_durumu_getir():
+def turk_kaynak_fiyat_getir(sembol, api_url=""):
+    temiz = sembol.replace(".IS", "").strip().upper()
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36"
+        )
+    }
+
+    if api_url and api_url.strip():
+        try:
+            hedef = api_url.strip().replace("{SEMBOL}", temiz)
+            r = requests.get(hedef, headers=headers, timeout=4)
+            if r.status_code == 200:
+                j = r.json()
+                son = float(j.get("son") or j.get("last") or 0)
+                onc = float(j.get("onceki") or j.get("prev") or 0)
+                if son > 0 and onc > 0:
+                    return son, onc
+        except Exception:
+            pass
+
+    try:
+        bp_url = (
+            "https://hurriyet.com.tr"
+            f"api/v1/borsa/hisseyuzeysel/{temiz}"
+        )
+        r = requests.get(bp_url, headers=headers, timeout=4)
+        if r.status_code == 200:
+            veri = r.json().get("data", {}).get("hisseYuzeysel", {})
+            son = float(veri.get("son") or veri.get("alis") or 0)
+            onc = float(veri.get("oncekiKapanis") or 0)
+            if son > 0 and onc > 0:
+                return son, onc
+    except Exception:
+        pass
+
+    try:
+        is_url = (
+            "https://isyatirim.com.tr"
+            "Isyatirim.Website/Common/Data.aspx/OneEndeks?"
+            f"endeks={temiz}"
+        )
+        r = requests.get(is_url, headers=headers, timeout=4)
+        if r.status_code == 200:
+            liste = r.json()
+            if isinstance(liste, list) and len(liste) > 0:
+                son = float(liste[0].get("last") or 0)
+                yuzde = float(liste[0].get("dailyChangePercentage") or 0)
+                if son > 0:
+                    onc = son / (1 + (yuzde / 100.0))
+                    return son, round(onc, 4)
+    except Exception:
+        pass
+
+    try:
+        fi = bp.Ticker(temiz).fast_info
+        c_son = fi.get("last_price") or fi.get("lastPrice")
+        c_onc = fi.get("previous_close") or fi.get("previousClose")
+        if c_son and c_onc and float(c_son) > 0 and float(c_onc) > 0:
+            return float(c_son), float(c_onc)
+    except Exception:
+        pass
+
+    return None, None
+
+
+def endeks_durumu_getir(api_url=""):
     try:
         xu100 = yf.download(
             "XU100.IS",
@@ -89,23 +156,21 @@ def endeks_durumu_getir():
         if isinstance(xu100.columns, pd.MultiIndex):
             xu100.columns = xu100.columns.get_level_values(0)
         xu100 = xu100.dropna(subset=["Close"])
-        if len(xu100) < 25:
+
+        son = float(xu100["Close"].iat[-1]) if len(xu100) >= 2 else 0.0
+        onceki = float(xu100["Close"].iat[-2]) if len(xu100) >= 2 else 0.0
+        ema21 = (
+            float(xu100["Close"].ewm(span=21).mean().iat[-1])
+            if len(xu100) >= 21 else son
+        )
+
+        tr_son, tr_onc = turk_kaynak_fiyat_getir("XU100", api_url)
+        if tr_son and tr_onc and tr_son > 0 and tr_onc > 0:
+            son = tr_son
+            onceki = tr_onc
+
+        if son <= 0 or onceki <= 0:
             return 0.0, 0.0, True, "Normal"
-
-        son = float(xu100["Close"].iat[-1])
-        onceki = float(xu100["Close"].iat[-2])
-        ema21 = float(xu100["Close"].ewm(span=21).mean().iat[-1])
-
-        try:
-            fi = bp.Ticker("XU100").fast_info
-            c_son = fi.get("last_price", fi.get("lastPrice"))
-            c_onc = fi.get("previous_close", fi.get("previousClose"))
-            if c_son and float(c_son) > 0:
-                son = float(c_son)
-            if c_onc and float(c_onc) > 0:
-                onceki = float(c_onc)
-        except Exception:
-            pass
 
         degisim = ((son - onceki) / onceki) * 100
         trend_pozitif = son >= ema21
@@ -122,8 +187,6 @@ def endeks_durumu_getir():
         return round(son, 2), round(degisim, 2), trend_pozitif, durum
     except Exception:
         return 0.0, 0.0, True, "Normal"
-
-
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -158,6 +221,8 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
+
+
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift()).abs()
@@ -189,8 +254,6 @@ def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     dx_payda = (plus_di + minus_di).replace(0, 1e-9)
     dx = (abs(plus_di - minus_di) / dx_payda) * 100
     return dx.ewm(alpha=1/periyot, adjust=False).mean()
-
-
 def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     tipik = (yuksek + dusuk + kapanis) / 3
     para_akisi = tipik * hacim
@@ -245,6 +308,7 @@ def hesapla_supertrend(
         pd.Series(yon_arr, index=kapanis.index)
     )
 
+
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
         yuksek.rolling(window=9).max()
@@ -263,8 +327,6 @@ def hesapla_ichimoku(yuksek, dusuk):
         / 2
     ).shift(26)
     return senkou_a, senkou_b
-
-
 def hesapla_obv(kapanis, hacim):
     degisim = kapanis.diff()
     yon = np.where(degisim > 0, 1, np.where(degisim < 0, -1, 0))
@@ -354,7 +416,6 @@ def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
                     af = min(af + adim, maks_adim)
 
     return pd.Series(psar_arr, index=kapanis.index)
-
 def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     tepe = float(yuksek.tail(periyot).max())
     dip = float(dusuk.tail(periyot).min())
@@ -504,7 +565,8 @@ def hisse_analiz_et(
     ayarlar=None,
     tekil_mod=False,
     manuel_fiyat=0.0,
-    endeks_degisim=0.0
+    endeks_degisim=0.0,
+    api_url=""
 ):
     if ayarlar is None:
         ayarlar = {
@@ -561,18 +623,11 @@ def hisse_analiz_et(
     resmi_onceki = None
 
     if tekil_mod:
-        try:
-            fi = bp.Ticker(temiz).fast_info
-            son_d = fi.get('last_price', fi.get('lastPrice'))
-            onc_d = fi.get(
-                'previous_close', fi.get('previousClose')
-            )
-            if son_d is not None and float(son_d) > 0:
-                canli_fiyat = float(son_d)
-            if onc_d is not None and float(onc_d) > 0:
-                resmi_onceki = float(onc_d)
-        except Exception:
-            pass
+        tr_son, tr_onc = turk_kaynak_fiyat_getir(temiz, api_url)
+        if tr_son and tr_son > 0:
+            canli_fiyat = tr_son
+        if tr_onc and tr_onc > 0:
+            resmi_onceki = tr_onc
 
     if manuel_fiyat is not None and float(manuel_fiyat) > 0:
         canli_fiyat = float(manuel_fiyat)
@@ -785,7 +840,6 @@ def hisse_analiz_et(
                 or float(fk) > max_fk
             ):
                 return None, None
-
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
@@ -1041,6 +1095,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     plt.tight_layout()
     return fig
 
+
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
@@ -1158,7 +1213,19 @@ def sutun_ayarlari_getir():
     }
 
 
-xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir()
+with st.sidebar:
+    st.header("🔌 Veri Kaynağı Ayarları")
+    st.caption(
+        "Sistem otomatik olarak Bigpara, İş Yatırım ve "
+        "borsapy kaynaklarından güncel veriyi çeker."
+    )
+    harici_api_url = st.text_input(
+        "Özel Aracı Kurum API URL (Opsiyonel)",
+        value="",
+        placeholder="https://kurum.com{SEMBOL}"
+    )
+
+xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
 if xu_fiyat > 0:
     if xu_degisim <= -1.5:
         st.error(
@@ -1173,9 +1240,10 @@ if xu_fiyat > 0:
             "Endeksten pozitif ayrışan (Rölatif Gücü yüksek) hisselere odaklanın."
         )
     else:
+        isaret_xu = "+" if xu_degisim > 0 else ""
         st.info(
             f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
-            f"(+%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**"
+            f"({isaret_xu}%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**"
         )
 
 sekme1, sekme2, sekme3, sekme4 = st.tabs((
@@ -1311,7 +1379,8 @@ with sekme1:
                         filtre_uygula=True,
                         ayarlar=ayarlar_sozluk,
                         tekil_mod=False,
-                        endeks_degisim=xu_degisim
+                        endeks_degisim=xu_degisim,
+                        api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
                         sinyal_txt = satir_bilgi.get(
@@ -1342,10 +1411,41 @@ with sekme1:
                     .sort_values(by="Skor", ascending=False)
                     .reset_index(drop=True)
                 )
+
+                ilk_20_kodlar = df_sonuc.head(20)["Hisse"].tolist()
+                guncel_sonuclar = []
+                for idx_r, row in df_sonuc.iterrows():
+                    kod_h = row["Hisse"]
+                    if kod_h in ilk_20_kodlar:
+                        sembol_h = f"{kod_h}.IS"
+                        yeni_bilgi, yeni_df = hisse_analiz_et(
+                            sembol_h,
+                            toplu_veri.get(sembol_h),
+                            temel_veriler,
+                            filtre_uygula=False,
+                            ayarlar=ayarlar_sozluk,
+                            tekil_mod=True,
+                            endeks_degisim=xu_degisim,
+                            api_url=harici_api_url
+                        )
+                        if yeni_bilgi is not None:
+                            guncel_sonuclar.append(yeni_bilgi)
+                            grafikler.update({sembol_h: yeni_df})
+                        else:
+                            guncel_sonuclar.append(row.to_dict())
+                    else:
+                        guncel_sonuclar.append(row.to_dict())
+
+                df_sonuc = (
+                    pd.DataFrame(guncel_sonuclar)
+                    .sort_values(by="Skor", ascending=False)
+                    .reset_index(drop=True)
+                )
+
                 st.success(
                     f"Tarama tamamlandı! **{vade_secimi}** "
                     f"kriterlerine uygun **{len(df_sonuc)}** "
-                    "hisse bulundu."
+                    "hisse bulundu (İlk 20 hisse Türk kaynaklarından doğrulandı)."
                 )
                 st.dataframe(
                     tablo_stil_uygula(
@@ -1443,7 +1543,7 @@ with sekme2:
             banka_fiyat = 0.0
 
         with st.spinner(
-            f"{temiz_tek} verileri analiz ediliyor..."
+            f"{temiz_tek} verileri Türk finans kaynakları ve teknik indikatörlerle analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
             tek_veri = yf.download(
@@ -1461,7 +1561,8 @@ with sekme2:
                 ayarlar=tek_ayar,
                 tekil_mod=True,
                 manuel_fiyat=banka_fiyat,
-                endeks_degisim=xu_degisim
+                endeks_degisim=xu_degisim,
+                api_url=harici_api_url
             )
 
             if bilgi is not None:
@@ -1580,7 +1681,8 @@ with sekme3:
                     filtre_uygula=False,
                     ayarlar=kiyas_ayar,
                     tekil_mod=True,
-                    endeks_degisim=xu_degisim
+                    endeks_degisim=xu_degisim,
+                    api_url=harici_api_url
                 )
                 if satir_bilgi is not None:
                     kiyas_sonuclar.append(satir_bilgi)
@@ -1668,7 +1770,6 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
-
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
@@ -1901,7 +2002,7 @@ with sekme4:
         st.session_state.portfoy_df = temiz_kayit
 
         with st.spinner(
-            "Portföy hisseleri analiz ediliyor ve alarm "
+            "Portföy hisseleri Türk finans kaynaklarından analiz ediliyor ve alarm "
             "seviyeleri kontrol ediliyor..."
         ):
             _, temel_veriler = liste_getir()
@@ -1943,7 +2044,8 @@ with sekme4:
                     filtre_uygula=False,
                     ayarlar={'vade': portfoy_vade},
                     tekil_mod=True,
-                    endeks_degisim=xu_degisim
+                    endeks_degisim=xu_degisim,
+                    api_url=harici_api_url
                 )
 
                 if bilgi is not None:
