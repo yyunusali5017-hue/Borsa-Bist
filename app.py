@@ -160,7 +160,6 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
 
     return None, None
 
-
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     try:
@@ -213,7 +212,6 @@ def endeks_durumu_getir(api_url=""):
     except Exception:
         return 0.0, 0.0, True, "Normal"
 
-
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
     if ort_h20 <= 0:
         return 1.0
@@ -237,7 +235,6 @@ def hesapla_rsi(seri, periyot=14):
     rs = ort_kazanc / ort_kayip.replace(0, 1e-9)
     return 100 - (100 / (1 + rs))
 
-
 def hesapla_macd(seri):
     ema12 = seri.ewm(span=12, adjust=False).mean()
     ema26 = seri.ewm(span=26, adjust=False).mean()
@@ -245,12 +242,10 @@ def hesapla_macd(seri):
     sinyal = macd.ewm(span=9, adjust=False).mean()
     return macd, sinyal, macd - sinyal
 
-
 def hesapla_bollinger(seri, periyot=20, std_carpan=2):
     sma = seri.rolling(window=periyot).mean()
     std = seri.rolling(window=periyot).std()
     return sma - (std * std_carpan), sma + (std * std_carpan)
-
 
 def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     en_dusuk = dusuk.rolling(window=k_p).min()
@@ -258,7 +253,6 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
-
 
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
@@ -268,7 +262,6 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     return tr.ewm(
         alpha=1 / periyot, min_periods=periyot, adjust=False
     ).mean()
-
 
 def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     plus_dm = yuksek.diff()
@@ -292,7 +285,6 @@ def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     dx = (abs(plus_di - minus_di) / dx_payda) * 100
     return dx.ewm(alpha=1 / periyot, adjust=False).mean()
 
-
 def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     tipik = (yuksek + dusuk + kapanis) / 3
     para_akisi = tipik * hacim
@@ -302,7 +294,6 @@ def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
     neg_top = negatif.rolling(window=periyot).sum()
     oran = poz_top / neg_top.replace(0, 1e-9)
     return 100 - (100 / (1 + oran))
-
 
 def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
     tipik = (yuksek + dusuk + kapanis) / 3
@@ -345,7 +336,6 @@ def hesapla_supertrend(
         pd.Series(yon_arr, index=kapanis.index)
     )
 
-
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
         yuksek.rolling(window=9).max()
@@ -365,7 +355,6 @@ def hesapla_ichimoku(yuksek, dusuk):
     ).shift(26)
     return senkou_a, senkou_b
 
-
 def hesapla_obv(kapanis, hacim):
     degisim = kapanis.diff()
     yon = np.where(degisim > 0, 1, np.where(degisim < 0, -1, 0))
@@ -373,14 +362,12 @@ def hesapla_obv(kapanis, hacim):
     obv_ema = obv.ewm(span=20, adjust=False).mean()
     return obv, obv_ema
 
-
 def hesapla_cmf(yuksek, dusuk, kapanis, hacim, periyot=20):
     aralik = (yuksek - dusuk).replace(0, 1e-9)
     mf_carpan = ((kapanis - dusuk) - (yuksek - kapanis)) / aralik
     mf_hacim = mf_carpan * hacim
     hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
     return mf_hacim.rolling(window=periyot).sum() / hacim_top
-
 
 def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     sma = kapanis.rolling(window=periyot).mean()
@@ -400,12 +387,12 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     momentum = kapanis - orta_hat
     return sikisma, momentum
 
-
 def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
     en_yuksek = yuksek.rolling(window=periyot).max()
     en_dusuk = dusuk.rolling(window=periyot).min()
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     return -100 * ((en_yuksek - kapanis) / payda)
+
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -454,7 +441,6 @@ def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
 
     return pd.Series(psar_arr, index=kapanis.index)
 
-
 def hesapla_iz_suren_stop(
     yuksek, dusuk, kapanis, st_cizgi, st_yon, vade="Orta Vade"
 ):
@@ -485,7 +471,6 @@ def hesapla_iz_suren_stop(
             iz_stop[i] = max(iz_stop[i], st_arr[i])
 
     return pd.Series(iz_stop, index=kapanis.index)
-
 
 def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     tepe = float(yuksek.tail(periyot).max())
@@ -579,7 +564,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     ort_getiri = round(float(np.mean(getiriler)), 2)
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam})"
     return toplam, oran, ort_getiri, karne_ozet
-
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
@@ -841,7 +825,6 @@ def hisse_analiz_et(
     will_r_son = float(df.get("WILL_R").iat[-1])
     psar_pozitif = kapanis > float(df.get("PSAR").iat[-1])
 
-    # Taze Kırılım ve Haftalık Trend Onayı
     st_yeni_al = (st_son_yon == 1) and (int(df["ST_YON"].iloc[-4:-1].min()) == -1)
     zirve_20_kirilim = kapanis > float(df["Close"].iloc[-21:-1].max())
     taze_kirilim = st_yeni_al or zirve_20_kirilim
@@ -1972,6 +1955,301 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
+with sekme4:
+    st.subheader(
+        "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
+    )
+
+    def guvenli_sayi(deger):
+        try:
+            if deger is None or pd.isna(deger):
+                return 0.0
+            metin = str(deger).strip().replace(",", ".")
+            if metin == "":
+                return 0.0
+            return float(metin)
+        except Exception:
+            return 0.0
+
+    kayit_dosyasi = "portfoy_kayit.csv"
+    varsayilan_liste = [
+        {
+            "Hisse": "THYAO",
+            "Lot": "100",
+            "Maliyet": "310.0",
+            "Hedef_Satis": "365.0",
+            "Ozel_Stop": "295.0"
+        },
+        {
+            "Hisse": "ASELS",
+            "Lot": "200",
+            "Maliyet": "72.5",
+            "Hedef_Satis": "88.0",
+            "Ozel_Stop": "68.0"
+        }
+    ]
+
+    if "portfoy_df" not in st.session_state:
+        try:
+            okunan_df = pd.read_csv(kayit_dosyasi, dtype=str)
+            st.session_state.portfoy_df = okunan_df
+        except Exception:
+            st.session_state.portfoy_df = pd.DataFrame(
+                varsayilan_liste
+            )
+
+    if "editor_sayac" not in st.session_state:
+        st.session_state.editor_sayac = 0
+
+    ust_c1, ust_c2, ust_c3 = st.columns((1.5, 1.5, 1.2))
+    with ust_c1:
+        st.write("")
+        hafiza_kaydet = st.button(
+            "💾 Tabloyu Düzenle & Kaydet",
+            type="primary",
+            use_container_width=True
+        )
+    with ust_c2:
+        mevcut_kodlar = [
+            str(h).strip().upper()
+            for h in st.session_state.portfoy_df.get(
+                "Hisse", []
+            )
+            if pd.notna(h) and str(h).strip() != ""
+        ]
+        silinecek_hisse = st.selectbox(
+            "Silinecek Hisseyi Seçin",
+            options=["Seçiniz..."] + mevcut_kodlar,
+            label_visibility="collapsed"
+        )
+    with ust_c3:
+        st.write("")
+        sil_butonu = st.button(
+            "🗑️ Seçili Hisseyi Sil", use_container_width=True
+        )
+
+    duzenlenen_portfoy = st.data_editor(
+        st.session_state.portfoy_df.astype(str).replace(
+            "nan", ""
+        ),
+        num_rows="dynamic",
+        use_container_width=True,
+        column_config={
+            "Hisse": st.column_config.SelectboxColumn(
+                "Hisse",
+                options=hisse_secenekleri,
+                required=True
+            )
+        },
+        key=f"portfoy_editor_{st.session_state.editor_sayac}"
+    )
+
+    if sil_butonu:
+        if silinecek_hisse != "Seçiniz...":
+            kalan_df = duzenlenen_portfoy[
+                duzenlenen_portfoy["Hisse"]
+                .astype(str)
+                .str.strip()
+                .str.upper()
+                != silinecek_hisse
+            ].reset_index(drop=True)
+            kalan_df.to_csv(kayit_dosyasi, index=False)
+            st.session_state.portfoy_df = kalan_df
+            st.session_state.editor_sayac += 1
+            st.success(
+                f"🗑️ **{silinecek_hisse}** portföyden silindi!"
+            )
+            st.rerun()
+        else:
+            st.warning(
+                "Lütfen önce yanındaki kutudan silmek "
+                "istediğiniz hisseyi seçin."
+            )
+
+    if hafiza_kaydet:
+        temiz_df = duzenlenen_portfoy.copy()
+        temiz_df["Hisse"] = (
+            temiz_df["Hisse"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.upper()
+            .str.replace(".IS", "", regex=False)
+        )
+        temiz_df = temiz_df[
+            ~temiz_df["Hisse"].isin(["", "NONE", "NAN"])
+        ].reset_index(drop=True)
+        for sutun in (
+            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
+        ):
+            if sutun in temiz_df.columns:
+                temiz_df[sutun] = temiz_df[sutun].apply(
+                    lambda x: str(guvenli_sayi(x))
+                )
+        temiz_df.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = temiz_df
+        st.session_state.editor_sayac += 1
+        st.success("✅ Portföyünüz güncellendi!")
+        st.rerun()
+
+    with st.expander(
+        "📂 Yedek Dosya İndir / Geri Yükle (CSV)",
+        expanded=True
+    ):
+        y1, y2 = st.columns(2)
+        with y1:
+            indirilecek_df = duzenlenen_portfoy.copy()
+            indirilecek_df["Hisse"] = (
+                indirilecek_df["Hisse"]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+                .str.upper()
+                .str.replace(".IS", "", regex=False)
+            )
+            indirilecek_df = indirilecek_df[
+                ~indirilecek_df["Hisse"].isin(
+                    ["", "NONE", "NAN"]
+                )
+            ]
+            for sutun in (
+                "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
+            ):
+                if sutun in indirilecek_df.columns:
+                    indirilecek_df[sutun] = indirilecek_df[
+                        sutun
+                    ].apply(lambda x: str(guvenli_sayi(x)))
+
+            csv_veri = indirilecek_df.to_csv(
+                index=False
+            ).encode("utf-8")
+            st.download_button(
+                "📥 Güncel Portföyü İndir (CSV)",
+                data=csv_veri,
+                file_name="unalin_portfoy_yedek.csv",
+                mime="text/csv",
+                use_container_width=True
+            )
+        with y2:
+            yuklenen_dosya = st.file_uploader(
+                "📤 Yedekten Geri Yükle (CSV)",
+                key="csv_yukleyici"
+            )
+            if yuklenen_dosya is not None:
+                if st.button(
+                    "🔄 Seçili Dosyayı Tabloya Aktar",
+                    type="primary",
+                    use_container_width=True
+                ):
+                    try:
+                        yuklenen_dosya.seek(0)
+                        okunan = pd.read_csv(
+                            yuklenen_dosya,
+                            sep=None,
+                            engine="python",
+                            dtype=str
+                        )
+                        okunan.columns = [
+                            c.strip().replace("\ufeff", "")
+                            for c in okunan.columns
+                        ]
+                        okunan.to_csv(
+                            kayit_dosyasi, index=False
+                        )
+                        st.session_state.portfoy_df = okunan
+                        st.session_state.editor_sayac += 1
+                        st.success(
+                            "✅ Yedek başarıyla tabloya "
+                            "aktarıldı!"
+                        )
+                        st.rerun()
+                    except Exception as hata:
+                        st.error(f"Dosya okunamadı: {hata}")
+    col_btn1, col_btn2 = st.columns((1.5, 2.5))
+    with col_btn1:
+        portfoy_vade = st.selectbox(
+            "Teknik Alarm Vadesi",
+            ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
+            index=0,
+            key="portfoy_vade"
+        )
+    with col_btn2:
+        st.write("")
+        st.write("")
+        portfoy_tara = st.button(
+            "🔔 Portföyü Analiz Et & Alarmları Kontrol Et",
+            use_container_width=True
+        )
+
+    if portfoy_tara and not duzenlenen_portfoy.empty:
+        temiz_kayit = duzenlenen_portfoy.copy()
+        for sutun in (
+            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
+        ):
+            if sutun in temiz_kayit.columns:
+                temiz_kayit[sutun] = temiz_kayit[
+                    sutun
+                ].apply(lambda x: str(guvenli_sayi(x)))
+        temiz_kayit.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = temiz_kayit
+
+        with st.spinner(
+            "Portföy hisseleri güncel kaynaklardan analiz ediliyor ve alarm "
+            "seviyeleri kontrol ediliyor..."
+        ):
+            _, temel_veriler = liste_getir()
+            takip_listesi = []
+            alarmlar = []
+            toplam_maliyet_tl = 0.0
+            toplam_guncel_tl = 0.0
+
+            for _, satir in temiz_kayit.iterrows():
+                kod = (
+                    str(satir.get("Hisse", ""))
+                    .strip()
+                    .upper()
+                    .replace(".IS", "")
+                )
+                if not kod or kod in ("NAN", "NONE"):
+                    continue
+
+                lot = guvenli_sayi(satir.get("Lot"))
+                maliyet = guvenli_sayi(satir.get("Maliyet"))
+                hedef_sat = guvenli_sayi(
+                    satir.get("Hedef_Satis")
+                )
+                ozel_stop = guvenli_sayi(
+                    satir.get("Ozel_Stop")
+                )
+
+                sembol_tam = f"{kod}.IS"
+                veri = yf.download(
+                    sembol_tam,
+                    period="1y",
+                    auto_adjust=True,
+                    progress=False
+                )
+                bilgi, _ = hisse_analiz_et(
+                    sembol_tam,
+                    veri,
+                    temel_veriler,
+                    filtre_uygula=False,
+                    ayarlar={'vade': portfoy_vade},
+                    tekil_mod=True,
+                    endeks_degisim=xu_degisim,
+                    api_url=harici_api_url
+                )
+                if bilgi is not None:
+                    fiyat = float(bilgi.get("Güncel Fiyat"))
+                    onceki_f = float(
+                        bilgi.get("Önceki Fiyat")
+                    )
+                    teknik_stop = float(
+                        bilgi.get("Stop-Loss")
+                    )
+                    iz_stop = float(
+                        bilgi.get("İz Süren Stop")
+                    )
                     teknik_hedef1 = float(
                         bilgi.get("Hedef 1")
                     )
@@ -1988,7 +2266,6 @@ with sekme3:
 
                     toplam_maliyet_tl += maliyet_tutar
                     toplam_guncel_tl += guncel_tutar
-
                     alarm_durumu = "✅ Normal Seyir"
                     if ozel_stop > 0 and fiyat <= ozel_stop:
                         alarm_durumu = (
