@@ -157,7 +157,6 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None
-
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     try:
@@ -249,7 +248,6 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     return tr.ewm(
         alpha=1/periyot, min_periods=periyot, adjust=False
     ).mean()
-
 def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
     plus_dm = yuksek.diff()
     minus_dm = -dusuk.diff()
@@ -287,6 +285,7 @@ def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
     tp_hacim = tipik * hacim
     hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
     return tp_hacim.rolling(window=periyot).sum() / hacim_top
+
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
 ):
@@ -322,7 +321,6 @@ def hesapla_supertrend(
         pd.Series(st_arr, index=kapanis.index),
         pd.Series(yon_arr, index=kapanis.index)
     )
-
 def hesapla_ichimoku(yuksek, dusuk):
     tenkan = (
         yuksek.rolling(window=9).max()
@@ -1370,6 +1368,7 @@ def sutun_ayarlari_getir():
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
         "Robot Özeti": st.column_config.TextColumn(width="large"),
     }
+
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -2239,7 +2238,6 @@ with sekme4:
                     endeks_degisim=xu_degisim,
                     api_url=harici_api_url
                 )
-
                 if bilgi is not None:
                     fiyat = float(bilgi.get("Güncel Fiyat"))
                     onceki_f = float(
@@ -2408,13 +2406,6 @@ with sekme4:
                         "bulunmuyor."
                     )
 
-                st.markdown("### 📋 Portföy Takip Tablosu")
-                st.dataframe(
-                    tablo_stil_uygula(
-                        pd.DataFrame(takip_listesi),
-                        ["Kâr/Zarar (%)"]
-                    ),
-                    use_container_width=True,
                 st.markdown("### 📋 Portföy Takip Tablosu")
                 st.dataframe(
                     tablo_stil_uygula(
