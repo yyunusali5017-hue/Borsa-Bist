@@ -157,7 +157,6 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None
-
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     try:
@@ -241,7 +240,6 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
-
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift()).abs()
@@ -381,7 +379,6 @@ def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
     en_dusuk = dusuk.rolling(window=periyot).min()
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     return -100 * ((en_yuksek - kapanis) / payda)
-
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -445,6 +442,7 @@ def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     r1 = (2 * pivot) - son_d
     s1 = (2 * pivot) - son_y
     return dip, fib_618, fib_382, tepe, r1, s1
+
 
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     if len(df) < 100:
@@ -524,174 +522,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     ort_getiri = round(float(np.mean(getiriler)), 2)
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam})"
     return toplam, oran, ort_getiri, karne_ozet
-@st.cache_data(ttl=3600, show_spinner=False)
-def liste_getir():
-    temel_sozluk, hisseler = {}, set()
-    try:
-        df_scr = bp.screen_stocks()
-        for _, s in df_scr.iterrows():
-            kod = str(s.get('symbol', s.get('Hisse', ''))).strip().upper()
-            if kod:
-                hisseler.add(f"{kod}.IS")
-                temel_sozluk.update({kod: {
-                    'fk': (
-                        s.get('pe') or s.get('fk') or s.get('F/K')
-                        or s.get('price_earnings') or s.get('criteria_7')
-                    ),
-                    'pddd': (
-                        s.get('pb') or s.get('pddd') or s.get('PD/DD')
-                        or s.get('price_to_book') or s.get('criteria_8')
-                    ),
-                    'piyasa_degeri': (
-                        s.get('market_cap') or s.get('piyasa_degeri')
-                        or s.get('criteria_10')
-                    ),
-                    'temettu': (
-                        s.get('dividend_yield') or s.get('temettu')
-                        or s.get('criteria_9')
-                    )
-                }})
-    except Exception:
-        pass
-
-    if not hisseler:
-        try:
-            url = (
-                "https://www."
-                + "isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx"
-            )
-            yanit = requests.get(url, timeout=10).text
-            soup = BeautifulSoup(yanit, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                if "hisse=" in href:
-                    parca = href.partition("hisse=")[-1]
-                    kod = parca.split("&").pop(0).strip().upper()
-                    if len(kod) in (4, 5) and kod.isalpha():
-                        hisseler.add(f"{kod}.IS")
-        except Exception:
-            pass
-
-    if not hisseler:
-        yedek = (
-            "THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK",
-            "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL",
-            "BIMAS", "SISE", "FROTO", "TOASO", "TCELL"
-        )
-        hisseler = {f"{k}.IS" for k in yedek}
-
-    return sorted(list(hisseler)), temel_sozluk
-
-def hisse_analiz_et(
-    sembol,
-    df,
-    temel_veriler,
-    filtre_uygula=True,
-    ayarlar=None,
-    tekil_mod=False,
-    manuel_fiyat=0.0,
-    endeks_degisim=0.0,
-    api_url=""
-):
-    if ayarlar is None:
-        ayarlar = {
-            'vade': 'Orta Vade',
-            'min_rsi': 35,
-            'max_rsi': 75,
-            'min_hacim': 0.80,
-            'min_tl_hacim': 10_000_000,
-            'fk_aktif': False,
-            'max_fk': 20.0,
-            'trend_sarti': True,
-            'sadece_sikisma': False,
-            'sadece_patlama': False
-        }
-
-    temiz = sembol.replace(".IS", "")
-    tv = temel_veriler.get(temiz, {})
-
-    if df is None or df.empty or len(df) < 205:
-        try:
-            df_bp = bp.Ticker(temiz).history(period="1y")
-            if (
-                df_bp is not None
-                and not df_bp.empty
-                and len(df_bp) >= 205
-            ):
-                df = df_bp.copy()
-        except Exception:
-            pass
-
-    if df is None or df.empty:
-        return None, None
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.get_level_values(0)
-
-    gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
-    df = df.dropna(subset=gerekli).copy()
-    if len(df) < 205:
-        return None, None
-
-    oranlar = df["Close"] / df["Close"].shift(1)
-    bolunme_noktalari = df.index[oranlar < 0.65]
-    for b_tarih in bolunme_noktalari:
-        konum = df.index.get_loc(b_tarih)
-        if isinstance(konum, slice):
-            konum = konum.start
-        if konum > 0:
-            carpan = float(oranlar.iloc[konum])
-            if 0.01 < carpan < 0.65:
-                for sutun in ("Open", "High", "Low", "Close"):
-                    df.iloc[:konum, df.columns.get_loc(sutun)] *= carpan
-
-    canli_fiyat = None
-    resmi_onceki = None
-
-    if tekil_mod:
-        tr_son, tr_onc = turk_kaynak_fiyat_getir(temiz, api_url)
-        if tr_son and tr_son > 0:
-            canli_fiyat = tr_son
-        if tr_onc and tr_onc > 0 and tr_son and abs(tr_son - tr_onc) > 0.001:
-            resmi_onceki = tr_onc
-
-    if manuel_fiyat is not None and float(manuel_fiyat) > 0:
-        canli_fiyat = float(manuel_fiyat)
-
-    tablo_son = float(df.get("Close").iat[-1])
-    if (
-        canli_fiyat is not None
-        and abs(canli_fiyat - tablo_son) > 0.001
-    ):
-        son_idx = df.index.max()
-        df.loc[son_idx, "Close"] = canli_fiyat
-        if canli_fiyat > float(df.loc[son_idx, "High"]):
-            df.loc[son_idx, "High"] = canli_fiyat
-        if canli_fiyat < float(df.loc[son_idx, "Low"]):
-            df.loc[son_idx, "Low"] = canli_fiyat
-
-    kapanis = float(df.get("Close").iat[-1])
-    acilis = float(df.get("Open").iat[-1])
-    en_yuksek_gun = float(df.get("High").iat[-1])
-
-    if (
-        resmi_onceki is not None
-        and resmi_onceki > 0
-        and manuel_fiyat == 0.0
-    ):
-        onceki_kapanis = resmi_onceki
-    else:
-        onceki_kapanis = float(df.get("Close").iat[-2])
-
-    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
-    rolatif_guc = getiri - endeks_degisim
-
-    bugun_h = float(df.get("Volume").iat[-1])
-    ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
-    if tekil_mod and bugun_h < (ort_h20 * 0.25) and len(df) >= 2:
-        onceki_h = float(df.get("Volume").iat[-2])
-        hacim_x = max(bugun_h, onceki_h * 0.8) / ort_h20 if ort_h20 > 0 else 1.0
-    else:
-        hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
@@ -1114,7 +944,6 @@ def hisse_analiz_et(
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
-
     al_onay = sum([
         kapanis > vwap,
         st_son_yon == 1,
@@ -1224,7 +1053,6 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
-
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2) = plt.subplots(
@@ -1496,6 +1324,9 @@ with st.sidebar:
         placeholder="https://kurum.com{SEMBOL}"
     )
 
+tum_hisseler_raw, _ = liste_getir()
+hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
+
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
 if xu_fiyat > 0:
     if xu_degisim <= -1.5:
@@ -1605,7 +1436,6 @@ with sekme1:
         'sadece_sikisma': sadece_sikisma,
         'sadece_patlama': sadece_patlama
     }
-
     if st.button(
         "🚀 Piyasa Taramasını Başlat", use_container_width=True
     ):
@@ -1780,13 +1610,16 @@ with sekme2:
         (2, 1.5, 1.5, 1)
     )
     with col_t1:
-        tek_kod = (
-            st.text_input(
-                "Hisse Kodunu Yazın (Örn: TUPRS)",
-                value="TUPRS"
-            )
-            .strip()
-            .upper()
+        default_idx = (
+            hisse_secenekleri.index("TUPRS")
+            if "TUPRS" in hisse_secenekleri
+            else 0
+        )
+        tek_kod = st.selectbox(
+            "Hisse Kodunu Seçin veya Yazın (Örn: TUPRS)",
+            options=hisse_secenekleri,
+            index=default_idx,
+            placeholder="Hisse kodu yazın..."
         )
     with col_t2:
         tek_vade = st.selectbox(
@@ -1910,10 +1743,16 @@ with sekme3:
     )
     col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
     with col_k1:
-        kiyas_kodlar = st.text_input(
-            "Hisseleri Virgülle Yazın (Örn: THYAO, ASELS, TUPRS)",
-            value="THYAO, ASELS, TUPRS"
-        ).upper()
+        varsayilan_kiyas = [
+            h for h in ["THYAO", "ASELS", "TUPRS"]
+            if h in hisse_secenekleri
+        ]
+        secilen_kiyas_listesi = st.multiselect(
+            "Kıyaslanacak Hisseleri Seçin (Yazarak Arayabilirsiniz)",
+            options=hisse_secenekleri,
+            default=varsayilan_kiyas,
+            placeholder="Hisse kodu yazın..."
+        )
     with col_k2:
         kiyas_vade = st.selectbox(
             "Kıyaslama Vadesi",
@@ -1928,11 +1767,11 @@ with sekme3:
             "⚖️ Kıyasla", use_container_width=True
         )
 
-    if kiyas_buton and kiyas_kodlar.strip():
+    if kiyas_buton and secilen_kiyas_listesi:
         kod_listesi = list(
             dict.fromkeys((
                 k.strip().replace(".IS", "")
-                for k in kiyas_kodlar.split(",")
+                for k in secilen_kiyas_listesi
                 if k.strip()
             ))
         )
@@ -2128,6 +1967,13 @@ with sekme4:
         ),
         num_rows="dynamic",
         use_container_width=True,
+        column_config={
+            "Hisse": st.column_config.SelectboxColumn(
+                "Hisse",
+                options=hisse_secenekleri,
+                required=True
+            )
+        },
         key=f"portfoy_editor_{st.session_state.editor_sayac}"
     )
 
