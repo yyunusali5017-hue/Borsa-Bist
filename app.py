@@ -55,6 +55,7 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
         {onceki_html}
     </div>
     """, unsafe_allow_html=True)
+
 def degisim_renklendir(val):
     try:
         sayi = float(val)
@@ -76,7 +77,6 @@ def yuzde_formatla(val):
         return f"%{sayi:.2f}"
     except Exception:
         return val
-
 @st.cache_data(ttl=120, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
@@ -157,6 +157,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None
+
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     try:
@@ -240,6 +241,7 @@ def hesapla_stokastik(yuksek, dusuk, kapanis, k_p=14, d_p=3):
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
     k = 100 * ((kapanis - en_dusuk) / payda)
     return k, k.rolling(window=d_p).mean()
+
 def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift()).abs()
@@ -427,6 +429,8 @@ def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
                     af = min(af + adim, maks_adim)
 
     return pd.Series(psar_arr, index=kapanis.index)
+
+
 def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     tepe = float(yuksek.tail(periyot).max())
     dip = float(dusuk.tail(periyot).min())
@@ -520,7 +524,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade"):
     ort_getiri = round(float(np.mean(getiriler)), 2)
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam})"
     return toplam, oran, ort_getiri, karne_ozet
-
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
@@ -578,6 +581,175 @@ def liste_getir():
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
+
+def hisse_analiz_et(
+    sembol,
+    df,
+    temel_veriler,
+    filtre_uygula=True,
+    ayarlar=None,
+    tekil_mod=False,
+    manuel_fiyat=0.0,
+    endeks_degisim=0.0,
+    api_url=""
+):
+    if ayarlar is None:
+        ayarlar = {
+            'vade': 'Orta Vade',
+            'min_rsi': 35,
+            'max_rsi': 75,
+            'min_hacim': 0.80,
+            'min_tl_hacim': 10_000_000,
+            'fk_aktif': False,
+            'max_fk': 20.0,
+            'trend_sarti': True,
+            'sadece_sikisma': False,
+            'sadece_patlama': False
+        }
+
+    temiz = sembol.replace(".IS", "")
+    tv = temel_veriler.get(temiz, {})
+
+    if df is None or df.empty or len(df) < 205:
+        try:
+            df_bp = bp.Ticker(temiz).history(period="1y")
+            if (
+                df_bp is not None
+                and not df_bp.empty
+                and len(df_bp) >= 205
+            ):
+                df = df_bp.copy()
+        except Exception:
+            pass
+
+    if df is None or df.empty:
+        return None, None
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
+    gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
+    df = df.dropna(subset=gerekli).copy()
+    if len(df) < 205:
+        return None, None
+
+    oranlar = df["Close"] / df["Close"].shift(1)
+    bolunme_noktalari = df.index[oranlar < 0.65]
+    for b_tarih in bolunme_noktalari:
+        konum = df.index.get_loc(b_tarih)
+        if isinstance(konum, slice):
+            konum = konum.start
+        if konum > 0:
+            carpan = float(oranlar.iloc[konum])
+            if 0.01 < carpan < 0.65:
+                for sutun in ("Open", "High", "Low", "Close"):
+                    df.iloc[:konum, df.columns.get_loc(sutun)] *= carpan
+
+    canli_fiyat = None
+    resmi_onceki = None
+
+    if tekil_mod:
+        tr_son, tr_onc = turk_kaynak_fiyat_getir(temiz, api_url)
+        if tr_son and tr_son > 0:
+            canli_fiyat = tr_son
+        if tr_onc and tr_onc > 0 and tr_son and abs(tr_son - tr_onc) > 0.001:
+            resmi_onceki = tr_onc
+
+    if manuel_fiyat is not None and float(manuel_fiyat) > 0:
+        canli_fiyat = float(manuel_fiyat)
+
+    tablo_son = float(df.get("Close").iat[-1])
+    if (
+        canli_fiyat is not None
+        and abs(canli_fiyat - tablo_son) > 0.001
+    ):
+        son_idx = df.index.max()
+        df.loc[son_idx, "Close"] = canli_fiyat
+        if canli_fiyat > float(df.loc[son_idx, "High"]):
+            df.loc[son_idx, "High"] = canli_fiyat
+        if canli_fiyat < float(df.loc[son_idx, "Low"]):
+            df.loc[son_idx, "Low"] = canli_fiyat
+
+    kapanis = float(df.get("Close").iat[-1])
+    acilis = float(df.get("Open").iat[-1])
+    en_yuksek_gun = float(df.get("High").iat[-1])
+
+    if (
+        resmi_onceki is not None
+        and resmi_onceki > 0
+        and manuel_fiyat == 0.0
+    ):
+        onceki_kapanis = resmi_onceki
+    else:
+        onceki_kapanis = float(df.get("Close").iat[-2])
+
+    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
+    rolatif_guc = getiri - endeks_degisim
+
+    bugun_h = float(df.get("Volume").iat[-1])
+    ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
+    if tekil_mod and bugun_h < (ort_h20 * 0.25) and len(df) >= 2:
+        onceki_h = float(df.get("Volume").iat[-2])
+        hacim_x = max(bugun_h, onceki_h * 0.8) / ort_h20 if ort_h20 > 0 else 1.0
+    else:
+        hacim_x = bugun_h / ort_h20 if ort_h20 > 0 else 1.0
+@st.cache_data(ttl=3600, show_spinner=False)
+def liste_getir():
+    temel_sozluk, hisseler = {}, set()
+    try:
+        df_scr = bp.screen_stocks()
+        for _, s in df_scr.iterrows():
+            kod = str(s.get('symbol', s.get('Hisse', ''))).strip().upper()
+            if kod:
+                hisseler.add(f"{kod}.IS")
+                temel_sozluk.update({kod: {
+                    'fk': (
+                        s.get('pe') or s.get('fk') or s.get('F/K')
+                        or s.get('price_earnings') or s.get('criteria_7')
+                    ),
+                    'pddd': (
+                        s.get('pb') or s.get('pddd') or s.get('PD/DD')
+                        or s.get('price_to_book') or s.get('criteria_8')
+                    ),
+                    'piyasa_degeri': (
+                        s.get('market_cap') or s.get('piyasa_degeri')
+                        or s.get('criteria_10')
+                    ),
+                    'temettu': (
+                        s.get('dividend_yield') or s.get('temettu')
+                        or s.get('criteria_9')
+                    )
+                }})
+    except Exception:
+        pass
+
+    if not hisseler:
+        try:
+            url = (
+                "https://www."
+                + "isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx"
+            )
+            yanit = requests.get(url, timeout=10).text
+            soup = BeautifulSoup(yanit, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                if "hisse=" in href:
+                    parca = href.partition("hisse=")[-1]
+                    kod = parca.split("&").pop(0).strip().upper()
+                    if len(kod) in (4, 5) and kod.isalpha():
+                        hisseler.add(f"{kod}.IS")
+        except Exception:
+            pass
+
+    if not hisseler:
+        yedek = (
+            "THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK",
+            "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL",
+            "BIMAS", "SISE", "FROTO", "TOASO", "TCELL"
+        )
+        hisseler = {f"{k}.IS" for k in yedek}
+
+    return sorted(list(hisseler)), temel_sozluk
+
 def hisse_analiz_et(
     sembol,
     df,
@@ -1052,6 +1224,7 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
+
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2) = plt.subplots(
@@ -1240,19 +1413,68 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
 def sutun_ayarlari_getir():
     return {
         "Skor": st.column_config.ProgressColumn(
-            "Skor", min_value=0, max_value=100, format="%d"
+            "Skor (0-100 | ≥70 Güçlü)",
+            help="0-100 arası toplam teknik ve temel puan. 70 ve üzeri güçlü görünümü ifade eder.",
+            min_value=0,
+            max_value=100,
+            format="%d"
         ),
-        "Robot Özeti": st.column_config.TextColumn(width="large"),
-        "Rölatif Güç (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "Oynaklık (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "Günlük (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "Kâr/Zarar (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "F/K": st.column_config.NumberColumn(format="%.2f"),
-        "PD/DD": st.column_config.NumberColumn(format="%.2f"),
-        "Temettü (%)": st.column_config.NumberColumn(format="%.2f%%"),
-        "Trend Gücü (ADX)": st.column_config.NumberColumn(format="%.1f"),
-        "CMF Para Girişi": st.column_config.NumberColumn(format="%.2f"),
+        "Geçmiş Başarı": st.column_config.TextColumn(
+            "Geçmiş Başarı (>%55 İdeal)",
+            help="Geçmiş benzer sinyallerin kârla sonuçlanma oranı (%55 üzeri daha güvenilirdir)."
+        ),
+        "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn(
+            "Ort. Sinyal Getiri (% >0)",
+            help="Geçmiş sinyallerin ortalama yüzdesel getirisi (0'dan büyük olması pozitif beklenti sunar).",
+            format="%.2f%%"
+        ),
+        "F/K": st.column_config.NumberColumn(
+            "F/K (0 < F/K ≤12 Ucuz)",
+            help="Fiyat/Kazanç oranı. 0 ile 12 arası makul/ucuz, 20 üzeri görece pahalı kabul edilir.",
+            format="%.2f"
+        ),
+        "PD/DD": st.column_config.NumberColumn(
+            "PD/DD (0 < PD/DD ≤2 İdeal)",
+            help="Piyasa Değeri / Defter Değeri. 2.0 ve altı değerlemeler daha cazip kabul edilir.",
+            format="%.2f"
+        ),
+        "Temettü (%)": st.column_config.NumberColumn(
+            "Temettü (% ≥3 Verimli)",
+            help="Yıllık temettü verimi (%3.0 ve üzeri yüksek temettü verimliliğine işaret eder).",
+            format="%.2f%%"
+        ),
+        "Rölatif Güç (%)": st.column_config.NumberColumn(
+            "Rölatif Güç (% >0 Pozitif)",
+            help="Hissenin BIST100 endeksine göre farkı (>0 ise endeksten daha güçlüdür).",
+            format="%.2f%%"
+        ),
+        "Oynaklık (%)": st.column_config.NumberColumn(
+            "Oynaklık (% 1.5-5 Normal)",
+            help="Günlük ortalama fiyat dalgalanma genişliği (ATR bazlı).",
+            format="%.2f%%"
+        ),
+        "Risk/Ödül": st.column_config.TextColumn(
+            "Risk/Ödül (≥1:1.5 İdeal)",
+            help="Riske edilen 1 birime karşılık Hedef 1 potansiyeli (1:1.5 ve üzeri tercih edilir)."
+        ),
+        "Trend Gücü (ADX)": st.column_config.NumberColumn(
+            "Trend Gücü (ADX >25 Güçlü)",
+            help="0-100 arası trend şiddeti. <20 zayıf/yatay, >25 güçlü trendi gösterir.",
+            format="%.1f"
+        ),
+        "CMF Para Girişi": st.column_config.NumberColumn(
+            "CMF Para Girişi (-1/+1 | >0.05)",
+            help="-1 ile +1 arası para akışı. >0 para girişi, >0.05 güçlü kurumsal alım desteğidir.",
+            format="%.2f"
+        ),
+        "Günlük (%)": st.column_config.NumberColumn(
+            "Günlük (%)",
+            format="%.2f%%"
+        ),
+        "Kâr/Zarar (%)": st.column_config.NumberColumn(
+            "Kâr/Zarar (%)",
+            format="%.2f%%"
+        ),
         "Önceki Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
         "Güncel Fiyat": st.column_config.NumberColumn(format="%.2f ₺"),
         "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
@@ -1260,8 +1482,8 @@ def sutun_ayarlari_getir():
         "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
         "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Robot Özeti": st.column_config.TextColumn(width="large"),
     }
-
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -1301,6 +1523,7 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
+
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -1323,7 +1546,7 @@ with sekme1:
             )
         with f2:
             rsi_aralik = st.slider(
-                "Güç Endeksi (RSI) Aralığı",
+                "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
                 min_value=10,
                 max_value=95,
                 value=(35, 75)
@@ -1332,7 +1555,7 @@ with sekme1:
                 "F/K Oranı Filtresini Kullan", value=False
             )
             max_fk = st.number_input(
-                "Maksimum F/K Değeri",
+                "Maksimum F/K Değeri (≤12 Ucuz, ≤20 Makul)",
                 min_value=1.0,
                 max_value=100.0,
                 value=20.0,
@@ -1345,14 +1568,14 @@ with sekme1:
             )
         with f3:
             min_hacim = st.number_input(
-                "Minimum Hacim Artışı (x kat)",
+                "Minimum Hacim Artışı (x kat | ≥1.0 Ort. Üstü)",
                 min_value=0.1,
                 max_value=10.0,
                 value=0.80,
                 step=0.1
             )
             min_tl_milyon = st.number_input(
-                "Min. Günlük İşlem Hacmi (Milyon TL)",
+                "Min. Günlük İşlem Hacmi (Milyon TL | ≥10M)",
                 min_value=0.0,
                 max_value=500.0,
                 value=10.0,
@@ -1364,7 +1587,7 @@ with sekme1:
             )
 
     grafik_sayisi = st.slider(
-        "Çizilecek Grafik Sayısı",
+        "Çizilecek Grafik Sayısı (Min: 1 - Max: 20)",
         min_value=1,
         max_value=20,
         value=5
@@ -1637,7 +1860,7 @@ with sekme2:
                     bilgi.get('Karar / Sinyal')
                 )
                 m3.metric(
-                    "Skor", f"{bilgi.get('Skor')} / 100"
+                    "Skor (0-100 | ≥70 Güçlü)", f"{bilgi.get('Skor')} / 100"
                 )
                 m4.metric(
                     "Stop-Loss",
@@ -1658,7 +1881,7 @@ with sekme2:
                     f"{bilgi.get('Hedef 2')} ₺"
                 )
                 c4.success(
-                    "📊 **Geçmiş Başarı:** "
+                    "📊 **Geçmiş Başarı (>%55 İdeal):** "
                     f"{bilgi.get('Geçmiş Başarı')} | "
                     f"Ort: %{bilgi.get('Ort. Sinyal Getiri (%)')}"
                 )
@@ -1681,7 +1904,6 @@ with sekme2:
                     f"'{temiz_tek}' kodu için yeterli "
                     "veri bulunamadı."
                 )
-
 with sekme3:
     st.subheader(
         "⚖️ Hisseleri Rakamlarla ve Grafiklerle Kıyaslayın"
@@ -1775,15 +1997,15 @@ with sekme3:
                             f"{bilgi.get('Stop-Loss')} ₺"
                         )
                         st.write(
-                            "**F/K - PD/DD:** "
+                            "**F/K (≤12) - PD/DD (≤2):** "
                             f"{bilgi.get('F/K') or '-'} / {bilgi.get('PD/DD') or '-'}"
                         )
                         st.write(
-                            "**Skor:** "
+                            "**Skor (0-100 | ≥70):** "
                             f"{bilgi.get('Skor')} / 100"
                         )
                         st.write(
-                            "**Geçmiş Başarı:** "
+                            "**Geçmiş Başarı (>%55):** "
                             f"{bilgi.get('Geçmiş Başarı')}"
                         )
 
@@ -1827,7 +2049,6 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
-
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
