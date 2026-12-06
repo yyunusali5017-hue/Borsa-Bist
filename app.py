@@ -7,6 +7,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import requests
 from bs4 import BeautifulSoup
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import pytz
 import time
@@ -19,7 +20,7 @@ st.set_page_config(
     page_title="Ünalın BIST Robotu Pro v2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v2 (Elit Seçici & Gerçekçi Backtest)")
+st.title("📈 Ünalın BIST Robotu Pro v2 (Elit Seçici & Hızlı Tarama)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -446,8 +447,6 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     ) / 2
     momentum = kapanis - orta_hat
     return sikisma, momentum
-
-
 # ==================== PARÇA 6 / 25 ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
@@ -557,7 +556,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
         return 0, 0.0, 0.0, "Yetersiz Veri", 35
 
     if vade == "Günlük Al-Sat":
-        tutma_gun, atr_stop_c, atr_hedef_c = 4, 1.35, 1.85
+        tutma_gun, atr_stop_c, atr_hedef_c = 4, 1.30, 1.65
     elif vade == "Orta Vade":
         tutma_gun, atr_stop_c, atr_hedef_c = 15, 1.65, 2.55
     else:
@@ -597,8 +596,9 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
                 and kap[i] > ema9[i]
                 and kap[i] > vwap[i]
                 and kap[i] > psar[i]
-                and cmf[i] > 0.05
-                and 45 <= rsi[i] <= 70
+                and kap[i] >= acilis[i]
+                and cmf[i] > 0.03
+                and 45 <= rsi[i] <= 72
             )
         elif vade == "Orta Vade":
             sinyal_kosulu = (
@@ -623,12 +623,10 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
         if not sinyal_kosulu:
             continue
 
-        # Ertesi gün açılış fiyatından gerçekçi giriş
         giris = float(acilis[i + 1])
         if giris <= 0 or kap[i] <= 0:
             continue
 
-        # Ertesi gün açılışta %4.5+ gap varsa tepeden atlama yapılmaz
         ertesi_gap = ((giris - kap[i]) / kap[i]) * 100.0
         if ertesi_gap >= 4.5:
             continue
@@ -645,7 +643,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
         sonuc_bulundu = False
         net_g = 0.0
         for j in range(i + 1, i + tutma_gun + 2):
-            # Aynı gün içinde önce stop kontrolü (muhafazakâr yaklaşım)
             if dus[j] <= stop:
                 basarisiz += 1
                 net_g = (((stop - giris) / giris) * 100.0) - komisyon_yuzde
@@ -917,7 +914,6 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         round(rsi_15m, 1),
         seans_vwap_son
     )
-
 # ==================== PARÇA 10 / 25 ====================
 def hisse_analiz_et(
     sembol,
@@ -949,17 +945,18 @@ def hisse_analiz_et(
     tv = temel_veriler.get(temiz, {})
 
     if df is None or df.empty or len(df) < 205:
-        try:
-            veri_periyot = "2y" if vade == "Uzun Vade" else "1y"
-            df_bp = bp.Ticker(temiz).history(period=veri_periyot)
-            if (
-                df_bp is not None
-                and not df_bp.empty
-                and len(df_bp) >= 205
-            ):
-                df = df_bp.copy()
-        except Exception:
-            pass
+        if tekil_mod:
+            try:
+                veri_periyot = "2y" if vade == "Uzun Vade" else "1y"
+                df_bp = bp.Ticker(temiz).history(period=veri_periyot)
+                if (
+                    df_bp is not None
+                    and not df_bp.empty
+                    and len(df_bp) >= 205
+                ):
+                    df = df_bp.copy()
+            except Exception:
+                pass
 
     if df is None or df.empty:
         return None, None
@@ -971,7 +968,6 @@ def hisse_analiz_et(
     if len(df) < 205:
         return None, None
 
-    # Eski / bayat veri kontrolü (son bar 5 iş gününden eskiyse işlem dışı bırak)
     try:
         if isinstance(df.index, pd.DatetimeIndex):
             son_tarih = df.index.max()
@@ -1026,7 +1022,7 @@ def hisse_analiz_et(
     rolatif_guc = getiri - endeks_degisim
 
     gap_veya_tavan_riski = bool(
-        (acilis_gap_yuzde >= 4.0) or (getiri >= 7.0)
+        (acilis_gap_yuzde >= 4.0) or (getiri >= 7.5)
     )
 
     bugun_h = float(df.get("Volume").iat[-1])
@@ -1245,7 +1241,7 @@ def hisse_analiz_et(
     nakit_akisi_pozitif = None
     bilanco_eksik = (fk is None and pddd is None)
 
-    if tekil_mod or vade in ("Orta Vade", "Uzun Vade"):
+    if tekil_mod:
         detay_temel = detayli_temel_analiz_getir(temiz)
         if fk is None:
             fk = detay_temel.get("fk")
@@ -1297,8 +1293,10 @@ def hisse_analiz_et(
 
         min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
         if vade == "Günlük Al-Sat":
-            min_tl_esik = max(min_tl_esik, 50_000_000)
+            min_tl_esik = max(min_tl_esik, 25_000_000)
             if gap_veya_tavan_riski:
+                return None, None
+            if getiri < 0.0 or kapanis < acilis:
                 return None, None
 
         if (kapanis * ort_h20) < min_tl_esik:
@@ -1314,7 +1312,11 @@ def hisse_analiz_et(
 
         if ayarlar.get('trend_sarti', True):
             if vade == "Günlük Al-Sat":
-                if not (kapanis > ema9 and kapanis > vwap and psar_pozitif):
+                if not (
+                    kapanis > ema9
+                    and kapanis > vwap
+                    and (psar_pozitif or st_son_yon == 1)
+                ):
                     return None, None
             elif vade == "Orta Vade":
                 if not (kapanis > ema21 and st_son_yon == 1 and haftalik_onay):
@@ -1358,14 +1360,14 @@ def hisse_analiz_et(
         al_alt = round(min(ema9, aktif_vwap) * 0.995, 2)
         al_ust = round(max(ema9, kapanis) * 1.003, 2)
         stop_loss = round(
-            max(kapanis - (atr * 1.35), piv_s1 * 0.995)
-            if piv_s1 < kapanis else kapanis - (atr * 1.35), 2
+            max(kapanis - (atr * 1.30), piv_s1 * 0.995)
+            if piv_s1 < kapanis else kapanis - (atr * 1.30), 2
         )
         hedef_1 = round(
-            max(kapanis + (atr * 1.85), piv_r1)
-            if piv_r1 > kapanis else kapanis + (atr * 1.85), 2
+            max(kapanis + (atr * 1.75), piv_r1)
+            if piv_r1 > kapanis else kapanis + (atr * 1.75), 2
         )
-        hedef_2 = round(max(bbu, kapanis + (atr * 2.65)), 2)
+        hedef_2 = round(max(bbu, kapanis + (atr * 2.50)), 2)
     elif vade == "Orta Vade":
         al_alt = round(min(ema21, sma50) * 0.99, 2)
         al_ust = round(kapanis + (atr * 0.4), 2)
@@ -1393,8 +1395,9 @@ def hisse_analiz_et(
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
 
+    min_rr_esik = 1.25 if vade == "Günlük Al-Sat" else 1.45
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
-        if rr_oran < 1.45:
+        if rr_oran < min_rr_esik:
             return None, None
 # ==================== PARÇA 15 / 25 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
@@ -1414,7 +1417,7 @@ def hisse_analiz_et(
     ])
 
     endeks_baskili = endeks_degisim <= -1.5
-    yetersiz_rr = rr_oran < 1.45
+    yetersiz_rr = rr_oran < (1.25 if vade == "Günlük Al-Sat" else 1.45)
 
     if (
         kapanis < stop_loss
@@ -1551,7 +1554,7 @@ def hisse_analiz_et(
         if nakit_akisi_pozitif is True:
             skor += 6
         skor += 6 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
-        if bilanco_eksik:
+        if bilanco_eksik and tekil_mod:
             skor = max(skor - 15, 0)
         if not haftalik_onay:
             skor = max(skor - 15, 0)
@@ -1565,7 +1568,6 @@ def hisse_analiz_et(
 
     nihai_skor = int(np.clip(skor, 0, 100))
 
-    # Kalite Endeksi: Teknik/Temel Skor (%45) + Güven Puanı (%35) + Risk/Ödül Katkısı (%20)
     rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
     kalite_endeksi = int(
         round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
@@ -1578,7 +1580,7 @@ def hisse_analiz_et(
             e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
             mtf_ozet = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_etiket}"
         else:
-            mtf_ozet = f"1G:✅ | 1H:{h_etiket} | ⏳ İlk 30 Dışı"
+            mtf_ozet = f"1G:✅ | 1H:{h_etiket} | ⏳ Ön Eleme"
     else:
         mtf_ozet = f"1G:✅ | 1H:{h_etiket}"
 
@@ -1707,6 +1709,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
+
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
@@ -2027,9 +2030,9 @@ with sekme1:
                 step=0.1,
                 key="tarama_min_hacim_num"
             )
-            varsayilan_tl = 50.0 if vade_secimi == "Günlük Al-Sat" else 15.0
+            varsayilan_tl = 25.0 if vade_secimi == "Günlük Al-Sat" else 15.0
             min_tl_milyon = st.number_input(
-                "Min. Günlük İşlem Hacmi (Milyon TL | Al-Sat ≥50M)",
+                "Min. Günlük İşlem Hacmi (Milyon TL | Al-Sat ≥25M)",
                 min_value=0.0,
                 max_value=500.0,
                 value=varsayilan_tl,
@@ -2092,30 +2095,38 @@ with sekme1:
             toplu_veri = {}
             tarama_periyot = "2y" if vade_secimi == "Uzun Vade" else "1y"
 
-            for i in range(0, len(hisseler), 60):
-                grup = hisseler[slice(i, i + 60)]
+            def _grup_indir(grup_listesi):
+                yerel = {}
                 try:
                     veri = yf.download(
-                        grup,
+                        grup_listesi,
                         period=tarama_periyot,
                         group_by="ticker",
                         auto_adjust=True,
                         progress=False,
                         threads=True
                     )
-                    for s in grup:
+                    for s in grup_listesi:
                         try:
                             deger = (
                                 veri
-                                if len(grup) == 1
+                                if len(grup_listesi) == 1
                                 else veri.get(s)
                             )
-                            toplu_veri.update({s: deger})
+                            yerel[s] = deger
                         except Exception:
                             pass
                 except Exception:
                     pass
-                time.sleep(0.2)
+                return yerel
+
+            gruplar = [
+                hisseler[slice(i, i + 100)]
+                for i in range(0, len(hisseler), 100)
+            ]
+            with ThreadPoolExecutor(max_workers=4) as havuz:
+                for sonuc_parca in havuz.map(_grup_indir, gruplar):
+                    toplu_veri.update(sonuc_parca)
 
             sonuclar, grafikler = list(), {}
             ilerleme = st.progress(0)
@@ -2146,7 +2157,7 @@ with sekme1:
                 except Exception:
                     pass
                 if (
-                    idx_h % 15 == 0
+                    idx_h % 25 == 0
                     or idx_h == len(hisseler) - 1
                 ):
                     ilerleme.progress(
@@ -2165,23 +2176,38 @@ with sekme1:
                     .reset_index(drop=True)
                 )
 
-                dogrulanacak_sayisi = max(25, maks_aday_sayisi + 5)
-                dogrulanacak_kodlar = df_on_eleme.head(dogrulanacak_sayisi)["Hisse"].tolist()
+                dogrulanacak_sayisi = max(15, maks_aday_sayisi + 5)
+                dogrulanacak_kodlar = set(
+                    df_on_eleme.head(dogrulanacak_sayisi)["Hisse"].tolist()
+                )
                 guncel_sonuclar = []
+
+                def _aday_dogrula(kod_h):
+                    sembol_h = f"{kod_h}.IS"
+                    return sembol_h, hisse_analiz_et(
+                        sembol_h,
+                        toplu_veri.get(sembol_h),
+                        temel_veriler,
+                        filtre_uygula=True,
+                        ayarlar=ayarlar_sozluk,
+                        tekil_mod=True,
+                        endeks_degisim=xu_degisim,
+                        api_url=harici_api_url
+                    )
+
+                dogrulanmis_harita = {}
+                with ThreadPoolExecutor(max_workers=6) as havuz:
+                    for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(
+                        _aday_dogrula, list(dogrulanacak_kodlar)
+                    ):
+                        dogrulanmis_harita[sembol_h] = (yeni_bilgi, yeni_df)
 
                 for _, row in df_on_eleme.iterrows():
                     kod_h = row["Hisse"]
                     if kod_h in dogrulanacak_kodlar:
                         sembol_h = f"{kod_h}.IS"
-                        yeni_bilgi, yeni_df = hisse_analiz_et(
-                            sembol_h,
-                            toplu_veri.get(sembol_h),
-                            temel_veriler,
-                            filtre_uygula=True,
-                            ayarlar=ayarlar_sozluk,
-                            tekil_mod=True,
-                            endeks_degisim=xu_degisim,
-                            api_url=harici_api_url
+                        yeni_bilgi, yeni_df = dogrulanmis_harita.get(
+                            sembol_h, (None, None)
                         )
                         if yeni_bilgi is not None:
                             sinyal_yeni = yeni_bilgi.get("Karar / Sinyal", "")
@@ -2413,6 +2439,7 @@ with sekme2:
                     f"'{temiz_tek}' kodu için yeterli "
                     "veri bulunamadı."
                 )
+
 # ==================== PARÇA 22 / 25 ====================
 with sekme3:
     st.subheader(
