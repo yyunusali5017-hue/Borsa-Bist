@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 22 ====================
+# ==================== PARÇA 1 / 23 ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -83,7 +83,7 @@ def yuzde_formatla(val):
         return f"%{sayi:.2f}"
     except Exception:
         return val
-# ==================== PARÇA 2 / 22 ====================
+# ==================== PARÇA 2 / 23 ====================
 @st.cache_data(ttl=120, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
@@ -164,8 +164,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None
-
-
+# ==================== PARÇA 3 / 23 ====================
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     try:
@@ -254,8 +253,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
     except Exception:
         pass
     return None
-
-# ==================== PARÇA 3 / 22 ====================
+# ==================== PARÇA 4 / 23 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -355,8 +353,7 @@ def hesapla_seans_vwap(df_intra):
     return hesapla_vwap(
         df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
     )
-
-# ==================== PARÇA 4 / 22 ====================
+# ==================== PARÇA 5 / 23 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
 ):
@@ -447,8 +444,7 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     ) / 2
     momentum = kapanis - orta_hat
     return sikisma, momentum
-
-
+# ==================== PARÇA 6 / 23 ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -544,9 +540,7 @@ def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     r1 = (2 * pivot) - son_d
     s1 = (2 * pivot) - son_y
     return dip, fib_618, fib_382, tepe, r1, s1
-
-
-# ==================== PARÇA 5 / 22 ====================
+# ==================== PARÇA 7 / 23 ====================
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
     """
     Geçmiş sinyalleri test ederken komisyon/kayma (%0.40) maliyetini düşer;
@@ -674,7 +668,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 6 / 22 ====================
+# ==================== PARÇA 8 / 23 ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod):
     """
@@ -733,7 +727,6 @@ def detayli_temel_analiz_getir(temiz_kod):
         pass
     return sonuc
 
-
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
     temel_sozluk, hisseler = {}, set()
@@ -787,7 +780,7 @@ def liste_getir():
         hisseler = {f"{k}.IS" for k in yedek}
 
     return sorted(list(hisseler)), temel_sozluk
-# ==================== PARÇA 7 / 22 ====================
+# ==================== PARÇA 9 / 23 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
     Orta ve Uzun Vade analizinde günlük gürültüyü temizlemek için
@@ -856,8 +849,7 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
 
     tam_onay = onay_1h and onay_15m
     return tam_onay, onay_1h, onay_15m, round(rsi_1h, 1), round(rsi_15m, 1), seans_vwap_son
-
-# ==================== PARÇA 8 / 22 ====================
+# ==================== PARÇA 10 / 23 ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -963,7 +955,7 @@ def hisse_analiz_et(
         hacim_x = seans_hacim_carpani_hesapla(max(bugun_h, onceki_h * 0.8), ort_h20)
     else:
         hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
-# ==================== PARÇA 9 / 22 ====================
+# ==================== PARÇA 11 / 23 ====================
     st_cizgi, st_yon = hesapla_supertrend(
         df.get("High"), df.get("Low"), df.get("Close")
     )
@@ -1038,7 +1030,7 @@ def hisse_analiz_et(
         PSAR=psar_seri,
         IZ_STOP=iz_stop_seri
     )
-
+# ==================== PARÇA 12 / 23 ====================
     rsi = float(df.get("RSI").iat[-1])
     ema9 = float(df.get("EMA9").iat[-1])
     ema21 = float(df.get("EMA21").iat[-1])
@@ -1106,7 +1098,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 10 / 22 ====================
+# ==================== PARÇA 13 / 23 ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     onceki_yuksek = float(df.get("High").iat[-2])
@@ -1116,7 +1108,6 @@ def hisse_analiz_et(
         and (kapanis > onceki_yuksek)
     )
 
-    # Yanlış Kırılım Filtresi (Kırılım mumunda hacim ve güçlü kapanış onayı)
     yanlis_kirilim_riski = bool(
         zirve_20_kirilim and (hacim_x < 1.15 or not temiz_mum)
     )
@@ -1183,7 +1174,6 @@ def hisse_analiz_et(
     else:
         bilanco_durum = "🟡 Normal Bilanço"
 
-    # Orta Vade için Direnç Mesafesi ve Ortalamadan Uzaklaşma Kontrolü
     _, fib_618, fib_382, fib_tepe, piv_r1, piv_s1 = (
         hesapla_fibonacci_ve_pivot(
             df.get("High"), df.get("Low"), df.get("Close"), 60
@@ -1201,8 +1191,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 3.0)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 12.0)
-
-# ==================== PARÇA 11 / 22 ====================
+# ==================== PARÇA 14 / 23 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_patlama', False) and not patlama_var:
             return None, None
@@ -1303,7 +1292,7 @@ def hisse_analiz_et(
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
-# ==================== PARÇA 12 / 22 ====================
+# ==================== PARÇA 15 / 23 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -1392,7 +1381,7 @@ def hisse_analiz_et(
     else:
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
-# ==================== PARÇA 13 / 22 ====================
+# ==================== PARÇA 16 / 23 ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -1493,8 +1482,7 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
-
-# ==================== PARÇA 14 / 22 ====================
+# ==================== PARÇA 17 / 23 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     fig, (ax1, ax2) = plt.subplots(
@@ -1627,7 +1615,7 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     ax.tick_params(colors='white')
     plt.tight_layout()
     return fig
-# ==================== PARÇA 15 / 22 ====================
+# ==================== PARÇA 18 / 23 ====================
 def tablo_stil_uygula(df, yuzde_sutunlar):
     df_temiz = df.copy()
     iki_hane = (
@@ -1691,7 +1679,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         )
 
     return styler
-
 
 def sutun_ayarlari_getir():
     return {
@@ -1792,7 +1779,7 @@ def sutun_ayarlari_getir():
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
         "Robot Özeti": st.column_config.TextColumn(width="large"),
     }
-# ==================== PARÇA 16 / 22 ====================
+# ==================== PARÇA 19 / 23 ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -1802,7 +1789,8 @@ with st.sidebar:
     harici_api_url = st.text_input(
         "Özel Aracı Kurum API URL (Opsiyonel)",
         value="",
-        placeholder="https://kurum.com{SEMBOL}"
+        placeholder="https://kurum.com{SEMBOL}",
+        key="harici_api_url_input"
     )
 
 tum_hisseler_raw, _ = liste_getir()
@@ -1847,28 +1835,34 @@ with sekme1:
                 options=[
                     "Günlük Al-Sat", "Orta Vade", "Uzun Vade"
                 ],
-                index=1
+                index=1,
+                key="tarama_vade_sec"
             )
             trend_sarti = st.checkbox(
-                "Yükseliş Trendi Şartını Uygula", value=True
+                "Yükseliş Trendi Şartını Uygula", value=True,
+                key="tarama_trend_chk"
             )
             sadece_al_bolgesi = st.checkbox(
                 "Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster",
-                value=False
+                value=False,
+                key="tarama_guclu_al_chk"
             )
             sadece_yuksek_karne = st.checkbox(
                 "🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
-                value=False
+                value=False,
+                key="tarama_yuksek_karne_chk"
             )
         with f2:
             rsi_aralik = st.slider(
                 "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
                 min_value=10,
                 max_value=95,
-                value=(35, 75)
+                value=(35, 75),
+                key="tarama_rsi_slider"
             )
             fk_aktif = st.checkbox(
-                "F/K Oranı Filtresini Kullan", value=False
+                "F/K Oranı Filtresini Kullan", value=False,
+                key="tarama_fk_chk"
             )
             max_fk = st.number_input(
                 "Maksimum F/K Değeri (≤12 Ucuz, ≤20 Makul)",
@@ -1876,11 +1870,13 @@ with sekme1:
                 max_value=100.0,
                 value=20.0,
                 step=1.0,
-                disabled=not fk_aktif
+                disabled=not fk_aktif,
+                key="tarama_max_fk_num"
             )
             sadece_patlama = st.checkbox(
                 "🚀 Sadece Onaylı Patlama Başlayanları Göster",
-                value=False
+                value=False,
+                key="tarama_patlama_chk"
             )
         with f3:
             min_hacim = st.number_input(
@@ -1888,7 +1884,8 @@ with sekme1:
                 min_value=0.1,
                 max_value=10.0,
                 value=0.80,
-                step=0.1
+                step=0.1,
+                key="tarama_min_hacim_num"
             )
             varsayilan_tl = 50.0 if vade_secimi == "Günlük Al-Sat" else 10.0
             min_tl_milyon = st.number_input(
@@ -1896,18 +1893,21 @@ with sekme1:
                 min_value=0.0,
                 max_value=500.0,
                 value=varsayilan_tl,
-                step=5.0
+                step=5.0,
+                key="tarama_min_tl_num"
             )
             sadece_sikisma = st.checkbox(
                 "🔥 Sadece Pozitif Sıkışma / Patlama Adayları",
-                value=False
+                value=False,
+                key="tarama_sikisma_chk"
             )
 
     grafik_sayisi = st.slider(
         "Çizilecek Grafik Sayısı (Min: 1 - Max: 20)",
         min_value=1,
         max_value=20,
-        value=5
+        value=5,
+        key="tarama_grafik_sayisi"
     )
 
     ayarlar_sozluk = {
@@ -1923,9 +1923,11 @@ with sekme1:
         'sadece_patlama': sadece_patlama,
         'sadece_yuksek_karne': sadece_yuksek_karne
     }
-# ==================== PARÇA 17 / 22 ====================
+# ==================== PARÇA 20 / 23 ====================
     if st.button(
-        "🚀 Piyasa Taramasını Başlat", use_container_width=True
+        "🚀 Piyasa Taramasını Başlat",
+        use_container_width=True,
+        key="tarama_baslat_btn"
     ):
         with st.spinner(
             "Ünalın BIST Robotu tüm hisseleri çoklu zaman dilimi, temel veriler ve güven puanıyla tarıyor..."
@@ -2031,7 +2033,7 @@ with sekme1:
                             grafikler.update({sembol_h: yeni_df})
                     else:
                         guncel_sonuclar.append(row.to_dict())
-# ==================== PARÇA 18 / 22 ====================
+
                 if not guncel_sonuclar:
                     st.warning("Canlı fiyat ve çoklu zaman dilimi/temel doğrulama sonrası kriterlere uyan hisse kalmadı.")
                 else:
@@ -2073,7 +2075,8 @@ with sekme1:
                         mime=(
                             "application/vnd.openxmlformats-"
                             "officedocument.spreadsheetml.sheet"
-                        )
+                        ),
+                        key="tarama_excel_btn"
                     )
 
                     adet = min(grafik_sayisi, len(df_sonuc))
@@ -2098,8 +2101,7 @@ with sekme1:
                     "bulunamadı. Filtreleri biraz esnetip "
                     "tekrar deneyebilirsiniz."
                 )
-
-# ==================== PARÇA 19 / 22 ====================
+# ==================== PARÇA 21 / 23 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -2117,7 +2119,8 @@ with sekme2:
             "Hisse Kodunu Seçin veya Yazın (Örn: TUPRS)",
             options=hisse_secenekleri,
             index=default_idx,
-            placeholder="Hisse kodu yazın..."
+            placeholder="Hisse kodu yazın...",
+            key="tekil_hisse_sec"
         )
     with col_t2:
         tek_vade = st.selectbox(
@@ -2128,13 +2131,15 @@ with sekme2:
         )
     with col_t3:
         banka_fiyat_str = st.text_input(
-            "Banka Fiyatı (Opsiyonel)", value=""
+            "Banka Fiyatı (Opsiyonel)", value="",
+            key="tekil_banka_fiyat"
         ).strip()
     with col_t4:
         st.write("")
         st.write("")
         tek_buton = st.button(
-            "🔎 Analiz Et", use_container_width=True
+            "🔎 Analiz Et", use_container_width=True,
+            key="tekil_analiz_btn"
         )
 
     if tek_buton and tek_kod:
@@ -2247,7 +2252,7 @@ with sekme2:
                     "veri bulunamadı."
                 )
 
-# ==================== PARÇA 20 / 22 ====================
+# ==================== PARÇA 22 / 23 ====================
 with sekme3:
     st.subheader(
         "⚖️ Hisseleri Rakamlarla, Güven Puanıyla ve Grafiklerle Kıyaslayın"
@@ -2262,7 +2267,8 @@ with sekme3:
             "Kıyaslanacak Hisseleri Seçin (Yazarak Arayabilirsiniz)",
             options=hisse_secenekleri,
             default=varsayilan_kiyas,
-            placeholder="Hisse kodu yazın..."
+            placeholder="Hisse kodu yazın...",
+            key="kiyas_hisseler_multi"
         )
     with col_k2:
         kiyas_vade = st.selectbox(
@@ -2275,7 +2281,8 @@ with sekme3:
         st.write("")
         st.write("")
         kiyas_buton = st.button(
-            "⚖️ Kıyasla", use_container_width=True
+            "⚖️ Kıyasla", use_container_width=True,
+            key="kiyasla_btn"
         )
 
     if kiyas_buton and secilen_kiyas_listesi:
@@ -2404,8 +2411,7 @@ with sekme3:
                     "Girilen hisse kodları için veri "
                     "bulunamadı."
                 )
-
-# ==================== PARÇA 21 / 22 ====================
+# ==================== PARÇA 23A / 23 ====================
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
@@ -2458,7 +2464,8 @@ with sekme4:
         hafiza_kaydet = st.button(
             "💾 Tabloyu Düzenle & Kaydet",
             type="primary",
-            use_container_width=True
+            use_container_width=True,
+            key="portfoy_kaydet_btn"
         )
     with ust_c2:
         mevcut_kodlar = [
@@ -2471,12 +2478,15 @@ with sekme4:
         silinecek_hisse = st.selectbox(
             "Silinecek Hisseyi Seçin",
             options=["Seçiniz..."] + mevcut_kodlar,
-            label_visibility="collapsed"
+            label_visibility="collapsed",
+            key="portfoy_sil_sec"
         )
     with ust_c3:
         st.write("")
         sil_butonu = st.button(
-            "🗑️ Seçili Hisseyi Sil", use_container_width=True
+            "🗑️ Seçili Hisseyi Sil",
+            use_container_width=True,
+            key="portfoy_sil_btn"
         )
 
     duzenlenen_portfoy = st.data_editor(
@@ -2579,7 +2589,8 @@ with sekme4:
                 data=csv_veri,
                 file_name="unalin_portfoy_yedek.csv",
                 mime="text/csv",
-                use_container_width=True
+                use_container_width=True,
+                key="portfoy_csv_indir_btn"
             )
         with y2:
             yuklenen_dosya = st.file_uploader(
@@ -2590,7 +2601,8 @@ with sekme4:
                 if st.button(
                     "🔄 Seçili Dosyayı Tabloya Aktar",
                     type="primary",
-                    use_container_width=True
+                    use_container_width=True,
+                    key="portfoy_csv_yukle_btn"
                 ):
                     try:
                         yuklenen_dosya.seek(0)
@@ -2616,218 +2628,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 21 / 22 ====================
-with sekme4:
-    st.subheader(
-        "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
-    )
-
-    def guvenli_sayi(deger):
-        try:
-            if deger is None or pd.isna(deger):
-                return 0.0
-            metin = str(deger).strip().replace(",", ".")
-            if metin == "":
-                return 0.0
-            return float(metin)
-        except Exception:
-            return 0.0
-
-    kayit_dosyasi = "portfoy_kayit.csv"
-    varsayilan_liste = [
-        {
-            "Hisse": "THYAO",
-            "Lot": "100",
-            "Maliyet": "310.0",
-            "Hedef_Satis": "365.0",
-            "Ozel_Stop": "295.0"
-        },
-        {
-            "Hisse": "ASELS",
-            "Lot": "200",
-            "Maliyet": "72.5",
-            "Hedef_Satis": "88.0",
-            "Ozel_Stop": "68.0"
-        }
-    ]
-
-    if "portfoy_df" not in st.session_state:
-        try:
-            okunan_df = pd.read_csv(kayit_dosyasi, dtype=str)
-            st.session_state.portfoy_df = okunan_df
-        except Exception:
-            st.session_state.portfoy_df = pd.DataFrame(
-                varsayilan_liste
-            )
-
-    if "editor_sayac" not in st.session_state:
-        st.session_state.editor_sayac = 0
-
-    ust_c1, ust_c2, ust_c3 = st.columns((1.5, 1.5, 1.2))
-    with ust_c1:
-        st.write("")
-        hafiza_kaydet = st.button(
-            "💾 Tabloyu Düzenle & Kaydet",
-            type="primary",
-            use_container_width=True
-        )
-    with ust_c2:
-        mevcut_kodlar = [
-            str(h).strip().upper()
-            for h in st.session_state.portfoy_df.get(
-                "Hisse", []
-            )
-            if pd.notna(h) and str(h).strip() != ""
-        ]
-        silinecek_hisse = st.selectbox(
-            "Silinecek Hisseyi Seçin",
-            options=["Seçiniz..."] + mevcut_kodlar,
-            label_visibility="collapsed"
-        )
-    with ust_c3:
-        st.write("")
-        sil_butonu = st.button(
-            "🗑️ Seçili Hisseyi Sil", use_container_width=True
-        )
-
-    duzenlenen_portfoy = st.data_editor(
-        st.session_state.portfoy_df.astype(str).replace(
-            "nan", ""
-        ),
-        num_rows="dynamic",
-        use_container_width=True,
-        column_config={
-            "Hisse": st.column_config.SelectboxColumn(
-                "Hisse",
-                options=hisse_secenekleri,
-                required=True
-            )
-        },
-        key=f"portfoy_editor_{st.session_state.editor_sayac}"
-    )
-
-    if sil_butonu:
-        if silinecek_hisse != "Seçiniz...":
-            kalan_df = duzenlenen_portfoy[
-                duzenlenen_portfoy["Hisse"]
-                .astype(str)
-                .str.strip()
-                .str.upper()
-                != silinecek_hisse
-            ].reset_index(drop=True)
-            kalan_df.to_csv(kayit_dosyasi, index=False)
-            st.session_state.portfoy_df = kalan_df
-            st.session_state.editor_sayac += 1
-            st.success(
-                f"🗑️ **{silinecek_hisse}** portföyden silindi!"
-            )
-            st.rerun()
-        else:
-            st.warning(
-                "Lütfen önce yanındaki kutudan silmek "
-                "istediğiniz hisseyi seçin."
-            )
-
-    if hafiza_kaydet:
-        temiz_df = duzenlenen_portfoy.copy()
-        temiz_df["Hisse"] = (
-            temiz_df["Hisse"]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .str.upper()
-            .str.replace(".IS", "", regex=False)
-        )
-        temiz_df = temiz_df[
-            ~temiz_df["Hisse"].isin(["", "NONE", "NAN"])
-        ].reset_index(drop=True)
-        for sutun in (
-            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-        ):
-            if sutun in temiz_df.columns:
-                temiz_df[sutun] = temiz_df[sutun].apply(
-                    lambda x: str(guvenli_sayi(x))
-                )
-        temiz_df.to_csv(kayit_dosyasi, index=False)
-        st.session_state.portfoy_df = temiz_df
-        st.session_state.editor_sayac += 1
-        st.success("✅ Portföyünüz güncellendi!")
-        st.rerun()
-
-    with st.expander(
-        "📂 Yedek Dosya İndir / Geri Yükle (CSV)",
-        expanded=True
-    ):
-        y1, y2 = st.columns(2)
-        with y1:
-            indirilecek_df = duzenlenen_portfoy.copy()
-            indirilecek_df["Hisse"] = (
-                indirilecek_df["Hisse"]
-                .fillna("")
-                .astype(str)
-                .str.strip()
-                .str.upper()
-                .str.replace(".IS", "", regex=False)
-            )
-            indirilecek_df = indirilecek_df[
-                ~indirilecek_df["Hisse"].isin(
-                    ["", "NONE", "NAN"]
-                )
-            ]
-            for sutun in (
-                "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-            ):
-                if sutun in indirilecek_df.columns:
-                    indirilecek_df[sutun] = indirilecek_df[
-                        sutun
-                    ].apply(lambda x: str(guvenli_sayi(x)))
-
-            csv_veri = indirilecek_df.to_csv(
-                index=False
-            ).encode("utf-8")
-            st.download_button(
-                "📥 Güncel Portföyü İndir (CSV)",
-                data=csv_veri,
-                file_name="unalin_portfoy_yedek.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
-        with y2:
-            yuklenen_dosya = st.file_uploader(
-                "📤 Yedekten Geri Yükle (CSV)",
-                key="csv_yukleyici"
-            )
-            if yuklenen_dosya is not None:
-                if st.button(
-                    "🔄 Seçili Dosyayı Tabloya Aktar",
-                    type="primary",
-                    use_container_width=True
-                ):
-                    try:
-                        yuklenen_dosya.seek(0)
-                        okunan = pd.read_csv(
-                            yuklenen_dosya,
-                            sep=None,
-                            engine="python",
-                            dtype=str
-                        )
-                        okunan.columns = [
-                            c.strip().replace("\ufeff", "")
-                            for c in okunan.columns
-                        ]
-                        okunan.to_csv(
-                            kayit_dosyasi, index=False
-                        )
-                        st.session_state.portfoy_df = okunan
-                        st.session_state.editor_sayac += 1
-                        st.success(
-                            "✅ Yedek başarıyla tabloya "
-                            "aktarıldı!"
-                        )
-                        st.rerun()
-                    except Exception as hata:
-                        st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 22A / 22 ====================
+# ==================== PARÇA 23B-1 / 23 ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -2841,7 +2642,8 @@ with sekme4:
         st.write("")
         portfoy_tara = st.button(
             "🔔 Portföyü Analiz Et & Alarmları Kontrol Et",
-            use_container_width=True
+            use_container_width=True,
+            key="portfoy_analiz_btn"
         )
 
     if portfoy_tara and not duzenlenen_portfoy.empty:
@@ -2966,7 +2768,7 @@ with sekme4:
                             f"**{kod}**: Trend zayıfladı "
                             f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
                         )
-# ==================== PARÇA 22B / 22 ====================
+# ==================== PARÇA 23B-2 / 23 ====================
                     elif (
                         hedef_sat > 0 and fiyat >= hedef_sat
                     ):
