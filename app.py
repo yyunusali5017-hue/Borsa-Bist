@@ -2189,11 +2189,15 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     return fig
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
-    """Hisse sütununun hemen yanına Karar / Sinyal, Kapanış, Önceki Fiyat ve Günlük (%) getirir."""
+    """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
         return df
+    df_kopya = df.copy().reset_index(drop=True)
+    if "Sıra" not in df_kopya.columns:
+        df_kopya.insert(0, "Sıra", range(1, len(df_kopya) + 1))
+
     oncelikli = [
-        "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Önceki Fiyat", "Günlük (%)",
+        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Önceki Fiyat", "Günlük (%)",
         "Alarm Durumu", "Kalite Endeksi", "Skor",
         "Güven Puanı", "Kontrol Zekası Puanı", "Kontrol Zekâsı",
         "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı",
@@ -2207,9 +2211,10 @@ def tablo_sutun_sirala(df):
         "Oynaklık (%)", "Trend Gücü (ADX)", "CMF Para Girişi",
         "Robot Özeti", "Kontrol Notları"
     ]
-    mevcut = [c for c in oncelikli if c in df.columns]
-    diger = [c for c in df.columns if c not in mevcut]
-    return df[mevcut + diger]
+    mevcut = [c for c in oncelikli if c in df_kopya.columns]
+    diger = [c for c in df_kopya.columns if c not in mevcut]
+    return df_kopya[mevcut + diger]
+
 
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum ve Kontrol Notları"):
     """Tabloya sığmayan uzun robot yorumlarını ve kontrol notlarını tam metin olarak gösterir."""
@@ -2249,7 +2254,9 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
             </div>
             """, unsafe_allow_html=True)
 
-def tablo_stil_uygula(df, yuzde_sutunlar):
+
+def tablo_stil_uygula(df, yuzde_sutunlar=None):
+    """Mobilde kaydırma titremesini önlemek için Styler yerine temiz sayısal DataFrame döndürür."""
     df_temiz = tablo_sutun_sirala(df.copy())
     iki_hane = (
         "Önceki Fiyat", "Güncel Fiyat", "Stop-Loss", "İz Süren Stop",
@@ -2264,37 +2271,18 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
             df_temiz[col] = pd.to_numeric(df_temiz[col], errors="coerce").round(2)
 
     if "Trend Gücü (ADX)" in df_temiz.columns:
-        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(df_temiz["Trend Gücü (ADX)"], errors="coerce").round(1)
+        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(
+            df_temiz["Trend Gücü (ADX)"], errors="coerce"
+        ).round(1)
 
-    format_sozluk = {
-        "Önceki Fiyat": "{:.2f} ₺", "Güncel Fiyat": "{:.2f} ₺",
-        "Stop-Loss": "{:.2f} ₺", "İz Süren Stop": "{:.2f} ₺",
-        "Hedef 1": "{:.2f} ₺", "Hedef 2": "{:.2f} ₺",
-        "Maliyet": "{:.2f} ₺", "Kâr/Zarar (₺)": "{:+.2f} ₺",
-        "CMF Para Girişi": "{:+.2f}", "Trend Gücü (ADX)": "{:.1f}",
-        "Oynaklık (%)": "%{:.2f}", "F/K": "{:.2f}", "PD/DD": "{:.2f}",
-        "ROE (%)": "%{:.2f}", "Borç/Özsermaye (%)": "%{:.2f}",
-        "Dirence Uzaklık (%)": "%{:.2f}", "Hacim Oranı": "{:.2f}x"
-    }
-    aktif_format = {k: v for k, v in format_sozluk.items() if k in df_temiz.columns}
-    styler = df_temiz.style.format(aktif_format, na_rep="-")
+    return df_temiz
 
-    for col in list(yuzde_sutunlar) + ["Ort. Sinyal Getiri (%)"]:
-        if col in df_temiz.columns:
-            styler = styler.format({col: yuzde_formatla}, na_rep="-").map(degisim_renklendir, subset=[col])
 
-    for col in ("Kâr/Zarar (₺)", "CMF Para Girişi"):
-        if col in df_temiz.columns:
-            styler = styler.map(degisim_renklendir, subset=[col])
-
-    if "Önceki Fiyat" in df_temiz.columns:
-        styler = styler.map(lambda _: 'color: #e2e8f0;', subset=["Önceki Fiyat"])
-
-    return styler
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
-        "Hisse": st.column_config.TextColumn("Hisse", width="small"),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width="small", pinned=True),
+        "Hisse": st.column_config.TextColumn("Hisse", width="small", pinned=True),
         "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width="medium"),
         "Güncel Fiyat": st.column_config.NumberColumn("Kapanış / Güncel", format="%.2f ₺"),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
@@ -2331,6 +2319,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
+
 # ==================== PARÇA 20 / 26 ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
