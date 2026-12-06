@@ -17,10 +17,10 @@ import warnings
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v2",
+    page_title="Ünalın BIST Robotu Pro v3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v2 (Elit Seçici & Hızlı Tarama)")
+st.title("📈 Ünalın BIST Robotu Pro v3 (Çift Motorlu Kontrol Zekâsı)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -634,22 +634,28 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
         hedef = giris + (atr[i] * atr_hedef_c)
         stop = giris - (atr[i] * atr_stop_c)
 
-        pencere_dus = float(np.min(dus[i + 1: i + tutma_gun + 2]))
-        islem_dd = ((pencere_dus - giris) / giris) * 100.0
-        if islem_dd < maks_dusus:
-            maks_dusus = islem_dd
-
         sonuc_bulundu = False
         net_g = 0.0
+        # Sadece pozisyon açıkken oluşan olumsuz hareketi ölç; aynı mumda
+        # stop ve hedef birlikte görülürse temkinli olarak stop kabul et.
         for j in range(i + 1, i + tutma_gun + 2):
-            if dus[j] <= stop:
+            islem_dd = ((float(dus[j]) - giris) / giris) * 100.0
+            if islem_dd < maks_dusus:
+                maks_dusus = islem_dd
+            gun_acilis = float(acilis[j]) if np.isfinite(acilis[j]) else np.nan
+            if float(dus[j]) <= stop:
+                cikis_fiyat = min(stop, gun_acilis) if np.isfinite(gun_acilis) and gun_acilis > 0 else stop
+                net_g = (((cikis_fiyat - giris) / giris) * 100.0) - komisyon_yuzde
                 basarisiz += 1
-                net_g = (((stop - giris) / giris) * 100.0) - komisyon_yuzde
                 sonuc_bulundu = True
                 break
-            elif yuk[j] >= hedef:
-                basarili += 1
-                net_g = (((hedef - giris) / giris) * 100.0) - komisyon_yuzde
+            elif float(yuk[j]) >= hedef:
+                cikis_fiyat = max(hedef, gun_acilis) if np.isfinite(gun_acilis) and gun_acilis > 0 else hedef
+                net_g = (((cikis_fiyat - giris) / giris) * 100.0) - komisyon_yuzde
+                if net_g > 0:
+                    basarili += 1
+                else:
+                    basarisiz += 1
                 sonuc_bulundu = True
                 break
 
@@ -705,8 +711,15 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.40):
     if maks_dusus < -12.0:
         guven_puan -= 8
 
+    # Küçük örneklemde başarı oranının olduğundan güvenilir görünmesini engelle.
+    if toplam < 5:
+        guven_puan = min(guven_puan, 48)
+    elif toplam < 10:
+        guven_puan = min(guven_puan, 58)
+    elif toplam < 20:
+        guven_puan = min(guven_puan, 70)
     guven_puan = int(np.clip(guven_puan, 0, 100))
-    karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f}"
+    karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
 # ==================== PARÇA 8 / 25 ====================
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -846,7 +859,7 @@ def haftalik_mumlara_donustur(df_gunluk):
 
 def tamamlanmis_haftalik_mum_al(df_haftalik):
     """
-    Haftanın son iş günü (Cuma 17:30 sonrası veya hafta sonu) değilse
+    BIST haftalık mumu Cuma 18:00 kapanışı sonrası tamamlanmış kabul edilir. Cuma 18:00 öncesinde
     kapanmamış mevcut haftanın mumunu dışarıda bırakıp son kapanmış haftayı döner.
     """
     if df_haftalik is None or len(df_haftalik) < 27:
@@ -854,7 +867,7 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
     tz = pytz.timezone("Europe/Istanbul")
     simdi = datetime.now(tz)
     hafta_bitti = (simdi.weekday() > 4) or (
-        simdi.weekday() == 4 and (simdi.hour > 17 or (simdi.hour == 17 and simdi.minute >= 30))
+        simdi.weekday() == 4 and simdi.hour >= 18
     )
     if not hafta_bitti:
         return df_haftalik.iloc[:-1]
@@ -913,6 +926,126 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         round(rsi_15m, 1),
         seans_vwap_son
     )
+def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
+    """Ana motordan bağımsız ikinci doğrulama: trend, para akışı, momentum,
+    hacim, direnç ve endekse göre göreli gücü kontrol eder. Eksik veri olumlu sayılmaz.
+    """
+    sonuc = {"Kontrol Zekası Puanı": 0, "Kontrol Kararı": "VERİ YETERSİZ",
+             "Kontrol Notları": "Yeterli teknik veri yok", "Dirence Uzaklık (%)": None,
+             "Hacim Oranı": None}
+    if df is None or df.empty or len(df) < 30:
+        return sonuc
+    son = df.iloc[-1]
+    def val(k):
+        try:
+            x = float(son[k])
+            return x if np.isfinite(x) else None
+        except Exception:
+            return None
+    close, ema9, ema21 = val("Close"), val("EMA9"), val("EMA21")
+    sma50, sma200 = val("SMA50"), val("SMA200")
+    rsi, adx, cmf, vwap = val("RSI"), val("ADX"), val("CMF"), val("VWAP")
+    if close is None or close <= 0:
+        return sonuc
+    puan, notlar = 0, []
+    if ema9 is not None and ema21 is not None:
+        if close > ema9 > ema21:
+            puan += 15; notlar.append("Kısa trend pozitif")
+        elif close > ema21:
+            puan += 8; notlar.append("Fiyat EMA21 üzerinde")
+        else:
+            notlar.append("Kısa trend zayıf")
+    else:
+        notlar.append("EMA verisi eksik")
+    if vade == "Uzun Vade":
+        if sma200 is not None and close > sma200:
+            puan += 10; notlar.append("SMA200 üzerinde")
+        elif sma200 is not None:
+            notlar.append("SMA200 altında")
+    elif sma50 is not None and close > sma50:
+        puan += 10; notlar.append("SMA50 üzerinde")
+    if cmf is not None:
+        if cmf > .10:
+            puan += 20; notlar.append("Güçlü para girişi")
+        elif cmf > 0:
+            puan += 12; notlar.append("Para akışı pozitif")
+        else:
+            notlar.append("Para akışı negatif")
+    else:
+        notlar.append("CMF eksik")
+    if rsi is not None:
+        if 50 <= rsi <= 68:
+            puan += 15; notlar.append("Momentum dengeli")
+        elif 42 <= rsi < 50 or 68 < rsi <= 74:
+            puan += 8; notlar.append("Momentum sınır bölgede")
+        elif rsi > 78:
+            notlar.append("Aşırı alım riski")
+        else:
+            notlar.append("Momentum zayıf")
+    if adx is not None:
+        if adx >= 25:
+            puan += 10; notlar.append("Trend gücü yüksek")
+        elif adx >= 18:
+            puan += 6; notlar.append("Trend gücü orta")
+    if vwap is not None:
+        if close > vwap:
+            puan += 10; notlar.append("VWAP üzerinde")
+        else:
+            notlar.append("VWAP altında")
+    hacim_orani = None
+    try:
+        vol = pd.to_numeric(df["Volume"], errors="coerce")
+        ort = float(vol.iloc[-21:-1].mean())
+        if ort > 0:
+            hacim_orani = float(vol.iloc[-1]) / ort
+            if hacim_orani >= 1.5:
+                puan += 10; notlar.append("Hacim belirgin yüksek")
+            elif hacim_orani >= 1:
+                puan += 6; notlar.append("Hacim ortalama üstü")
+            else:
+                notlar.append("Hacim desteği zayıf")
+    except Exception:
+        notlar.append("Hacim verisi eksik")
+    diren_uzaklik = None
+    try:
+        diren = float(pd.to_numeric(df["High"].iloc[-21:-1], errors="coerce").max())
+        if diren > 0:
+            diren_uzaklik = (diren - close) / close * 100
+            if diren_uzaklik >= 5:
+                puan += 10; notlar.append("Yakın direnç baskısı düşük")
+            elif diren_uzaklik >= 2:
+                puan += 6; notlar.append("Dirence makul mesafe")
+            elif diren_uzaklik >= 0:
+                notlar.append("Yakın direnç; kırılım teyidi bekle")
+            else:
+                puan += 5; notlar.append("20 günlük tepe aşılmış")
+    except Exception:
+        notlar.append("Direnç hesaplanamadı")
+    try:
+        rg = float(analiz_bilgisi.get("Rölatif Güç (%)"))
+        if np.isfinite(rg) and rg > 0:
+            puan += 10; notlar.append("Endekse göre pozitif ayrışma")
+        elif np.isfinite(rg):
+            notlar.append("Endekse göre zayıf")
+    except Exception:
+        pass
+    puan = int(np.clip(puan, 0, 100))
+    ana_karar = str(analiz_bilgisi.get("Karar / Sinyal", ""))
+    if puan >= 75 and "AL" in ana_karar:
+        karar = "İKİNCİ ONAY: GÜÇLÜ ADAY"
+    elif puan >= 60:
+        karar = "İZLE / GERİ ÇEKİLME BEKLE"
+    elif puan >= 45:
+        karar = "ZAYIF ONAY — TEMKİNLİ OL"
+    else:
+        karar = "RED — ANA SİNYALİ DOĞRULAMADI"
+    sonuc.update({"Kontrol Zekası Puanı": puan, "Kontrol Kararı": karar,
+                  "Kontrol Notları": " | ".join(notlar),
+                  "Dirence Uzaklık (%)": round(diren_uzaklik, 2) if diren_uzaklik is not None else None,
+                  "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None})
+    return sonuc
+
+
 # ==================== PARÇA 10 / 25 ====================
 def hisse_analiz_et(
     sembol,
@@ -1631,6 +1764,13 @@ def hisse_analiz_et(
         "Hedef 2": hedef_2,
         "Robot Özeti": ozet
     }
+    kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
+    sonuc_dict.update(kontrol)
+    # İkinci katman tek başına AL üretmez; zayıf doğrulamada kalite sıralamasını düşürür.
+    if kontrol["Kontrol Zekası Puanı"] < 45:
+        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.80))
+    elif kontrol["Kontrol Zekası Puanı"] < 60:
+        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
     return sonuc_dict, df
 
 # ==================== PARÇA 17 / 25 ====================
@@ -2637,22 +2777,8 @@ with sekme4:
             return 0.0
 
     kayit_dosyasi = "portfoy_kayit.csv"
-    varsayilan_liste = [
-        {
-            "Hisse": "THYAO",
-            "Lot": "100",
-            "Maliyet": "310.0",
-            "Hedef_Satis": "365.0",
-            "Ozel_Stop": "295.0"
-        },
-        {
-            "Hisse": "ASELS",
-            "Lot": "200",
-            "Maliyet": "72.5",
-            "Hedef_Satis": "88.0",
-            "Ozel_Stop": "68.0"
-        }
-    ]
+    # Kullanıcının gerçek pozisyonlarıyla karışmaması için başlangıç portföyü boştur.
+    varsayilan_liste = []
 
     if "portfoy_df" not in st.session_state:
         try:
@@ -2660,7 +2786,8 @@ with sekme4:
             st.session_state.portfoy_df = okunan_df
         except Exception:
             st.session_state.portfoy_df = pd.DataFrame(
-                varsayilan_liste
+                varsayilan_liste,
+                columns=["Hisse", "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"]
             )
 
     if "editor_sayac" not in st.session_state:
@@ -3030,6 +3157,8 @@ with sekme4:
                         "Karar / Sinyal": sinyal,
                         "Kalite Endeksi": bilgi.get("Kalite Endeksi"),
                         "Güven Puanı": bilgi.get("Güven Puanı"),
+                        "Kontrol Zekâsı": bilgi.get("Kontrol Zekası Puanı"),
+                        "Kontrol Kararı": bilgi.get("Kontrol Kararı"),
                         "Zaman Dilimi Onay": bilgi.get("Zaman Dilimi Onay"),
                         "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
                         "Lot": int(lot),
