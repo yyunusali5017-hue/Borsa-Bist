@@ -254,7 +254,6 @@ def intraday_veri_getir(sembol, periyot="1h"):
     except Exception:
         pass
     return None
-
 # ==================== PARÇA 4 / 25 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1279,8 +1278,8 @@ def hisse_analiz_et(
         if ema21 > 0
         else 0.0
     )
-    direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 3.5)
-    ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 11.0)
+    direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
+    ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
 # ==================== PARÇA 14 / 25 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_patlama', False) and not patlama_var:
@@ -1293,10 +1292,13 @@ def hisse_analiz_et(
 
         min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
         if vade == "Günlük Al-Sat":
-            min_tl_esik = max(min_tl_esik, 25_000_000)
+            min_tl_esik = max(min_tl_esik, 20_000_000)
             if gap_veya_tavan_riski:
                 return None, None
             if getiri < 0.0 or kapanis < acilis:
+                return None, None
+        elif vade == "Orta Vade":
+            if getiri <= -2.5:
                 return None, None
 
         if (kapanis * ort_h20) < min_tl_esik:
@@ -1306,7 +1308,7 @@ def hisse_analiz_et(
 
         min_r = ayarlar.get('min_rsi', 35)
         max_r = ayarlar.get('max_rsi', 75)
-        aktif_rsi = haftalik_rsi if vade == "Uzun Vade" else rsi
+        aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
         if pd.isna(aktif_rsi) or aktif_rsi < min_r or aktif_rsi > max_r:
             return None, None
 
@@ -1319,13 +1321,17 @@ def hisse_analiz_et(
                 ):
                     return None, None
             elif vade == "Orta Vade":
-                if not (kapanis > ema21 and st_son_yon == 1 and haftalik_onay):
+                if not (
+                    kapanis > ema21
+                    and st_son_yon == 1
+                    and (haftalik_onay or haftalik_st_pozitif)
+                ):
                     return None, None
             elif vade == "Uzun Vade":
                 if not (
                     kapanis > sma200
-                    and kapanis > ichi_ust
-                    and haftalik_onay
+                    and (kapanis > ichi_ust or kapanis > sma50)
+                    and (haftalik_onay or haftalik_st_pozitif)
                 ):
                     return None, None
 
@@ -1395,7 +1401,7 @@ def hisse_analiz_et(
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
 
-    min_rr_esik = 1.25 if vade == "Günlük Al-Sat" else 1.45
+    min_rr_esik = 1.20 if vade == "Günlük Al-Sat" else 1.35
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None
@@ -1417,7 +1423,7 @@ def hisse_analiz_et(
     ])
 
     endeks_baskili = endeks_degisim <= -1.5
-    yetersiz_rr = rr_oran < (1.25 if vade == "Günlük Al-Sat" else 1.45)
+    yetersiz_rr = rr_oran < (1.20 if vade == "Günlük Al-Sat" else 1.35)
 
     if (
         kapanis < stop_loss
@@ -1494,6 +1500,17 @@ def hisse_analiz_et(
     else:
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
+
+    if filtre_uygula:
+        olumsuz_etiketler = (
+            "STOP / SAT",
+            "İZ SÜREN STOP KIRILDI",
+            "SERT DÜŞÜŞ",
+            "GAP / TAVAN RİSKİ",
+            "KAR AL"
+        )
+        if any(etiket in karar for etiket in olumsuz_etiketler):
+            return None, None
 # ==================== PARÇA 16 / 25 ====================
     skor = 0
 
@@ -1508,9 +1525,9 @@ def hisse_analiz_et(
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 6
         if tekil_mod and not gun_ici_veri_tam:
-            skor = max(skor - 18, 0)
-        elif tekil_mod and not gun_ici_onay:
             skor = max(skor - 14, 0)
+        elif tekil_mod and not gun_ici_onay:
+            skor = max(skor - 10, 0)
         if gap_veya_tavan_riski:
             skor = max(skor - 22, 0)
 
@@ -1531,9 +1548,9 @@ def hisse_analiz_et(
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 5
         if not haftalik_onay:
-            skor = max(skor - 14, 0)
+            skor = max(skor - 10, 0)
         if direnc_yakin_riski:
-            skor = max(skor - 12, 0)
+            skor = max(skor - 10, 0)
         if ortalamadan_uzak_riski:
             skor = max(skor - 10, 0)
         if gecmis_adet >= 3 and gecmis_oran < 50.0:
@@ -1555,9 +1572,9 @@ def hisse_analiz_et(
             skor += 6
         skor += 6 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
         if bilanco_eksik and tekil_mod:
-            skor = max(skor - 15, 0)
+            skor = max(skor - 10, 0)
         if not haftalik_onay:
-            skor = max(skor - 15, 0)
+            skor = max(skor - 10, 0)
 
     if yanlis_kirilim_riski:
         skor = max(skor - 12, 0)
@@ -1615,6 +1632,7 @@ def hisse_analiz_et(
         "Robot Özeti": ozet
     }
     return sonuc_dict, df
+
 # ==================== PARÇA 17 / 25 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
@@ -1709,7 +1727,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
 
     plt.tight_layout()
     return fig
-
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
@@ -1814,7 +1831,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar):
         )
 
     return styler
-
 
 def sutun_ayarlari_getir():
     return {
@@ -2026,13 +2042,13 @@ with sekme1:
                 "Minimum Hacim Artışı (x kat | ≥1.0 Ort. Üstü)",
                 min_value=0.1,
                 max_value=10.0,
-                value=1.00,
+                value=0.90,
                 step=0.1,
                 key="tarama_min_hacim_num"
             )
-            varsayilan_tl = 25.0 if vade_secimi == "Günlük Al-Sat" else 15.0
+            varsayilan_tl = 20.0 if vade_secimi == "Günlük Al-Sat" else 15.0
             min_tl_milyon = st.number_input(
-                "Min. Günlük İşlem Hacmi (Milyon TL | Al-Sat ≥25M)",
+                "Min. Günlük İşlem Hacmi (Milyon TL | Al-Sat ≥20M)",
                 min_value=0.0,
                 max_value=500.0,
                 value=varsayilan_tl,
