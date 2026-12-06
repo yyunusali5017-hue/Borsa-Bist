@@ -2913,6 +2913,101 @@ with sekme2:
                     f"'{temiz_tek}' kodu için yeterli "
                     "veri bulunamadı."
                 )
+# ==================== PARÇA 23 / 26 ====================
+with sekme3:
+    st.subheader("⚖️ Çoklu Hisse Kıyaslama")
+    col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
+    with col_k1:
+        varsayilan_kiyas = [
+            h for h in ("THYAO", "ASELS", "TUPRS")
+            if h in hisse_secenekleri
+        ]
+        kiyas_secim = st.multiselect(
+            "Kıyaslanacak Hisseleri Seçin (2 - 6 Hisse)",
+            options=hisse_secenekleri,
+            default=varsayilan_kiyas,
+            max_selections=6,
+            key="kiyas_hisse_sec"
+        )
+    with col_k2:
+        kiyas_vade = st.selectbox(
+            "Kıyaslama Vadesi",
+            ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
+            index=1,
+            key="kiyas_vade_sec"
+        )
+    with col_k3:
+        st.write("")
+        st.write("")
+        kiyas_btn = st.button(
+            "⚖️ Kıyasla",
+            use_container_width=True,
+            key="kiyas_baslat_btn"
+        )
+
+    if kiyas_btn:
+        if len(kiyas_secim) < 2:
+            st.warning("Lütfen kıyaslamak için en az 2 hisse seçin.")
+        else:
+            with st.spinner("Seçilen hisseler karşılaştırılıyor..."):
+                _, temel_veriler = liste_getir()
+                kiyas_periyot = "2y" if kiyas_vade in ("Orta Vade", "Uzun Vade") else "1y"
+                kiyas_sonuclar = []
+                kiyas_grafikler = {}
+
+                for kod_k in kiyas_secim:
+                    sembol_k = f"{kod_k}.IS"
+                    veri_k = yf.download(
+                        sembol_k,
+                        period=kiyas_periyot,
+                        auto_adjust=True,
+                        progress=False
+                    )
+                    bilgi_k, df_k = hisse_analiz_et(
+                        sembol_k,
+                        veri_k,
+                        temel_veriler,
+                        filtre_uygula=False,
+                        ayarlar={
+                            'vade': kiyas_vade,
+                            'toplam_sermaye': toplam_sermaye_input,
+                            'risk_yuzde': risk_yuzde_input
+                        },
+                        tekil_mod=True,
+                        endeks_degisim=xu_degisim,
+                        sektor_degisimleri=sektor_degisim_haritasi,
+                        api_url=harici_api_url
+                    )
+                    if bilgi_k is not None:
+                        kiyas_sonuclar.append(bilgi_k)
+                        kiyas_grafikler[sembol_k] = df_k
+
+                if kiyas_sonuclar:
+                    df_kiyas = (
+                        pd.DataFrame(kiyas_sonuclar)
+                        .sort_values(
+                            by=["Kalite Endeksi", "Güven Puanı", "Skor"],
+                            ascending=[False, False, False]
+                        )
+                        .reset_index(drop=True)
+                    )
+                    st.dataframe(
+                        tablo_stil_uygula(
+                            df_kiyas, ["Günlük (%)", "Rölatif Güç (%)"]
+                        ),
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config=sutun_ayarlari_getir()
+                    )
+                    robot_yorumlari_genis_goster(
+                        df_kiyas,
+                        baslik="🤖 Kıyaslanan Hisseler — Genişletilmiş Robot Yorumu ve Kontrol Notları"
+                    )
+                    if kiyas_grafikler:
+                        st.pyplot(kiyaslama_grafik_ciz(kiyas_grafikler))
+                else:
+                    st.error("Seçilen hisseler için veri alınamadı.")
+                
 # ==================== PARÇA 24 / 26 ====================
 with sekme4:
     st.subheader(
