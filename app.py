@@ -12,15 +12,16 @@ from datetime import datetime
 import pytz
 import time
 import io
+import re
 import warnings
 
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v3",
+    page_title="Ünalın BIST Robotu Pro v4",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v3 (Çift Motorlu Kontrol Zekâsı)")
+st.title("📈 Ünalın BIST Robotu Pro v4 (Çift Motorlu Kontrol Zekâsı)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -173,22 +174,6 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
 
     return None, None, 0.0
 
-
-def telegram_mesaj_gonder(token, chat_id, mesaj):
-    """Portföy alarmlarını Telegram Bot API üzerinden anlık iletir."""
-    if not token or not chat_id or not mesaj:
-        return False
-    try:
-        url = f"https://telegram.org{token.strip()}/sendMessage"
-        payload = {
-            "chat_id": chat_id.strip(),
-            "text": mesaj,
-            "parse_mode": "Markdown"
-        }
-        r = requests.post(url, json=payload, timeout=5)
-        return r.status_code == 200
-    except Exception:
-        return False
 
 # ==================== PARÇA 3 / 26 ====================
 BANKA_HISSELERI = {
@@ -909,57 +894,147 @@ def detayli_temel_analiz_getir(temiz_kod):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
+    """Birden fazla kaynaktan BIST sembollerini birleştirir; tek kaynağa bağlı kalmaz."""
     temel_sozluk, hisseler = {}, set()
+
+    def _kod_ekle(deger):
+        kod = str(deger or "").strip().upper()
+        kod = kod.replace(".IS", "").replace("BIST:", "")
+        kod = re.sub(r"[^A-Z0-9]", "", kod)
+        # BIST pay kodları çoğunlukla 3-5 karakterdir; endeks/boş değerleri alma.
+        if 2 <= len(kod) <= 6 and kod not in {"BIST", "XU100", "XBANK", "XUSIN"}:
+            hisseler.add(f"{kod}.IS")
+
     try:
         df_scr = bp.screen_stocks()
-        for _, s in df_scr.iterrows():
-            kod = str(s.get('symbol', s.get('Hisse', ''))).strip().upper()
-            if kod:
-                hisseler.add(f"{kod}.IS")
-                temel_sozluk.update({kod: {
-                    'fk': (
-                        s.get('pe') or s.get('fk') or s.get('F/K')
-                        or s.get('price_earnings') or s.get('criteria_7')
-                    ),
-                    'pddd': (
-                        s.get('pb') or s.get('pddd') or s.get('PD/DD')
-                        or s.get('price_to_book') or s.get('criteria_8')
-                    ),
-                    'piyasa_degeri': (
-                        s.get('market_cap') or s.get('piyasa_degeri')
-                        or s.get('criteria_10')
-                    )
-                }})
+        if df_scr is not None and not df_scr.empty:
+            for _, s in df_scr.iterrows():
+                kod = s.get("symbol", s.get("Hisse", ""))
+                _kod_ekle(kod)
+                temiz = str(kod or "").strip().upper().replace(".IS", "")
+                if temiz:
+                    temel_sozluk[temiz] = {
+                        "fk": s.get("pe") or s.get("fk") or s.get("F/K")
+                              or s.get("price_earnings") or s.get("criteria_7"),
+                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD")
+                                or s.get("price_to_book") or s.get("criteria_8"),
+                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
+                                         or s.get("criteria_10")
+                    }
     except Exception:
         pass
 
-    if not hisseler:
+    # İş Yatırım sayfasını, ilk kaynak sonuç döndürse bile tamamlayıcı kaynak olarak dene.
+    try:
+        url = "https://www.isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx"
+        yanit = requests.get(
+            url,
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=12
+        )
+        if yanit.ok:
+            soup = BeautifulSoup(yanit.text, "html.parser")
+            for link in soup.find_all("a", href=True):
+                href = link.get("href", "")
+                if "hisse=" in href.lower():
+                    kod = href.partition("hisse=")[-1].split("&")[0]
+                    _kod_ekle(kod)
+    except Exception:
+        pass
+
+    # Erişim/kapsam sorunu yaşayan kaynaklarda arama listesinin boş kalmaması için
+    # yaygın BIST kodları tamamlayıcı olarak eklenir. Veri gelmeyen kod analizde elenir.
+    tamamlayici = """
+    A1CAP A1YEN ACSEL ADEL ADESE ADGYO ADGYO AEFES AGHOL AGROT AHGAZ AKBNK AKCNS
+    AKENR AKFGY AKFYE AKGRT AKSA AKSEN AKSGY ALARK ALBRK ALFAS ALGYO ALKIM
+    ANHYT ANSGR ARCLK ARDYZ ASELS ASGYO ASTOR ATAGY ATAKP ATATP AVHOL AVPGY
+    AYDEM AYEN AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERK BERA BFREN BIENY
+    BIMAS BIOEN BJKAS BLCYT BOBET BRSAN BRISA BRKSN BRKVY BRLSM BUCIM
+    CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN CONSE COSMO
+    CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA DGATE DGGYO DIRIT
+    DOAS DOCO DOFER DOGUB DOHOL DURDO DYOBY EDATA EGEEN EGGUB EGPRO
+    EGSER EKGYO EKOS EKSUN ELITE EMKEL ENERY ENJSA ENKAI EREGL ESCAR
+    ESEN ETILR EUHOL EUPWR EUREN EYGYO FADE FENER FLAP FMIZP FONET
+    FORTE FRIGO FROTO GARAN GEDIK GEDZA GENIL GENTS GEREL GESAN GLBMD
+    GLRYH GLYHO GOKNR GOLTS GOODY GOZDE GRSEL GSDDE GSDHO GSRAY
+    GUBRF GWIND HALKB HATEK HATSN HEKTS HKTM HTTBT HUNER IHAAS
+    IHEVA IHGZT IHLAS IHLGM IHYAY IMASM INDES INFO INGRM INTEM INVEO
+    ISCTR ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL KARSN
+    KARTN KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KLGYO KLKIM
+    KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL
+    KORDS KOZAA KOZAL KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR
+    KUTPO KUYAS LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN
+    MAKIM MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN MERIT METRO
+    MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL MSGYO MTRKS
+    NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE ONCSM ORGE
+    OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
+    PCILT PEKGY PENGD PETKM PETUN PGSUS PINSU PKART PLTUR PNSUT
+    POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR RGYAS
+    RNPOL RODRG RTALB RYGYO SAHOL SAMAT SANEL SANFM SANKO SASA
+    SAYAS SDTTR SEGMN SEKFK SEKUR SELEC SELVA SISE SKBNK SKTAS
+    SMART SMRTG SNGYO SNICA SOKM SONME SRVGY SUMAS TATEN TATGD
+    TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA TETMT TGSAS THYAO
+    TKFEN TKNSA TLMAN TMSN TOASO TRCAS TRENJ TRGYO TRILC TSKB
+    TSPOR TTKOM TTRAK TUCLK TUKAS TUPRS TURSG ULAS ULKER ULUSE
+    ULUUN UNLU USAK VAKBN VAKFN VAKKO VANGD VBTYZ VERUS VESBE
+    VESTL VKFYO VKGYO YAPRK YATAS YAYLA YEOTK YESIL YGGYO YIGIT
+    YKBNK YKSLN YUNSA ZOREN
+    """.split()
+    for kod in tamamlayici:
+        _kod_ekle(kod)
+
+    return sorted(hisseler), temel_sozluk
+
+
+def sembol_verisi_indir(sembol, period="2y"):
+    """Yahoo Finance ve borsapy kaynaklarını sırayla dener; kolonları standartlaştırır."""
+    temiz = str(sembol or "").strip().upper().replace(".IS", "")
+    if not temiz:
+        return None
+
+    periyotlar = [period]
+    if period != "5y":
+        periyotlar.append("5y" if period in ("2y", "3y") else "2y")
+
+    for periyot in periyotlar:
         try:
-            url = (
-                "https://www."
-                + "isyatirim.com.tr/tr-tr/analiz/hisse/Sayfalar/default.aspx"
+            veri = yf.download(
+                f"{temiz}.IS",
+                period=periyot,
+                auto_adjust=True,
+                progress=False,
+                threads=False
             )
-            yanit = requests.get(url, timeout=10).text
-            soup = BeautifulSoup(yanit, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a.get("href", "")
-                if "hisse=" in href:
-                    parca = href.partition("hisse=")[-1]
-                    kod = parca.split("&").pop(0).strip().upper()
-                    if len(kod) in (4, 5) and kod.isalpha():
-                        hisseler.add(f"{kod}.IS")
+            if veri is not None and not veri.empty:
+                if isinstance(veri.columns, pd.MultiIndex):
+                    veri.columns = veri.columns.get_level_values(0)
+                veri = veri.loc[:, ~veri.columns.duplicated()].copy()
+                gerekli = ["Open", "High", "Low", "Close", "Volume"]
+                if all(c in veri.columns for c in gerekli):
+                    veri = veri.dropna(subset=gerekli)
+                    if not veri.empty:
+                        return veri
         except Exception:
             pass
 
-    if not hisseler:
-        yedek = (
-            "THYAO", "ASELS", "KCHOL", "SAHOL", "AKBNK",
-            "GARAN", "ISCTR", "YKBNK", "TUPRS", "EREGL",
-            "BIMAS", "SISE", "FROTO", "TOASO", "TCELL"
-        )
-        hisseler = {f"{k}.IS" for k in yedek}
+    for periyot in ("5y", "2y", "1y"):
+        try:
+            veri = bp.Ticker(temiz).history(period=periyot)
+            if veri is not None and not veri.empty:
+                veri = veri.copy()
+                if isinstance(veri.columns, pd.MultiIndex):
+                    veri.columns = veri.columns.get_level_values(0)
+                veri.columns = [str(c).title() for c in veri.columns]
+                gerekli = ["Open", "High", "Low", "Close", "Volume"]
+                if all(c in veri.columns for c in gerekli):
+                    veri = veri.dropna(subset=gerekli)
+                    if not veri.empty:
+                        return veri
+        except Exception:
+            pass
+    return None
 
-    return sorted(list(hisseler)), temel_sozluk
+
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1250,19 +1325,13 @@ def hisse_analiz_et(
     vade = ayarlar.get('vade', 'Orta Vade')
     tv = temel_veriler.get(temiz, {})
 
-    if df is None or df.empty or len(df) < 205:
+    min_bar = 205 if vade == "Uzun Vade" else (120 if vade == "Orta Vade" else 80)
+    if df is None or df.empty or len(df) < min_bar:
         if tekil_mod:
-            try:
-                veri_periyot = "2y" if vade in ("Orta Vade", "Uzun Vade") else "1y"
-                df_bp = bp.Ticker(temiz).history(period=veri_periyot)
-                if (
-                    df_bp is not None
-                    and not df_bp.empty
-                    and len(df_bp) >= 205
-                ):
-                    df = df_bp.copy()
-            except Exception:
-                pass
+            veri_periyot = "5y" if vade == "Uzun Vade" else ("3y" if vade == "Orta Vade" else "2y")
+            df_yeni = sembol_verisi_indir(temiz, period=veri_periyot)
+            if df_yeni is not None and not df_yeni.empty:
+                df = df_yeni.copy()
 
     if df is None or df.empty:
         return None, None
@@ -1271,7 +1340,7 @@ def hisse_analiz_et(
 
     gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
     df = df.dropna(subset=gerekli).copy()
-    if len(df) < 205:
+    if len(df) < min_bar:
         return None, None
 
     try:
@@ -2353,27 +2422,6 @@ with st.sidebar:
         key="sidebar_risk_slider"
     )
 
-    st.divider()
-    st.header("📲 Telegram Bildirim Ayarları")
-    tg_aktif = st.checkbox(
-        "Portföy Alarmlarını Telegram'a Gönder",
-        value=False,
-        key="sidebar_tg_aktif"
-    )
-    tg_token = st.text_input(
-        "Telegram Bot Token",
-        value="",
-        type="password",
-        disabled=not tg_aktif,
-        key="sidebar_tg_token"
-    )
-    tg_chat_id = st.text_input(
-        "Telegram Chat ID",
-        value="",
-        disabled=not tg_aktif,
-        key="sidebar_tg_chat_id"
-    )
-
 tum_hisseler_raw, _ = liste_getir()
 hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
 
@@ -2576,8 +2624,8 @@ with sekme1:
                 return yerel
 
             gruplar = [
-                hisseler[slice(i, i + 100)]
-                for i in range(0, len(hisseler), 100)
+                hisseler[slice(i, i + 50)]
+                for i in range(0, len(hisseler), 50)
             ]
             with ThreadPoolExecutor(max_workers=4) as havuz:
                 for sonuc_parca in havuz.map(_grup_indir, gruplar):
@@ -2722,7 +2770,7 @@ with sekme1:
                     st.download_button(
                         "📥 Excel Olarak İndir",
                         data=buffer.getvalue(),
-                        file_name="unalin_bist_robotu_pro_v3_tarama.xlsx",
+                        file_name="unalin_bist_robotu_pro_v4_tarama.xlsx",
                         mime=(
                             "application/vnd.openxmlformats-"
                             "officedocument.spreadsheetml.sheet"
@@ -2763,16 +2811,21 @@ with sekme2:
     with col_t1:
         default_idx = (
             hisse_secenekleri.index("TUPRS")
-            if "TUPRS" in hisse_secenekleri
-            else 0
+            if "TUPRS" in hisse_secenekleri else 0
         )
-        tek_kod = st.selectbox(
-            "Hisse Kodunu Seçin veya Yazın (Örn: TUPRS)",
+        secili_kod = st.selectbox(
+            "Listeden Hisse Seçin",
             options=hisse_secenekleri,
             index=default_idx,
-            placeholder="Hisse kodu yazın...",
             key="tekil_hisse_sec"
         )
+        manuel_kod = st.text_input(
+            "Listede yoksa hisse kodunu buraya yazın",
+            value="",
+            placeholder="Örn: ALTNY, IZENR, CATES",
+            key="tekil_hisse_manuel"
+        )
+        tek_kod = manuel_kod.strip().upper() if manuel_kod.strip() else secili_kod
     with col_t2:
         tek_vade = st.selectbox(
             "Analiz Vadesi",
@@ -2794,7 +2847,11 @@ with sekme2:
         )
 
     if tek_buton and tek_kod:
-        temiz_tek = tek_kod.replace(".IS", "")
+        temiz_tek = str(tek_kod).strip().upper().replace(".IS", "")
+        temiz_tek = re.sub(r"[^A-Z0-9]", "", temiz_tek)
+        if not temiz_tek:
+            st.error("Geçerli bir BIST hisse kodu girin.")
+            st.stop()
         sembol_tek = f"{temiz_tek}.IS"
         try:
             banka_fiyat = (
@@ -2809,13 +2866,8 @@ with sekme2:
             f"{temiz_tek} verileri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
-            tek_periyot = "2y" if tek_vade in ("Orta Vade", "Uzun Vade") else "1y"
-            tek_veri = yf.download(
-                sembol_tek,
-                period=tek_periyot,
-                auto_adjust=True,
-                progress=False
-            )
+            tek_periyot = "5y" if tek_vade == "Uzun Vade" else ("3y" if tek_vade == "Orta Vade" else "2y")
+            tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
                 'toplam_sermaye': toplam_sermaye_input,
@@ -2910,8 +2962,10 @@ with sekme2:
                 )
             else:
                 st.error(
-                    f"'{temiz_tek}' kodu için yeterli "
-                    "veri bulunamadı."
+                    f"'{temiz_tek}' için analiz verisi alınamadı veya "
+                    "seçilen vade için yeterli geçmiş bulunamadı. "
+                    "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
+                    "hisselerde 200 günlük veri henüz oluşmamış olabilir."
                 )
 # ==================== PARÇA 23 / 26 ====================
 with sekme3:
@@ -3271,11 +3325,9 @@ with sekme4:
                 )
 
                 sembol_tam = f"{kod}.IS"
-                veri = yf.download(
-                    sembol_tam,
-                    period=portfoy_periyot,
-                    auto_adjust=True,
-                    progress=False
+                veri = sembol_verisi_indir(
+                    kod,
+                    period=("5y" if portfoy_vade == "Uzun Vade" else portfoy_periyot)
                 )
                 bilgi, _ = hisse_analiz_et(
                     sembol_tam,
@@ -3418,113 +3470,4 @@ with sekme4:
                         "Güven Puanı": bilgi.get("Güven Puanı"),
                         "Kontrol Zekâsı": bilgi.get("Kontrol Zekası Puanı"),
                         "Kontrol Kararı": bilgi.get("Kontrol Kararı"),
-                        "Dirence Uzaklık (%)": bilgi.get("Dirence Uzaklık (%)"),
-                        "Hacim Oranı": bilgi.get("Hacim Oranı"),
-                        "Sektör Gücü (%)": bilgi.get("Sektör Gücü (%)"),
-                        "Uyumsuzluk": bilgi.get("Uyumsuzluk"),
-                        "Zaman Dilimi Onay": bilgi.get("Zaman Dilimi Onay"),
-                        "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
-                        "Lot": int(lot),
-                        "Maliyet": round(maliyet, 2),
-                        "Kâr/Zarar (₺)": round(kz_tl, 2),
-                        "Kâr/Zarar (%)": round(kz_yuzde, 2),
-                        "Stop-Loss": teknik_stop,
-                        "İz Süren Stop": iz_stop,
-                        "Hedef 1": teknik_hedef1,
-                        "Robot Özeti": bilgi.get("Robot Özeti"),
-                        "Kontrol Notları": bilgi.get("Kontrol Notları")
-                    })
-
-            if takip_listesi:
-                genel_kz_tl = (
-                    toplam_guncel_tl - toplam_maliyet_tl
-                )
-                genel_kz_yuzde = (
-                    ((genel_kz_tl / toplam_maliyet_tl) * 100)
-                    if toplam_maliyet_tl > 0
-                    else 0.0
-                )
-
-                # Portföy Hisse / Sektör Yoğunlaşma Riski Kontrolü (%25-%30 üzeri)
-                yogunlasma_uyarilari = []
-                if toplam_guncel_tl > 0:
-                    sektor_toplamlari = {"XBANK": 0.0, "XUSIN": 0.0}
-                    for item in takip_listesi:
-                        h_kod = item["Hisse"]
-                        h_deger = float(item["Lot"]) * float(item["Güncel Fiyat"])
-                        pay_yuzde = (h_deger / toplam_guncel_tl) * 100.0
-                        if pay_yuzde >= 25.0:
-                            yogunlasma_uyarilari.append(
-                                f"⚠️ **Tek Hissede Aşırı Yoğunlaşma Riski ({h_kod}):** "
-                                f"Portföy ağırlığı **%{pay_yuzde:.1f}** (Önerilen üst sınır %25-%30)."
-                            )
-                        s_kod = sektor_endeks_kodu_bul(h_kod)
-                        sektor_toplamlari[s_kod] += h_deger
-
-                    for s_kod, s_deger in sektor_toplamlari.items():
-                        s_pay = (s_deger / toplam_guncel_tl) * 100.0
-                        if s_pay >= 60.0 and len(takip_listesi) > 1:
-                            yogunlasma_uyarilari.append(
-                                f"⚠️ **Sektör Yoğunlaşma Uyarısı ({s_kod}):** "
-                                f"Portföyünüzün **%{s_pay:.1f}**'i tek sektörde toplanmış."
-                            )
-
-                st.markdown("### 📊 Portföy Genel Özeti")
-                pm1, pm2, pm3 = st.columns(3)
-                pm1.metric(
-                    "Toplam Maliyet",
-                    f"{toplam_maliyet_tl:,.2f} ₺"
-                )
-                pm2.metric(
-                    "Güncel Portföy Değeri",
-                    f"{toplam_guncel_tl:,.2f} ₺"
-                )
-                with pm3:
-                    fiyat_karti_goster(
-                        "Toplam Net Kâr / Zarar",
-                        genel_kz_tl,
-                        genel_kz_yuzde
-                    )
-
-                if yogunlasma_uyarilari:
-                    for yu in yogunlasma_uyarilari:
-                        st.error(yu)
-
-                if alarmlar:
-                    st.markdown(
-                        "### 🔔 Aktif Uyarılar ve Alarmlar"
-                    )
-                    for u in alarmlar:
-                        st.warning(u)
-
-                    if tg_aktif and tg_token and tg_chat_id:
-                        tg_metin = (
-                            "🔔 *Ünalın BIST Robotu Pro v3 — Portföy Alarmları*\n\n"
-                            + "\n".join(alarmlar)
-                        )
-                        if telegram_mesaj_gonder(tg_token, tg_chat_id, tg_metin):
-                            st.info("📲 Aktif alarmlar Telegram hesabınıza gönderildi.")
-                        else:
-                            st.warning("⚠️ Telegram bildirimi gönderilemedi. Token ve Chat ID bilgilerini kontrol edin.")
-                else:
-                    st.success(
-                        "Portföyünüzdeki hisselerde şu an "
-                        "kritik bir stop veya hedef alarmı "
-                        "bulunmuyor."
-                    )
-
-                st.markdown("### 📋 Portföy Takip Tablosu")
-                df_portfoy_sonuc = pd.DataFrame(takip_listesi)
-                st.dataframe(
-                    tablo_stil_uygula(
-                        df_portfoy_sonuc,
-                        ["Günlük (%)", "Kâr/Zarar (%)"]
-                    ),
-                    use_container_width=True,
-                    hide_index=True,
-                    column_config=sutun_ayarlari_getir()
-                )
-                robot_yorumlari_genis_goster(
-                    df_portfoy_sonuc,
-                    baslik="🤖 Portföy Hisseleri — Genişletilmiş Robot Yorumu ve Kontrol Notları"
-                )
+                        "Dirence Uzaklık (%)": bilgi.get("Dir
