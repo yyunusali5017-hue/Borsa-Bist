@@ -1,4 +1,3 @@
-
 # ==================== PARÇA 1 / 26 ====================
 import streamlit as st
 import borsapy as bp
@@ -86,10 +85,6 @@ def yuzde_formatla(val):
         return f"%{sayi:.2f}"
     except Exception:
         return val
-
-📦 PARÇA 2 / 26
-
-python
 # ==================== PARÇA 2 / 26 ====================
 @st.cache_data(ttl=120, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
@@ -297,10 +292,6 @@ def intraday_veri_getir(sembol, periyot="1h"):
     except Exception:
         pass
     return None
-
-📦 PARÇA 4 / 26
-
-python
 # ==================== PARÇA 4 / 26 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -401,10 +392,6 @@ def hesapla_seans_vwap(df_intra):
     return hesapla_vwap(
         df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
     )
-
-📦 PARÇA 5 / 26
-
-python
 # ==================== PARÇA 5 / 26 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -544,12 +531,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
     except Exception:
         pass
     return "Yok"
-  
-
-📦 PARÇA 6 / 26
-
-python
-# ==================== PARÇA 6 / 26 ====================
+  # ==================== PARÇA 6 / 26 ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -645,11 +627,7 @@ def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
     r1 = (2 * pivot) - son_d
     s1 = (2 * pivot) - son_y
     return dip, fib_618, fib_382, tepe, r1, s1
-  
-📦 PARÇA 7 / 26
-
-python
-# ==================== PARÇA 7 / 26 ====================
+  # ==================== PARÇA 7 / 26 ====================
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     """
     Güncellenmiş Gerçekçi Backtest Motoru:
@@ -847,10 +825,6 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-
-📦 PARÇA 8 / 26
-
-python
 # ==================== PARÇA 8 / 26 ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod):
@@ -1057,10 +1031,6 @@ def sembol_verisi_indir(sembol, period="2y"):
         except Exception:
             pass
     return None
-
-📦 PARÇA 9 / 26
-
-python
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1320,12 +1290,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-  
-
-📦 PARÇA 10 / 26
-
-python
-# ==================== PARÇA 10 / 26 ====================
+  # ==================== PARÇA 10 / 26 ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1455,11 +1420,6 @@ def hisse_analiz_et(
         hacim_x = seans_hacim_carpani_hesapla(max(bugun_h, onceki_h * 0.8), ort_h20)
     else:
         hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
-      
-
-📦 PARÇA 11 / 26
-
-python
 # ==================== PARÇA 11 / 26 ====================
     st_cizgi, st_yon = hesapla_supertrend(
         df.get("High"), df.get("Low"), df.get("Close")
@@ -1535,7 +1495,6 @@ python
         PSAR=psar_seri,
         IZ_STOP=iz_stop_seri
     )
-
 # ==================== PARÇA 12 / 26 ====================
     rsi = float(df.get("RSI").iat[-1])
     ema9 = float(df.get("EMA9").iat[-1])
@@ -2158,10 +2117,6 @@ python
     elif kontrol["Kontrol Zekası Puanı"] < 60:
         sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
     return sonuc_dict, df
-
-📦 PARÇA 17 / 26
-
-python
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
@@ -2476,10 +2431,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar=None):
         ).round(1)
 
     return df_temiz
-
-📦 PARÇA 19 / 26
-
-python
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
@@ -2709,10 +2660,6 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-
-📦 PARÇA 21 / 26
-
-python
 # ==================== PARÇA 21 / 26 ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
@@ -3103,7 +3050,6 @@ with sekme2:
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
                 )
-
 # ==================== PARÇA 23 / 26 ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
@@ -3198,10 +3144,6 @@ with sekme3:
                         st.pyplot(kiyaslama_grafik_ciz(kiyas_grafikler))
                 else:
                     st.error("Seçilen hisseler için veri alınamadı.")
-
-📦 PARÇA 24 / 26
-
-python
 # ==================== PARÇA 24 / 26 ====================
 with sekme4:
     st.subheader(
@@ -3405,10 +3347,6 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-
-📦 PARÇA 25 / 26
-
-python
 # ==================== PARÇA 25 / 26 ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
@@ -3556,9 +3494,6 @@ python
                             f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
                         )
 
-📦 PARÇA 26 / 26
-
-python
 # ==================== PARÇA 26 / 26 ====================
                     elif (
                         hedef_sat > 0 and fiyat >= hedef_sat
