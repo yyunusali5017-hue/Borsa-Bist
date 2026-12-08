@@ -2926,7 +2926,7 @@ with sekme1:
                         st.pyplot(fig)
             else:
                 st.warning(
-                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı. "
+                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı. ")
   # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
