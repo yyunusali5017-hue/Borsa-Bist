@@ -3461,7 +3461,154 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
- # ==================== PARÇA 26 / 26 ====================
+
+  # ==================== PARÇA 25 / 26 ====================
+    col_btn1, col_btn2 = st.columns((1.5, 2.5))
+    with col_btn1:
+        portfoy_vade = st.selectbox(
+            "Teknik Alarm Vadesi",
+            ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
+            index=0,
+            key="portfoy_vade"
+        )
+    with col_btn2:
+        st.write("")
+        st.write("")
+        portfoy_tara = st.button(
+            "🔔 Portföyü Analiz Et & Alarmları Kontrol Et",
+            use_container_width=True,
+            key="portfoy_analiz_btn"
+        )
+
+    if portfoy_tara and not duzenlenen_portfoy.empty:
+        temiz_kayit = duzenlenen_portfoy.copy()
+        for sutun in (
+            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
+        ):
+            if sutun in temiz_kayit.columns:
+                temiz_kayit[sutun] = temiz_kayit[
+                    sutun
+                ].apply(lambda x: str(guvenli_sayi(x)))
+        temiz_kayit.to_csv(kayit_dosyasi, index=False)
+        st.session_state.portfoy_df = temiz_kayit
+
+        with st.spinner(
+            "Portföy hisseleri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
+        ):
+            _, temel_veriler = liste_getir()
+            takip_listesi = []
+            alarmlar = []
+            toplam_maliyet_tl = 0.0
+            toplam_guncel_tl = 0.0
+            portfoy_periyot = "2y" if portfoy_vade in ("Orta Vade", "Uzun Vade") else "1y"
+
+            for _, satir in temiz_kayit.iterrows():
+                kod = (
+                    str(satir.get("Hisse", ""))
+                    .strip()
+                    .upper()
+                    .replace(".IS", "")
+                )
+                if not kod or kod in ("NAN", "NONE"):
+                    continue
+
+                lot = guvenli_sayi(satir.get("Lot"))
+                maliyet = guvenli_sayi(satir.get("Maliyet"))
+                hedef_sat = guvenli_sayi(
+                    satir.get("Hedef_Satis")
+                )
+                ozel_stop = guvenli_sayi(
+                    satir.get("Ozel_Stop")
+                )
+
+                sembol_tam = f"{kod}.IS"
+                veri = sembol_verisi_indir(
+                    kod,
+                    period=("5y" if portfoy_vade == "Uzun Vade" else portfoy_periyot)
+                )
+                bilgi, _ = hisse_analiz_et(
+                    sembol_tam,
+                    veri,
+                    temel_veriler,
+                    filtre_uygula=False,
+                    ayarlar={
+                        'vade': portfoy_vade,
+                        'toplam_sermaye': toplam_sermaye_input,
+                        'risk_yuzde': risk_yuzde_input
+                    },
+                    tekil_mod=True,
+                    endeks_degisim=xu_degisim,
+                    sektor_degisimleri=sektor_degisim_haritasi,
+                    api_url=harici_api_url
+                )
+                if bilgi is not None:
+                    fiyat = float(bilgi.get("Güncel Fiyat"))
+                    onceki_f = float(
+                        bilgi.get("Önceki Fiyat")
+                    )
+                    gunluk_yuzde = float(
+                        bilgi.get("Günlük (%)")
+                    )
+                    teknik_stop = float(
+                        bilgi.get("Stop-Loss")
+                    )
+                    iz_stop = float(
+                        bilgi.get("İz Süren Stop")
+                    )
+                    teknik_hedef1 = float(
+                        bilgi.get("Hedef 1")
+                    )
+                    sinyal = bilgi.get("Karar / Sinyal")
+
+                    maliyet_tutar = lot * maliyet
+                    guncel_tutar = lot * fiyat
+                    kz_tl = guncel_tutar - maliyet_tutar
+                    kz_yuzde = (
+                        ((fiyat - maliyet) / maliyet * 100)
+                        if maliyet > 0
+                        else 0.0
+                    )
+
+                    toplam_maliyet_tl += maliyet_tutar
+                    toplam_guncel_tl += guncel_tutar
+                    alarm_durumu = "✅ Normal Seyir"
+                    if ozel_stop > 0 and fiyat <= ozel_stop:
+                        alarm_durumu = (
+                            "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
+                        )
+                        alarmlar.append(
+                            f"**{kod}**: Güncel fiyat "
+                            f"({fiyat} ₺), belirlediğiniz "
+                            f"stop seviyesinin ({ozel_stop} ₺)"
+                            " altına indi!"
+                        )
+                    elif fiyat <= teknik_stop:
+                        alarm_durumu = (
+                            "🛑 TEKNİK STOP-LOSS KIRILDI!"
+                        )
+                        alarmlar.append(
+                            f"**{kod}**: Güncel fiyat "
+                            f"({fiyat} ₺), sabit stop seviyesinin "
+                            f"({teknik_stop} ₺) altında!"
+                        )
+                    elif fiyat <= iz_stop:
+                        alarm_durumu = (
+                            "🟠 İZ SÜREN STOP KIRILDI!"
+                        )
+                        alarmlar.append(
+                            f"**{kod}**: Güncel fiyat "
+                            f"({fiyat} ₺), dinamik iz süren stop "
+                            f"seviyesinin ({iz_stop} ₺) altına sarktı!"
+                        )
+                    elif "STOP / SAT" in sinyal:
+                        alarm_durumu = (
+                            "⚠️ TREND BOZULDU (Stop Yakın)"
+                        )
+                        alarmlar.append(
+                            f"**{kod}**: Trend zayıfladı "
+                            f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
+                        )
+# ==================== PARÇA 26 / 26 ====================
                     elif (
                         hedef_sat > 0 and fiyat >= hedef_sat
                     ):
@@ -3547,7 +3694,6 @@ with sekme4:
                     else 0.0
                 )
 
-                # Portföy Hisse / Sektör Yoğunlaşma Riski Kontrolü (%25-%30 üzeri)
                 yogunlasma_uyarilari = []
                 if toplam_guncel_tl > 0:
                     sektor_toplamlari = {"XBANK": 0.0, "XUSIN": 0.0}
@@ -3620,4 +3766,5 @@ with sekme4:
                 robot_yorumlari_genis_goster(
                     df_portfoy_sonuc,
                     baslik="🤖 Portföy Hisseleri — Genişletilmiş Robot Yorumu ve Kontrol Notları"
-                )          
+                )
+  
