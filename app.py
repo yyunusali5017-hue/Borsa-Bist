@@ -179,6 +179,22 @@ BANKA_HISSELERI = {
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
 }
 
+BIST100_DERINLIKLI = {
+    "AEFES", "AGHOL", "AHGAZ", "AKBNK", "AKCNS", "AKFGY", "AKFYE", "AKSA",
+    "AKSEN", "ALARK", "ALBRK", "ALFAS", "ANSGR", "ARCLK", "ARDYZ", "ASELS",
+    "ASTOR", "AYDEM", "BAGFS", "BERA", "BIMAS", "BIOEN", "BRSAN", "BRYAT",
+    "BUCIM", "CANTE", "CCOLA", "CEMTS", "CIMSA", "CWENE", "DOAS", "DOHOL",
+    "ECILC", "ECZYT", "EGEEN", "EKGYO", "ENERY", "ENJSA", "ENKAI", "EREGL",
+    "EUPWR", "EUREN", "FROTO", "GARAN", "GESAN", "GLYHO", "GUBRF", "GWIND",
+    "HALKB", "HEKTS", "IPEKE", "ISCTR", "ISDMR", "ISGYO", "ISMEN", "IZENR",
+    "KAYSE", "KCAER", "KCHOL", "KLSER", "KONTR", "KONYA", "KORDS", "KOZAA",
+    "KOZAL", "KRDMD", "MAVI", "MGROS", "MIATK", "MPARK", "ODAS", "OTKAR",
+    "OYAKC", "PETKM", "PGSUS", "QUAGR", "REEDR", "SAHOL", "SASA", "SDTTR",
+    "SISE", "SKBNK", "SMRTG", "SOKM", "TABGD", "TAVHL", "TCELL", "THYAO",
+    "TKFEN", "TOASO", "TSKB", "TTKOM", "TTRAK", "TUKAS", "TUPRS", "TURSG",
+    "ULKER", "VAKBN", "VESBE", "VESTL", "YEOTK", "YKBNK", "YYLGD", "ZOREN"
+}
+
 
 def sektor_endeks_kodu_bul(temiz_kod):
     """Hissenin ait olduğu ana sektör endeksini belirler (XBANK veya XUSIN)."""
@@ -1112,7 +1128,7 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
     """
     Çoklu Zaman Dilimi Kontrolü:
     - 1 saatlik (1h) ve 15 dakikalık (15m) grafiklerde Seans VWAP ve EMA9 momentumunu kontrol eder.
-    - En az bir gün içi periyot varsa onay verebilir; hiç veri gelmezse veri_yok=True döner.
+    - İki periyot da varsa ikisinden onay arar; biri sağlayıcıdan gelmezse mevcut olanı esas alır.
     """
     df_1h = intraday_veri_getir(temiz_kod, periyot="1h")
     veri_1h_var = False
@@ -1146,10 +1162,15 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
             seans_vwap_son = round(svwap_15m, 2)
         onay_15m = (son_15m >= ema9_15m) and (son_15m >= svwap_15m) and (45 <= rsi_15m <= 78)
 
-    # Hassas günlük al-sat: iki zaman diliminin verisi de bulunmalı
-    # ve ikisi de aynı anda olumlu sinyal vermeli. Tek periyotla onay verilmez.
-    veri_tam = veri_1h_var and veri_15m_var
-    tam_onay = veri_tam and onay_1h and onay_15m
+    veri_tam = veri_1h_var or veri_15m_var
+    if veri_1h_var and veri_15m_var:
+        tam_onay = onay_1h and onay_15m
+    elif veri_1h_var:
+        tam_onay = onay_1h
+    elif veri_15m_var:
+        tam_onay = onay_15m
+    else:
+        tam_onay = False
 
     return (
         tam_onay,
@@ -1327,7 +1348,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-  # ==================== PARÇA 10 / 26 ====================
+# ==================== PARÇA 10 / 26 ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2360,96 +2381,6 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     ax.tick_params(colors='white')
     plt.tight_layout()
     return fig
-  
-# ==================== PARÇA 18 / 26 ====================
-def tablo_sutun_sirala(df):
-    """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
-    if df is None or df.empty:
-        return df
-    df_kopya = df.copy().reset_index(drop=True)
-    if "Sıra" not in df_kopya.columns:
-        df_kopya.insert(0, "Sıra", range(1, len(df_kopya) + 1))
-
-    oncelikli = [
-        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Önceki Fiyat", "Günlük (%)",
-        "Alarm Durumu", "Kalite Endeksi", "Skor",
-        "Güven Puanı", "Kontrol Zekası Puanı", "Kontrol Zekâsı",
-        "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı",
-        "Önerilen Lot", "Lot", "Maliyet",
-        "Kâr/Zarar (₺)", "Kâr/Zarar (%)", "Al Bölgesi", "Stop-Loss",
-        "İz Süren Stop", "Hedef 1", "Hedef 2", "Risk/Ödül",
-        "Zaman Dilimi Onay", "Sektör Gücü (%)", "Uyumsuzluk",
-        "Mum Formasyonu", "Sıkışma / Patlama", "Bilanço Durumu",
-        "Geçmiş Başarı", "Ort. Sinyal Getiri (%)", "F/K", "PD/DD",
-        "ROE (%)", "Borç/Özsermaye (%)", "Rölatif Güç (%)",
-        "Oynaklık (%)", "Trend Gücü (ADX)", "CMF Para Girişi",
-        "Robot Özeti", "Kontrol Notları"
-    ]
-    mevcut = [c for c in oncelikli if c in df_kopya.columns]
-    diger = [c for c in df_kopya.columns if c not in mevcut]
-    return df_kopya[mevcut + diger]
-
-
-def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum ve Kontrol Notları"):
-    """Tabloya sığmayan uzun robot yorumlarını ve kontrol notlarını tam metin olarak gösterir."""
-    if df_tablo is None or df_tablo.empty:
-        return
-    if "Robot Özeti" not in df_tablo.columns and "Kontrol Notları" not in df_tablo.columns:
-        return
-    with st.expander(baslik, expanded=True):
-        for _, satir in df_tablo.iterrows():
-            hisse = satir.get("Hisse", "-")
-            fiyat = satir.get("Güncel Fiyat", "-")
-            gunluk = satir.get("Günlük (%)", 0.0)
-            sinyal = satir.get("Karar / Sinyal", "-")
-            yorum = satir.get("Robot Özeti", "")
-            k_karar = satir.get("Kontrol Kararı", "")
-            k_not = satir.get("Kontrol Notları", "")
-            uyum = satir.get("Uyumsuzluk", "Yok")
-            formasyon = satir.get("Mum Formasyonu", "Standart")
-            sektor = satir.get("Sektör Gücü (%)", "-")
-            try:
-                g_val = float(gunluk)
-                g_str = f"+%{g_val:.2f}" if g_val > 0 else f"%{g_val:.2f}"
-            except Exception:
-                g_str = str(gunluk)
-
-            st.markdown(f"""
-            <div style="background-color:#1a202c;border-left:4px solid #00e676;padding:10px 14px;border-radius:6px;margin-bottom:8px;">
-                <div style="font-size:1rem;font-weight:700;color:#ffffff;">
-                    📌 {hisse} | {sinyal} | Kapanış: {fiyat} ₺ ({g_str})
-                </div>
-                <div style="color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;">
-                    <b>Robot Özeti:</b> {yorum}
-                </div>
-                <div style="color:#a0aec0;font-size:0.85rem;margin-top:4px;">
-                    <b>Kontrol Zekâsı ({k_karar}):</b> {k_not} | <b>Sektör:</b> {sektor} | <b>Formasyon:</b> {formasyon} | <b>Uyumsuzluk:</b> {uyum}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-
-def tablo_stil_uygula(df, yuzde_sutunlar=None):
-    """Mobilde kaydırma titremesini önlemek için Styler yerine temiz sayısal DataFrame döndürür."""
-    df_temiz = tablo_sutun_sirala(df.copy())
-    iki_hane = (
-        "Önceki Fiyat", "Güncel Fiyat", "Stop-Loss", "İz Süren Stop",
-        "Hedef 1", "Hedef 2", "Maliyet", "Kâr/Zarar (₺)",
-        "CMF Para Girişi", "Oynaklık (%)", "Günlük (%)",
-        "Rölatif Güç (%)", "Kâr/Zarar (%)", "Ort. Sinyal Getiri (%)",
-        "F/K", "PD/DD", "ROE (%)", "Borç/Özsermaye (%)",
-        "Dirence Uzaklık (%)", "Hacim Oranı"
-    )
-    for col in iki_hane:
-        if col in df_temiz.columns:
-            df_temiz[col] = pd.to_numeric(df_temiz[col], errors="coerce").round(2)
-
-    if "Trend Gücü (ADX)" in df_temiz.columns:
-        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(
-            df_temiz["Trend Gücü (ADX)"], errors="coerce"
-        ).round(1)
-
-    return df_temiz
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
