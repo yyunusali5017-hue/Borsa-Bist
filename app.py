@@ -1393,7 +1393,7 @@ def hisse_analiz_et(
         df.columns = df.columns.get_level_values(0)
 
     gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
-    df = df.dropna(subset=gerekli).copy()
+    df = df.dropna(subset=gerekli).sort_index().copy()
     if len(df) < min_bar:
         return None, None
 
@@ -1436,7 +1436,6 @@ def hisse_analiz_et(
         if canli_fiyat < float(df.loc[son_idx, "Low"]):
             df.loc[son_idx, "Low"] = canli_fiyat
 
-    # Canlı fiyat çekilirken gün içi hacmi de senkronize et
     if canli_hacim > 0:
         son_idx = df.index.max()
         mevcut_son_vol = float(df.loc[son_idx, "Volume"])
@@ -1460,7 +1459,6 @@ def hisse_analiz_et(
     acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100
     rolatif_guc = getiri - endeks_degisim
 
-    # Sektör Endeksi (XBANK / XUSIN) ve Korelasyon Kontrolü
     sektor_kodu = sektor_endeks_kodu_bul(temiz)
     sektor_degisim = 0.0
     if isinstance(sektor_degisimleri, dict):
@@ -1764,8 +1762,12 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 ====================
+ # ==================== PARÇA 14 / 26 ====================
     if filtre_uygula:
+        if ayarlar.get('sadece_bist100', True):
+            if temiz not in BIST100_DERINLIKLI and (kapanis * ort_h20) < 150_000_000:
+                return None, None
+
         if ayarlar.get('sadece_patlama', False) and not patlama_var:
             return None, None
         if (
@@ -1774,9 +1776,9 @@ def hisse_analiz_et(
         ):
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
+        min_tl_esik = ayarlar.get('min_tl_hacim', 50_000_000)
         if vade == "Günlük Al-Sat":
-            min_tl_esik = max(min_tl_esik, 20_000_000)
+            min_tl_esik = max(min_tl_esik, 50_000_000)
             if gap_veya_tavan_riski:
                 return None, None
             if getiri < 0.0 or kapanis < acilis:
@@ -1805,8 +1807,6 @@ def hisse_analiz_et(
                 ):
                     return None, None
             elif vade == "Orta Vade":
-                # Orta vadede yalnızca tamamlanmış haftalık mumdan gelen
-                # EMA21 + SuperTrend onayı yeterli kabul edilir.
                 if not (
                     kapanis > ema21
                     and st_son_yon == 1
@@ -1957,7 +1957,6 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None
-
 # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
@@ -2018,50 +2017,55 @@ def hisse_analiz_et(
             "20 günlük zirve aşılıyor ancak hacim veya kapanış mumu zayıf; "
             "tuzak kırılıma karşı teyit beklenmeli."
         )
-    elif vade == "Orta Vade" and direnc_yakin_riski and al_onay >= 6:
+    elif vade == "Orta Vade" and direnc_yakin_riski and al_onay >= 5:
         karar = "🟠 DİRENÇTE / KIRILIM BEKLE"
         ozet = (
             f"60 günlük tepe direncine (%{direnc_mesafe_yuzde:.1f}) çok yakın; "
             "kırılım onayı veya geri çekilme beklenmeli."
         )
-    elif endeks_baskili and al_onay >= 6:
+    elif endeks_baskili and al_onay >= 5:
         karar = "⚠️ ENDEKS BASKILI (DİKKAT)"
         ozet = (
             f"Hisse güçlü ancak BIST100 sert satıcılı (%{endeks_degisim:.2f}); "
             "kademeli ve düşük lotla temkinli olunmalı."
         )
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam:
-        # 15D ve 1S verilerinden biri eksikse AL sinyali kesinlikle üretilmez.
-        karar = "🟡 GÜN İÇİ VERİ EKSİK (BEKLE)"
-        ozet = (
-            "15 dakikalık ve 1 saatlik grafiklerin ikisi birden alınamadı. "
-            "Güvenilir teyit olmadığı için AL sinyali verilmedi."
-        )
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay:
+    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
+        if gunluk_al_sartlari_guclu:
+            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı / Gün İçi Veri Yok)"
+            ozet = (
+                f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
+                f"(1S/15D veri sağlayıcıdan alınamadı; Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
+            )
+        else:
+            karar = "🟡 GÜN İÇİ VERİ EKSİK (BEKLE)"
+            ozet = (
+                "1S/15D grafik verisi çekilemedi ve günlük momentum eşiği sınırlı kaldığı için beklemede."
+            )
+    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 5:
         karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
         ozet = (
             f"Günlük görünüm pozitif ancak 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
             f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi."
         )
-    elif vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay) and al_onay >= 6:
+    elif vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay) and al_onay >= 5:
         karar = "🟡 HAFTALIK ONAY BEKLİYOR"
         ozet = (
             "Günlük göstergeler olumlu olsa da tamamlanmış haftalık mumda "
             "EMA21 ve SuperTrend onayı birlikte oluşmadı; yeni AL sinyali bekletildi."
         )
-    elif yetersiz_rr and al_onay >= 6:
+    elif yetersiz_rr and al_onay >= 5:
         karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
         ozet = (
             f"Teknik görünüm olumlu ancak Risk/Ödül oranı (1:{rr_oran}) düşük; "
             "desteğe geri çekilme beklenmeli."
         )
-    elif patlama_var and al_onay >= 6:
+    elif patlama_var and al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
         ozet = f"Onaylı kırılım başladı! (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
-    elif al_onay >= 6 and taze_kirilim:
+    elif al_onay >= 5 and taze_kirilim:
         karar = "🟢 GÜÇLÜ AL (TAZE KIRILIM)"
         ozet = f"Yeni trend başlangıcı ve para girişi onaylı. (Güven: {guven_puani}/100)"
-    elif al_onay >= 6:
+    elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
         ozet = f"Trend ve para girişi onaylı. (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
     elif st_son_yon == 1 or kapanis > ema21:
@@ -2511,7 +2515,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-  # ==================== PARÇA 20 / 26 ====================
+ # ==================== PARÇA 20 / 26 ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -2596,6 +2600,11 @@ with sekme1:
                 index=1,
                 key="tarama_vade_sec"
             )
+            sadece_bist100 = st.checkbox(
+                "🏛️ Sadece BIST 100 / Derinlikli Hisseler (Sığ Tahtaları Ele)",
+                value=True,
+                key="tarama_bist100_chk"
+            )
             elit_secici_mod = st.checkbox(
                 "🎯 Elit Seçici Mod (Düşük R/Ö, Tuzak Kırılım & Direnç Yakınlığını Ele)",
                 value=True,
@@ -2615,7 +2624,7 @@ with sekme1:
                 "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
                 min_value=10,
                 max_value=95,
-                value=(38, 72),
+                value=(35, 72),
                 key="tarama_rsi_slider"
             )
             fk_aktif = st.checkbox(
@@ -2641,17 +2650,17 @@ with sekme1:
                 "Minimum Hacim Artışı (x kat | ≥1.0 Ort. Üstü)",
                 min_value=0.1,
                 max_value=10.0,
-                value=0.90,
+                value=0.80,
                 step=0.1,
                 key="tarama_min_hacim_num"
             )
-            varsayilan_tl = 20.0 if vade_secimi == "Günlük Al-Sat" else 15.0
+            varsayilan_tl = 50.0 if vade_secimi == "Günlük Al-Sat" else 30.0
             min_tl_milyon = st.number_input(
-                "Min. Günlük İşlem Hacmi (Milyon TL | Al-Sat ≥20M)",
+                "Min. Günlük İşlem Hacmi (Milyon TL)",
                 min_value=0.0,
-                max_value=500.0,
+                max_value=1000.0,
                 value=varsayilan_tl,
-                step=5.0,
+                step=10.0,
                 key="tarama_min_tl_num"
             )
             sadece_patlama = st.checkbox(
@@ -2685,6 +2694,7 @@ with sekme1:
 
     ayarlar_sozluk = {
         'vade': vade_secimi,
+        'sadece_bist100': sadece_bist100,
         'elit_secici_mod': elit_secici_mod,
         'min_rsi': rsi_aralik[0],
         'max_rsi': rsi_aralik[1],
@@ -2699,7 +2709,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 ====================
+   # ==================== PARÇA 21 / 26 ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
