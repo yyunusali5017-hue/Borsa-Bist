@@ -1765,7 +1765,7 @@ def hisse_analiz_et(
 # ==================== PARÇA 14 / 26 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_bist100', True):
-            if temiz not in BIST100_DERINLIKLI and (kapanis * ort_h20) < 150_000_000:
+            if temiz not in BIST100_DERINLIKLI:
                 return None, None
 
         if ayarlar.get('sadece_patlama', False) and not patlama_var:
@@ -1786,7 +1786,6 @@ def hisse_analiz_et(
             if getiri <= -3.0:
                 return None, None
 
-        # BIST100 listesindeki hisseler zaten derinlikli olduğu için hacim ölçek hatasına takılmaz
         if temiz not in BIST100_DERINLIKLI:
             if (kapanis * ort_h20) < min_tl_esik:
                 return None, None
@@ -1999,11 +1998,11 @@ def hisse_analiz_et(
             "Hissede bugün sert satış var; taban oluşumu ve "
             "stop seviyesi yakından izlenmeli."
         )
-    elif vade == "Günlük Al-Sat" and gap_veya_tavan_riski:
-        karar = "⚠️ GAP / TAVAN RİSKİ (BEKLE)"
+    elif gap_veya_tavan_riski or getiri >= 8.5:
+        karar = "⚠️ TAVAN / GERİ ÇEKİLME BEKLE"
         ozet = (
             f"Hisse güne boşluklu (+%{acilis_gap_yuzde:.1f}) başladı veya "
-            "tavana yakın; tepeden yakalanmamak için geri çekilme beklenmeli."
+            f"tavana yakın (+%{getiri:.2f}); tepeden yakalanmamak için Al Bölgesine gevşeme beklenmeli."
         )
     elif rsi >= 75 or mfi >= 82:
         karar = "🔴 KAR AL / AŞIRI ALIM"
@@ -2074,7 +2073,7 @@ def hisse_analiz_et(
             "STOP / SAT",
             "İZ SÜREN STOP KIRILDI",
             "SERT DÜŞÜŞ",
-            "GAP / TAVAN RİSKİ",
+            "TAVAN / GERİ ÇEKİLME BEKLE",
             "KAR AL"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
@@ -2172,57 +2171,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
 
     nihai_skor = int(np.clip(skor, 0, 100))
-
-    rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
-    kalite_endeksi = int(
-        round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
-    )
-    if endeks_degisim <= -2.5:
-        kalite_endeksi = max(0, kalite_endeksi - 12)
-    elif endeks_degisim <= -1.5:
-        kalite_endeksi = max(0, kalite_endeksi - 8)
-
-    h_etiket = "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
-    if vade == "Günlük Al-Sat":
-        if tekil_mod:
-            e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
-            e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
-            mtf_ozet = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_etiket}"
-        else:
-            mtf_ozet = f"1G:✅ | 1H:{h_etiket} | ⏳ Ön Eleme"
-    else:
-        mtf_ozet = f"1G:✅ | 1H:{h_etiket}"
-
-    # Karar / Sinyal sütunu Hisse sütununun hemen yanına yerleştirildi
-    sonuc_dict = {
-        "Hisse": temiz,
-        "Karar / Sinyal": karar,
-        "Güncel Fiyat": round(kapanis, 2),
-        "Önceki Fiyat": round(onceki_kapanis, 2),
-        "Günlük (%)": round(getiri, 2),
-        "Kalite Endeksi": kalite_endeksi,
-        "Skor": nihai_skor,
-        "Güven Puanı": guven_puani,
-        "Önerilen Lot": onerilen_lot,
-        "Al Bölgesi": f"{al_alt} - {al_ust}",
-        "Stop-Loss": stop_loss,
-        "İz Süren Stop": iz_suren_stop,
-        "Hedef 1": hedef_1,
-        "Hedef 2": hedef_2,
-        "Risk/Ödül": f"1 : {rr_oran}",
-        "Zaman Dilimi Onay": mtf_ozet,
-        "Sektör Gücü (%)": f"{sektor_kodu}: {sektor_rolatif_guc:+.2f}%",
-        "Uyumsuzluk": uyumsuzluk_durum,
-        "Mum Formasyonu": mum_formasyon,
-        "Sıkışma / Patlama": sikisma_etiket,
-        "Bilanço Durumu": bilanco_durum,
-        "Geçmiş Başarı": karne_ozet,
-        "Ort. Sinyal Getiri (%)": gecmis_getiri,
-        "F/K": fk,
-        "PD/DD": pddd,
-        "ROE (%)": roe,
-        "Borç/Özsermaye (%)": borc_ozsermaye,
-        "Rölatif Güç (%)": round(rolatif_guc, 2),
+(rolatif_guc, 2),
         "Oynaklık (%)": round(oynaklik_yuzde, 2),
         "Trend Gücü (ADX)": round(adx_son, 1),
         "CMF Para Girişi": round(cmf_son, 2),
