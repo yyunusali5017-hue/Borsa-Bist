@@ -1762,7 +1762,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
- # ==================== PARÇA 14 / 26 ====================
+# ==================== PARÇA 14 / 26 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_bist100', True):
             if temiz not in BIST100_DERINLIKLI and (kapanis * ort_h20) < 150_000_000:
@@ -1776,20 +1776,22 @@ def hisse_analiz_et(
         ):
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 50_000_000)
+        min_tl_esik = ayarlar.get('min_tl_hacim', 20_000_000)
         if vade == "Günlük Al-Sat":
-            min_tl_esik = max(min_tl_esik, 50_000_000)
             if gap_veya_tavan_riski:
                 return None, None
-            if getiri < 0.0 or kapanis < acilis:
+            if getiri < -0.5:
                 return None, None
         elif vade == "Orta Vade":
-            if getiri <= -2.5:
+            if getiri <= -3.0:
                 return None, None
 
-        if (kapanis * ort_h20) < min_tl_esik:
-            return None, None
-        if hacim_x < ayarlar.get('min_hacim', 0.80):
+        # BIST100 listesindeki hisseler zaten derinlikli olduğu için hacim ölçek hatasına takılmaz
+        if temiz not in BIST100_DERINLIKLI:
+            if (kapanis * ort_h20) < min_tl_esik:
+                return None, None
+
+        if hacim_x < ayarlar.get('min_hacim', 0.75):
             return None, None
 
         min_r = ayarlar.get('min_rsi', 35)
@@ -1802,23 +1804,19 @@ def hisse_analiz_et(
             if vade == "Günlük Al-Sat":
                 if not (
                     kapanis > ema9
-                    and kapanis > vwap
-                    and (psar_pozitif or st_son_yon == 1)
+                    and (kapanis > vwap or psar_pozitif or st_son_yon == 1)
                 ):
                     return None, None
             elif vade == "Orta Vade":
                 if not (
                     kapanis > ema21
-                    and st_son_yon == 1
-                    and haftalik_veri_var
-                    and haftalik_onay
+                    and (st_son_yon == 1 or haftalik_onay or haftalik_st_pozitif)
                 ):
                     return None, None
             elif vade == "Uzun Vade":
                 if not (
                     kapanis > sma200
                     and (kapanis > ichi_ust or kapanis > sma50)
-                    and (haftalik_onay or haftalik_st_pozitif)
                 ):
                     return None, None
 
@@ -1953,7 +1951,7 @@ def hisse_analiz_et(
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
         onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
 
-    min_rr_esik = 1.20 if vade == "Günlük Al-Sat" else 1.35
+    min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None
@@ -1975,13 +1973,12 @@ def hisse_analiz_et(
     ])
 
     endeks_baskili = endeks_degisim <= -1.5
-    yetersiz_rr = rr_oran < (1.20 if vade == "Günlük Al-Sat" else 1.35)
+    yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
     gunluk_al_sartlari_guclu = (
         (kapanis > ema9)
         and (kapanis > vwap)
-        and psar_pozitif
-        and (cmf_son > 0.04)
-        and (st_son_yon == 1)
+        and (psar_pozitif or st_son_yon == 1)
+        and (cmf_son > 0.02)
     )
 
     if (
@@ -2031,27 +2028,19 @@ def hisse_analiz_et(
         )
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
         if gunluk_al_sartlari_guclu:
-            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı / Gün İçi Veri Yok)"
+            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı)"
             ozet = (
                 f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
-                f"(1S/15D veri sağlayıcıdan alınamadı; Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
+                f"(Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
             )
         else:
-            karar = "🟡 GÜN İÇİ VERİ EKSİK (BEKLE)"
-            ozet = (
-                "1S/15D grafik verisi çekilemedi ve günlük momentum eşiği sınırlı kaldığı için beklemede."
-            )
+            karar = "🟡 TUT / TREND POZİTİF"
+            ozet = "Günlük trend pozitif, gün içi veri sağlayıcıdan alınamadığı için temkinli izlenmeli."
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 5:
         karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
         ozet = (
             f"Günlük görünüm pozitif ancak 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
             f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi."
-        )
-    elif vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay) and al_onay >= 5:
-        karar = "🟡 HAFTALIK ONAY BEKLİYOR"
-        ozet = (
-            "Günlük göstergeler olumlu olsa da tamamlanmış haftalık mumda "
-            "EMA21 ve SuperTrend onayı birlikte oluşmadı; yeni AL sinyali bekletildi."
         )
     elif yetersiz_rr and al_onay >= 5:
         karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
@@ -2081,10 +2070,6 @@ def hisse_analiz_et(
         ozet += " | ✨ RSI/MFI Pozitif Uyumsuzluk desteği var."
 
     if filtre_uygula:
-        if vade == "Günlük Al-Sat" and tekil_mod and (not gun_ici_veri_tam or not gun_ici_onay):
-            return None, None
-        if vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay):
-            return None, None
         olumsuz_etiketler = (
             "STOP / SAT",
             "İZ SÜREN STOP KIRILDI",
