@@ -292,7 +292,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
     except Exception:
         pass
     return None
-# ==================== PARÇA 4 / 26 ====================
+ # ==================== PARÇA 4 / 26 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -339,16 +339,59 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     ).mean()
 
 
-def hesapla_adx(yuksek, 
+def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
+    plus_dm = yuksek.diff()
+    minus_dm = -dusuk.diff()
+    plus_dm = plus_dm.where(
+        (plus_dm > minus_dm) & (plus_dm > 0), 0.0
+    )
     minus_dm = minus_dm.where(
         (minus_dm > plus_dm) & (minus_dm > 0), 0.0
     )
     atr = hesapla_atr(
-        periyot, adjust=False).mean() / atr
+        yuksek, dusuk, kapanis, periyot
+    ).replace(0, 1e-9)
+    plus_di = 100 * (
+        plus_dm.ewm(alpha=1 / periyot, adjust=False).mean() / atr
     )
     minus_di = 100 * (
         minus_dm.ewm(alpha=1 / periyot, adjust=False).mean() / atr
+    )
+    dx_payda = (plus_di + minus_di).replace(0, 1e-9)
+    dx = (abs(plus_di - minus_di) / dx_payda) * 100
+    return dx.ewm(alpha=1 / periyot, adjust=False).mean()
 
+
+def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
+    tipik = (yuksek + dusuk + kapanis) / 3
+    para_akisi = tipik * hacim
+    pozitif = para_akisi.where(tipik > tipik.shift(1), 0.0)
+    negatif = para_akisi.where(tipik < tipik.shift(1), 0.0)
+    poz_top = pozitif.rolling(window=periyot).sum()
+    neg_top = negatif.rolling(window=periyot).sum()
+    oran = poz_top / neg_top.replace(0, 1e-9)
+    return 100 - (100 / (1 + oran))
+
+
+def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
+    tipik = (yuksek + dusuk + kapanis) / 3
+    tp_hacim = tipik * hacim
+    hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
+    return tp_hacim.rolling(window=periyot).sum() / hacim_top
+
+
+def hesapla_seans_vwap(df_intra):
+    """Gün içi (15m/1h) verilerde gerçek seans başından itibaren kümülatif VWAP hesaplar."""
+    tipik = (df_intra["High"] + df_intra["Low"] + df_intra["Close"]) / 3
+    tp_hacim = tipik * df_intra["Volume"]
+    if isinstance(df_intra.index, pd.DatetimeIndex):
+        gun_grup = df_intra.index.date
+        kum_tp = tp_hacim.groupby(gun_grup).cumsum()
+        kum_vol = df_intra["Volume"].groupby(gun_grup).cumsum().replace(0, 1e-9)
+        return kum_tp / kum_vol
+    return hesapla_vwap(
+        df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
+    )
 # ==================== PARÇA 5 / 26 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
