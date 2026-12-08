@@ -1146,15 +1146,10 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
             seans_vwap_son = round(svwap_15m, 2)
         onay_15m = (son_15m >= ema9_15m) and (son_15m >= svwap_15m) and (45 <= rsi_15m <= 78)
 
-    veri_tam = veri_1h_var or veri_15m_var
-    if veri_1h_var and veri_15m_var:
-        tam_onay = onay_1h and onay_15m
-    elif veri_1h_var:
-        tam_onay = onay_1h
-    elif veri_15m_var:
-        tam_onay = onay_15m
-    else:
-        tam_onay = False
+    # Hassas günlük al-sat: iki zaman diliminin verisi de bulunmalı
+    # ve ikisi de aynı anda olumlu sinyal vermeli. Tek periyotla onay verilmez.
+    veri_tam = veri_1h_var and veri_15m_var
+    tam_onay = veri_tam and onay_1h and onay_15m
 
     return (
         tam_onay,
@@ -1789,10 +1784,13 @@ def hisse_analiz_et(
                 ):
                     return None, None
             elif vade == "Orta Vade":
+                # Orta vadede yalnızca tamamlanmış haftalık mumdan gelen
+                # EMA21 + SuperTrend onayı yeterli kabul edilir.
                 if not (
                     kapanis > ema21
                     and st_son_yon == 1
-                    and (haftalik_onay or haftalik_st_pozitif)
+                    and haftalik_veri_var
+                    and haftalik_onay
                 ):
                     return None, None
             elif vade == "Uzun Vade":
@@ -2011,24 +2009,24 @@ def hisse_analiz_et(
             f"Hisse güçlü ancak BIST100 sert satıcılı (%{endeks_degisim:.2f}); "
             "kademeli ve düşük lotla temkinli olunmalı."
         )
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 6:
-        # Gün içi (1h/15m) veri çekilemediğinde günlük indikatörler güçlüyse sinyali engelleme
-        if gunluk_al_sartlari_guclu:
-            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı / Gün İçi Veri Yok)"
-            ozet = (
-                f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
-                f"(1S/15D veri sağlayıcıdan alınamadı; Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
-            )
-        else:
-            karar = "🟡 GÜN İÇİ VERİ EKSİK (BEKLE)"
-            ozet = (
-                "1S/15D grafik verisi çekilemedi ve günlük momentum eşiği sınırlı kaldığı için beklemede."
-            )
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 6:
+    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam:
+        # 15D ve 1S verilerinden biri eksikse AL sinyali kesinlikle üretilmez.
+        karar = "🟡 GÜN İÇİ VERİ EKSİK (BEKLE)"
+        ozet = (
+            "15 dakikalık ve 1 saatlik grafiklerin ikisi birden alınamadı. "
+            "Güvenilir teyit olmadığı için AL sinyali verilmedi."
+        )
+    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay:
         karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
         ozet = (
             f"Günlük görünüm pozitif ancak 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
             f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi."
+        )
+    elif vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay) and al_onay >= 6:
+        karar = "🟡 HAFTALIK ONAY BEKLİYOR"
+        ozet = (
+            "Günlük göstergeler olumlu olsa da tamamlanmış haftalık mumda "
+            "EMA21 ve SuperTrend onayı birlikte oluşmadı; yeni AL sinyali bekletildi."
         )
     elif yetersiz_rr and al_onay >= 6:
         karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
@@ -2058,6 +2056,10 @@ def hisse_analiz_et(
         ozet += " | ✨ RSI/MFI Pozitif Uyumsuzluk desteği var."
 
     if filtre_uygula:
+        if vade == "Günlük Al-Sat" and tekil_mod and (not gun_ici_veri_tam or not gun_ici_onay):
+            return None, None
+        if vade == "Orta Vade" and (not haftalik_veri_var or not haftalik_onay):
+            return None, None
         olumsuz_etiketler = (
             "STOP / SAT",
             "İZ SÜREN STOP KIRILDI",
@@ -2869,7 +2871,11 @@ with sekme1:
                     .reset_index(drop=True)
                 )
 
-                dogrulanacak_sayisi = max(15, maks_aday_sayisi + 5)
+                dogrulanacak_sayisi = (
+                    max(30, maks_aday_sayisi * 5)
+                    if vade_secimi == "Günlük Al-Sat"
+                    else max(15, maks_aday_sayisi + 5)
+                )
                 dogrulanacak_kodlar = set(
                     df_on_eleme.head(dogrulanacak_sayisi)["Hisse"].tolist()
                 )
@@ -2909,7 +2915,9 @@ with sekme1:
                                 continue
                             guncel_sonuclar.append(yeni_bilgi)
                             grafikler.update({sembol_h: yeni_df})
-                    elif not elit_secici_mod:
+                    elif not elit_secici_mod and vade_secimi != "Günlük Al-Sat":
+                        # Günlük al-satta ilk tarama sonucu tek başına yeterli değil;
+                        # doğrulanmamış adayları sonuç listesine eklemeyiz.
                         guncel_sonuclar.append(row.to_dict())
 
                 if not guncel_sonuclar:
@@ -3453,154 +3461,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 ====================
-    col_btn1, col_btn2 = st.columns((1.5, 2.5))
-    with col_btn1:
-        portfoy_vade = st.selectbox(
-            "Teknik Alarm Vadesi",
-            ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
-            index=0,
-            key="portfoy_vade"
-        )
-    with col_btn2:
-        st.write("")
-        st.write("")
-        portfoy_tara = st.button(
-            "🔔 Portföyü Analiz Et & Alarmları Kontrol Et",
-            use_container_width=True,
-            key="portfoy_analiz_btn"
-        )
-
-    if portfoy_tara and not duzenlenen_portfoy.empty:
-        temiz_kayit = duzenlenen_portfoy.copy()
-        for sutun in (
-            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-        ):
-            if sutun in temiz_kayit.columns:
-                temiz_kayit[sutun] = temiz_kayit[
-                    sutun
-                ].apply(lambda x: str(guvenli_sayi(x)))
-        temiz_kayit.to_csv(kayit_dosyasi, index=False)
-        st.session_state.portfoy_df = temiz_kayit
-
-        with st.spinner(
-            "Portföy hisseleri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
-        ):
-            _, temel_veriler = liste_getir()
-            takip_listesi = []
-            alarmlar = []
-            toplam_maliyet_tl = 0.0
-            toplam_guncel_tl = 0.0
-            portfoy_periyot = "2y" if portfoy_vade in ("Orta Vade", "Uzun Vade") else "1y"
-
-            for _, satir in temiz_kayit.iterrows():
-                kod = (
-                    str(satir.get("Hisse", ""))
-                    .strip()
-                    .upper()
-                    .replace(".IS", "")
-                )
-                if not kod or kod in ("NAN", "NONE"):
-                    continue
-
-                lot = guvenli_sayi(satir.get("Lot"))
-                maliyet = guvenli_sayi(satir.get("Maliyet"))
-                hedef_sat = guvenli_sayi(
-                    satir.get("Hedef_Satis")
-                )
-                ozel_stop = guvenli_sayi(
-                    satir.get("Ozel_Stop")
-                )
-
-                sembol_tam = f"{kod}.IS"
-                veri = sembol_verisi_indir(
-                    kod,
-                    period=("5y" if portfoy_vade == "Uzun Vade" else portfoy_periyot)
-                )
-                bilgi, _ = hisse_analiz_et(
-                    sembol_tam,
-                    veri,
-                    temel_veriler,
-                    filtre_uygula=False,
-                    ayarlar={
-                        'vade': portfoy_vade,
-                        'toplam_sermaye': toplam_sermaye_input,
-                        'risk_yuzde': risk_yuzde_input
-                    },
-                    tekil_mod=True,
-                    endeks_degisim=xu_degisim,
-                    sektor_degisimleri=sektor_degisim_haritasi,
-                    api_url=harici_api_url
-                )
-                if bilgi is not None:
-                    fiyat = float(bilgi.get("Güncel Fiyat"))
-                    onceki_f = float(
-                        bilgi.get("Önceki Fiyat")
-                    )
-                    gunluk_yuzde = float(
-                        bilgi.get("Günlük (%)")
-                    )
-                    teknik_stop = float(
-                        bilgi.get("Stop-Loss")
-                    )
-                    iz_stop = float(
-                        bilgi.get("İz Süren Stop")
-                    )
-                    teknik_hedef1 = float(
-                        bilgi.get("Hedef 1")
-                    )
-                    sinyal = bilgi.get("Karar / Sinyal")
-
-                    maliyet_tutar = lot * maliyet
-                    guncel_tutar = lot * fiyat
-                    kz_tl = guncel_tutar - maliyet_tutar
-                    kz_yuzde = (
-                        ((fiyat - maliyet) / maliyet * 100)
-                        if maliyet > 0
-                        else 0.0
-                    )
-
-                    toplam_maliyet_tl += maliyet_tutar
-                    toplam_guncel_tl += guncel_tutar
-                    alarm_durumu = "✅ Normal Seyir"
-                    if ozel_stop > 0 and fiyat <= ozel_stop:
-                        alarm_durumu = (
-                            "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), belirlediğiniz "
-                            f"stop seviyesinin ({ozel_stop} ₺)"
-                            " altına indi!"
-                        )
-                    elif fiyat <= teknik_stop:
-                        alarm_durumu = (
-                            "🛑 TEKNİK STOP-LOSS KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), sabit stop seviyesinin "
-                            f"({teknik_stop} ₺) altında!"
-                        )
-                    elif fiyat <= iz_stop:
-                        alarm_durumu = (
-                            "🟠 İZ SÜREN STOP KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), dinamik iz süren stop "
-                            f"seviyesinin ({iz_stop} ₺) altına sarktı!"
-                        )
-                    elif "STOP / SAT" in sinyal:
-                        alarm_durumu = (
-                            "⚠️ TREND BOZULDU (Stop Yakın)"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Trend zayıfladı "
-                            f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
-                        )
-
-# ==================== PARÇA 26 / 26 ====================
+ # ==================== PARÇA 26 / 26 ====================
                     elif (
                         hedef_sat > 0 and fiyat >= hedef_sat
                     ):
@@ -3759,5 +3620,4 @@ with sekme4:
                 robot_yorumlari_genis_goster(
                     df_portfoy_sonuc,
                     baslik="🤖 Portföy Hisseleri — Genişletilmiş Robot Yorumu ve Kontrol Notları"
-                )
-  
+                )          
