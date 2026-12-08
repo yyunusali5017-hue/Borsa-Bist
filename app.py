@@ -2143,7 +2143,6 @@ def hisse_analiz_et(
         if not haftalik_onay:
             skor = max(skor - 10, 0)
 
-    # Sektör korelasyonu, mum formasyonu ve uyumsuzluk puan etkisi
     if sektor_rolatif_guc >= 1.0:
         skor += 4
     elif sektor_rolatif_guc <= -1.5:
@@ -2164,14 +2163,62 @@ def hisse_analiz_et(
     if getiri <= -3.0 and vade != "Uzun Vade":
         skor = max(skor - 15, 0)
 
-    # Endeks Kalkanı: BIST100 sert satıcılıyken (<= -1.5%) puan kesintisi uygula
     if endeks_degisim <= -2.5:
         skor = max(skor - 18, 0)
     elif endeks_degisim <= -1.5:
         skor = max(skor - 12, 0)
 
     nihai_skor = int(np.clip(skor, 0, 100))
-(rolatif_guc, 2),
+
+    rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
+    kalite_endeksi = int(
+        round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
+    )
+    if endeks_degisim <= -2.5:
+        kalite_endeksi = max(0, kalite_endeksi - 12)
+    elif endeks_degisim <= -1.5:
+        kalite_endeksi = max(0, kalite_endeksi - 8)
+
+    h_etiket = "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
+    if vade == "Günlük Al-Sat":
+        if tekil_mod:
+            e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
+            e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
+            mtf_ozet = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_etiket}"
+        else:
+            mtf_ozet = f"1G:✅ | 1H:{h_etiket} | ⏳ Ön Eleme"
+    else:
+        mtf_ozet = f"1G:✅ | 1H:{h_etiket}"
+
+    sonuc_dict = {
+        "Hisse": temiz,
+        "Karar / Sinyal": karar,
+        "Güncel Fiyat": round(kapanis, 2),
+        "Önceki Fiyat": round(onceki_kapanis, 2),
+        "Günlük (%)": round(getiri, 2),
+        "Kalite Endeksi": kalite_endeksi,
+        "Skor": nihai_skor,
+        "Güven Puanı": guven_puani,
+        "Önerilen Lot": onerilen_lot,
+        "Al Bölgesi": f"{al_alt} - {al_ust}",
+        "Stop-Loss": stop_loss,
+        "İz Süren Stop": iz_suren_stop,
+        "Hedef 1": hedef_1,
+        "Hedef 2": hedef_2,
+        "Risk/Ödül": f"1 : {rr_oran}",
+        "Zaman Dilimi Onay": mtf_ozet,
+        "Sektör Gücü (%)": f"{sektor_kodu}: {sektor_rolatif_guc:+.2f}%",
+        "Uyumsuzluk": uyumsuzluk_durum,
+        "Mum Formasyonu": mum_formasyon,
+        "Sıkışma / Patlama": sikisma_etiket,
+        "Bilanço Durumu": bilanco_durum,
+        "Geçmiş Başarı": karne_ozet,
+        "Ort. Sinyal Getiri (%)": gecmis_getiri,
+        "F/K": fk,
+        "PD/DD": pddd,
+        "ROE (%)": roe,
+        "Borç/Özsermaye (%)": borc_ozsermaye,
+        "Rölatif Güç (%)": round(rolatif_guc, 2),
         "Oynaklık (%)": round(oynaklik_yuzde, 2),
         "Trend Gücü (ADX)": round(adx_son, 1),
         "CMF Para Girişi": round(cmf_son, 2),
@@ -2184,6 +2231,7 @@ def hisse_analiz_et(
     elif kontrol["Kontrol Zekası Puanı"] < 60:
         sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
     return sonuc_dict, df
+
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
