@@ -1786,7 +1786,7 @@ def hisse_analiz_et(
             if getiri <= -3.0:
                 return None, None
 
-        if temiz not in BIST100_DERINLIKLI:
+        if not ayarlar.get('sadece_bist100', True):
             if (kapanis * ort_h20) < min_tl_esik:
                 return None, None
 
@@ -2691,18 +2691,22 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-   # ==================== PARÇA 21 / 26 ====================
+# ==================== PARÇA 21 / 26 ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
         key="tarama_baslat_btn"
     ):
         with st.spinner(
-            "Ünalın BIST Robotu tüm hisseleri gerçekçi backtest, çoklu zaman dilimi, sektör korelasyonu ve Kalite Endeksi ile tarıyor..."
+            "Ünalın BIST Robotu hisseleri gerçekçi backtest, çoklu zaman dilimi, sektör korelasyonu ve Kalite Endeksi ile tarıyor..."
         ):
-            hisseler, temel_veriler = liste_getir()
+            hisseler_tum, temel_veriler = liste_getir()
+            if sadece_bist100:
+                hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
+            else:
+                hisseler = hisseler_tum
+
             toplu_veri = {}
-            # Haftalık mum ısınma süresi için Orta ve Uzun Vadede 2y veri çekilir
             tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
 
             def _grup_indir(grup_listesi):
@@ -2738,12 +2742,19 @@ with sekme1:
                 return yerel
 
             gruplar = [
-                hisseler[slice(i, i + 50)]
-                for i in range(0, len(hisseler), 50)
+                hisseler[slice(i, i + 40)]
+                for i in range(0, len(hisseler), 40)
             ]
-            with ThreadPoolExecutor(max_workers=4) as havuz:
+            with ThreadPoolExecutor(max_workers=3) as havuz:
                 for sonuc_parca in havuz.map(_grup_indir, gruplar):
                     toplu_veri.update(sonuc_parca)
+
+            if not toplu_veri:
+                st.error(
+                    "⚠️ Veri sağlayıcıdan (Yahoo Finance) şu an yanıt alınamadı. "
+                    "Lütfen 15-20 saniye bekleyip tekrar deneyin."
+                )
+                st.stop()
 
             sonuclar, grafikler = list(), {}
             ilerleme = st.progress(0)
@@ -2775,7 +2786,7 @@ with sekme1:
                 except Exception:
                     pass
                 if (
-                    idx_h % 25 == 0
+                    idx_h % 15 == 0
                     or idx_h == len(hisseler) - 1
                 ):
                     ilerleme.progress(
@@ -2795,7 +2806,7 @@ with sekme1:
                 )
 
                 dogrulanacak_sayisi = (
-                    max(30, maks_aday_sayisi * 5)
+                    max(25, maks_aday_sayisi * 4)
                     if vade_secimi == "Günlük Al-Sat"
                     else max(15, maks_aday_sayisi + 5)
                 )
@@ -2819,7 +2830,7 @@ with sekme1:
                     )
 
                 dogrulanmis_harita = {}
-                with ThreadPoolExecutor(max_workers=6) as havuz:
+                with ThreadPoolExecutor(max_workers=5) as havuz:
                     for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(
                         _aday_dogrula, list(dogrulanacak_kodlar)
                     ):
@@ -2839,14 +2850,13 @@ with sekme1:
                             guncel_sonuclar.append(yeni_bilgi)
                             grafikler.update({sembol_h: yeni_df})
                     elif not elit_secici_mod and vade_secimi != "Günlük Al-Sat":
-                        # Günlük al-satta ilk tarama sonucu tek başına yeterli değil;
-                        # doğrulanmamış adayları sonuç listesine eklemeyiz.
                         guncel_sonuclar.append(row.to_dict())
 
                 if not guncel_sonuclar:
                     st.warning(
-                        "Canlı fiyat, çoklu zaman dilimi ve Elit Seçici doğrulama sonrası "
-                        "kriterlere tam uyan hisse bulunamadı."
+                        f"Ön elemeden {len(df_on_eleme)} hisse geçti ancak canlı fiyat ve "
+                        "Elit Seçici doğrulama sonrası kriterlere tam uyan hisse kalmadı. "
+                        "'Elit Seçici Mod' kutucuğunu kapatıp tekrar deneyebilirsiniz."
                     )
                 else:
                     df_sonuc = (
@@ -2862,7 +2872,7 @@ with sekme1:
                     st.success(
                         f"Elit tarama tamamlandı! **{vade_secimi}** "
                         f"kriterlerinden süzülen en kaliteli **{len(df_sonuc)}** "
-                        "hisse listelendi (Karar / Sinyal, Kapanış, Önceki Fiyat ve Günlük % hemen Hisse yanında)."
+                        "hisse listelendi."
                     )
                     st.dataframe(
                         tablo_stil_uygula(
@@ -2916,10 +2926,7 @@ with sekme1:
                         st.pyplot(fig)
             else:
                 st.warning(
-                    "Seçilen elit zırhlı kriterlere tam uyan hisse "
-                    "bulunamadı. Piyasa şartları olgunlaşana kadar nakitte kalabilir "
-                    "veya filtreleri biraz esnetebilirsiniz."
-                )
+                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı. "
   # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
