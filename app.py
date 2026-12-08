@@ -339,59 +339,16 @@ def hesapla_atr(yuksek, dusuk, kapanis, periyot=14):
     ).mean()
 
 
-def hesapla_adx(yuksek, dusuk, kapanis, periyot=14):
-    plus_dm = yuksek.diff()
-    minus_dm = -dusuk.diff()
-    plus_dm = plus_dm.where(
-        (plus_dm > minus_dm) & (plus_dm > 0), 0.0
-    )
+def hesapla_adx(yuksek, 
     minus_dm = minus_dm.where(
         (minus_dm > plus_dm) & (minus_dm > 0), 0.0
     )
     atr = hesapla_atr(
-        yuksek, dusuk, kapanis, periyot
-    ).replace(0, 1e-9)
-    plus_di = 100 * (
-        plus_dm.ewm(alpha=1 / periyot, adjust=False).mean() / atr
+        periyot, adjust=False).mean() / atr
     )
     minus_di = 100 * (
         minus_dm.ewm(alpha=1 / periyot, adjust=False).mean() / atr
-    )
-    dx_payda = (plus_di + minus_di).replace(0, 1e-9)
-    dx = (abs(plus_di - minus_di) / dx_payda) * 100
-    return dx.ewm(alpha=1 / periyot, adjust=False).mean()
 
-
-def hesapla_mfi(yuksek, dusuk, kapanis, hacim, periyot=14):
-    tipik = (yuksek + dusuk + kapanis) / 3
-    para_akisi = tipik * hacim
-    pozitif = para_akisi.where(tipik > tipik.shift(1), 0.0)
-    negatif = para_akisi.where(tipik < tipik.shift(1), 0.0)
-    poz_top = pozitif.rolling(window=periyot).sum()
-    neg_top = negatif.rolling(window=periyot).sum()
-    oran = poz_top / neg_top.replace(0, 1e-9)
-    return 100 - (100 / (1 + oran))
-
-
-def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
-    tipik = (yuksek + dusuk + kapanis) / 3
-    tp_hacim = tipik * hacim
-    hacim_top = hacim.rolling(window=periyot).sum().replace(0, 1e-9)
-    return tp_hacim.rolling(window=periyot).sum() / hacim_top
-
-
-def hesapla_seans_vwap(df_intra):
-    """Gün içi (15m/1h) verilerde gerçek seans başından itibaren kümülatif VWAP hesaplar."""
-    tipik = (df_intra["High"] + df_intra["Low"] + df_intra["Close"]) / 3
-    tp_hacim = tipik * df_intra["Volume"]
-    if isinstance(df_intra.index, pd.DatetimeIndex):
-        gun_grup = df_intra.index.date
-        kum_tp = tp_hacim.groupby(gun_grup).cumsum()
-        kum_vol = df_intra["Volume"].groupby(gun_grup).cumsum().replace(0, 1e-9)
-        return kum_tp / kum_vol
-    return hesapla_vwap(
-        df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
-    )
 # ==================== PARÇA 5 / 26 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -585,9 +542,9 @@ def hesapla_iz_suren_stop(
     yuksek, dusuk, kapanis, st_cizgi, st_yon, vade="Orta Vade"
 ):
     if vade == "Günlük Al-Sat":
-        periyot, atr_carpan = 10, 1.80
+        periyot, atr_carpan = 8, 1.50
     elif vade == "Orta Vade":
-        periyot, atr_carpan = 22, 2.30
+        periyot, atr_carpan = 20, 2.10
     else:
         periyot, atr_carpan = 35, 3.00
 
@@ -613,39 +570,61 @@ def hesapla_iz_suren_stop(
     return pd.Series(iz_stop, index=kapanis.index)
 
 
-def hesapla_fibonacci_ve_pivot(yuksek, dusuk, kapanis, periyot=60):
-    tepe = float(yuksek.tail(periyot).max())
-    dip = float(dusuk.tail(periyot).min())
-    fark = tepe - dip
-    fib_618 = tepe - (0.618 * fark)
-    fib_382 = tepe - (0.382 * fark)
+def hesapla_piyasa_yapisi_ve_hedefler(yuksek, dusuk, kapanis, periyot=60):
+    """
+    Gerçek Swing Dip/Tepe noktalarını, Fibonacci Uzatma (1.272 / 1.618)
+    ve Klasik Pivot seviyelerini birlikte hesaplar.
+    """
+    son_yuk = yuksek.tail(periyot)
+    son_dus = dusuk.tail(periyot)
+    tepe = float(son_yuk.max())
+    dip = float(son_dus.min())
+    fark = max(tepe - dip, 0.01)
+
+    fib_618_destek = tepe - (0.618 * fark)
+    fib_ext_1272 = dip + (1.272 * fark)
+    fib_ext_1618 = dip + (1.618 * fark)
+
+    swing_dip = float(dusuk.iloc[-13:-1].min()) if len(dusuk) >= 14 else dip
+    swing_tepe = float(yuksek.iloc[-13:-1].max()) if len(yuksek) >= 14 else tepe
 
     son_y = float(yuksek.iloc[-2])
     son_d = float(dusuk.iloc[-2])
     son_k = float(kapanis.iloc[-2])
-    pivot = (son_y + son_d + son_k) / 3
-    r1 = (2 * pivot) - son_d
-    s1 = (2 * pivot) - son_y
-    return dip, fib_618, fib_382, tepe, r1, s1
-  # ==================== PARÇA 7 / 26 ====================
+    pivot = (son_y + son_d + son_k) / 3.0
+    r1 = (2.0 * pivot) - son_d
+    r2 = pivot + (son_y - son_d)
+    s1 = (2.0 * pivot) - son_y
+
+    return {
+        "dip": dip,
+        "tepe": tepe,
+        "fib_618_destek": fib_618_destek,
+        "fib_ext_1272": fib_ext_1272,
+        "fib_ext_1618": fib_ext_1618,
+        "swing_dip": swing_dip,
+        "swing_tepe": swing_tepe,
+        "r1": r1,
+        "r2": r2,
+        "s1": s1
+    } 
+# ==================== PARÇA 7 / 26 ====================
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     """
-    Güncellenmiş Gerçekçi Backtest Motoru:
-    - Günlük Al-Sat için seans içi VWAP sapmasını dengelemek adına daha sıkı
-      kısa periyotlu VWAP(5), hacim artışı ve BIST gerçekçi komisyon+kayma (%0.55) uygular.
-    - Ertesi iş gününün AÇILIŞ fiyatından (Open[i+1]) işleme girer ve %4.0+ gap varsa pas geçer.
+    Yeni Piyasa Yapısı (Swing Dip, Pivot ve ADX Uyumlu Hedef) kurallarıyla
+    birebir uyumlu gerçekçi geçmiş performans (Backtest) motoru.
     """
     if len(df) < 105:
         return 0, 0.0, 0.0, "Yetersiz Veri", 35
 
     if vade == "Günlük Al-Sat":
-        tutma_gun, atr_stop_c, atr_hedef_c = 3, 1.15, 1.55
+        tutma_gun = 3
         etkin_maliyet = max(komisyon_yuzde, 0.55)
     elif vade == "Orta Vade":
-        tutma_gun, atr_stop_c, atr_hedef_c = 15, 1.65, 2.55
+        tutma_gun = 12
         etkin_maliyet = komisyon_yuzde
     else:
-        tutma_gun, atr_stop_c, atr_hedef_c = 30, 2.20, 3.60
+        tutma_gun = 30
         etkin_maliyet = komisyon_yuzde
 
     acilis = df["Open"].to_numpy()
@@ -663,6 +642,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
         df["High"], df["Low"], df["Close"], df["Volume"], periyot=5
     ).to_numpy()
     ort_vol_20 = pd.Series(vol).rolling(20).mean().to_numpy()
+    swing_dip_seri = pd.Series(dus).rolling(12).min().shift(1).to_numpy()
     psar = df["PSAR"].to_numpy()
     ema9 = df["EMA9"].to_numpy()
     ema21 = df["EMA21"].to_numpy()
@@ -730,8 +710,27 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
             continue
 
         son_sinyal_idx = i
-        hedef = giris + (atr[i] * atr_hedef_c)
-        stop = giris - (atr[i] * atr_stop_c)
+        s_dip = float(swing_dip_seri[i]) if np.isfinite(swing_dip_seri[i]) else (giris - atr[i] * 1.5)
+
+        if vade == "Günlük Al-Sat":
+            hedef_carpan = 1.35 if adx[i] < 22 else 1.65
+            hedef = giris + (atr[i] * hedef_carpan)
+            atr_st = giris - (atr[i] * 1.20)
+            yap_st = s_dip * 0.995 if s_dip < giris else atr_st
+            stop = max(atr_st, yap_st)
+            if (giris - stop) < (atr[i] * 0.85):
+                stop = giris - (atr[i] * 0.95)
+        elif vade == "Orta Vade":
+            hedef_carpan = 1.85 if adx[i] < 22 else 2.25
+            hedef = giris + (atr[i] * hedef_carpan)
+            atr_st = giris - (atr[i] * 1.60)
+            yap_st = s_dip * 0.985 if s_dip < giris else atr_st
+            stop = max(atr_st, yap_st)
+            if (giris - stop) < (atr[i] * 1.15):
+                stop = giris - (atr[i] * 1.35)
+        else:
+            hedef = giris + (atr[i] * 3.60)
+            stop = giris - (atr[i] * 2.20)
 
         sonuc_bulundu = False
         net_g = 0.0
@@ -1587,7 +1586,6 @@ def hisse_analiz_et(
     onceki_acilis = float(df.get("Open").iat[-2])
     onceki_kapanis_mum = float(df.get("Close").iat[-2])
 
-    # Boğa Yutan (Bullish Engulfing) ve Çekiç (Hammer) Mum Formasyonları
     boga_yutan = (
         (onceki_kapanis_mum < onceki_acilis)
         and (kapanis > acilis)
@@ -1682,11 +1680,19 @@ def hisse_analiz_et(
     else:
         bilanco_durum = "🟡 Normal Bilanço"
 
-    _, fib_618, fib_382, fib_tepe, piv_r1, piv_s1 = (
-        hesapla_fibonacci_ve_pivot(
-            df.get("High"), df.get("Low"), df.get("Close"), 60
-        )
+    yapi = hesapla_piyasa_yapisi_ve_hedefler(
+        df.get("High"), df.get("Low"), df.get("Close"), 60
     )
+    fib_618 = yapi["fib_618_destek"]
+    fib_tepe = yapi["tepe"]
+    piv_r1 = yapi["r1"]
+    piv_r2 = yapi["r2"]
+    piv_s1 = yapi["s1"]
+    swing_dip = yapi["swing_dip"]
+    swing_tepe = yapi["swing_tepe"]
+    fib_ext_1272 = yapi["fib_ext_1272"]
+    fib_ext_1618 = yapi["fib_ext_1618"]
+
     direnc_mesafe_yuzde = (
         ((fib_tepe - kapanis) / kapanis) * 100
         if (fib_tepe > kapanis and kapanis > 0)
@@ -1782,33 +1788,91 @@ def hisse_analiz_et(
     aktif_vwap = seans_vwap_son if seans_vwap_son > 0 else vwap
 
     if vade == "Günlük Al-Sat":
-        al_alt = round(min(ema9, aktif_vwap) * 0.995, 2)
-        al_ust = round(max(ema9, kapanis) * 1.003, 2)
+        destek_taban = min(ema9, aktif_vwap)
+        al_alt = round(destek_taban * 0.996, 2)
+        al_ust = round(min(kapanis, destek_taban + (atr * 0.35)), 2)
+        if al_ust <= al_alt:
+            al_ust = round(kapanis * 1.002, 2)
+
+        atr_stop_g = kapanis - (atr * 1.20)
+        yapisal_stop_g = swing_dip * 0.995 if swing_dip < kapanis else atr_stop_g
         stop_loss = round(
-            max(kapanis - (atr * 1.30), piv_s1 * 0.995)
-            if piv_s1 < kapanis else kapanis - (atr * 1.30), 2
+            max(
+                atr_stop_g,
+                yapisal_stop_g,
+                piv_s1 * 0.995 if piv_s1 < kapanis else atr_stop_g
+            ),
+            2
         )
-        hedef_1 = round(
-            max(kapanis + (atr * 1.75), piv_r1)
-            if piv_r1 > kapanis else kapanis + (atr * 1.75), 2
-        )
-        hedef_2 = round(max(bbu, kapanis + (atr * 2.50)), 2)
+        if (kapanis - stop_loss) < (atr * 0.85):
+            stop_loss = round(kapanis - (atr * 0.95), 2)
+
+        if adx_son < 22:
+            h1_ham = (
+                min(piv_r1, kapanis + (atr * 1.45))
+                if piv_r1 > kapanis
+                else (kapanis + atr * 1.35)
+            )
+            h2_ham = max(bbu, kapanis + (atr * 2.00))
+        else:
+            h1_ham = (
+                max(piv_r1, kapanis + (atr * 1.65))
+                if piv_r1 > kapanis
+                else (kapanis + atr * 1.65)
+            )
+            h2_ham = (
+                max(piv_r2, bbu, kapanis + (atr * 2.45))
+                if piv_r2 > h1_ham
+                else max(bbu, kapanis + (atr * 2.45))
+            )
+
+        hedef_1 = round(h1_ham, 2)
+        hedef_2 = round(max(h2_ham, hedef_1 + (atr * 0.60)), 2)
+
     elif vade == "Orta Vade":
-        al_alt = round(min(ema21, sma50) * 0.99, 2)
-        al_ust = round(kapanis + (atr * 0.4), 2)
-        atr_stop = kapanis - (atr * 1.65)
-        stop_loss = round(
-            max(atr_stop, fib_618 * 0.99) if fib_618 < kapanis else atr_stop, 2
+        ort_destek = (
+            max(ema21, sma50)
+            if kapanis > max(ema21, sma50)
+            else min(ema21, sma50)
         )
-        atr_h1 = kapanis + (atr * 2.55)
-        fibo_h1 = fib_382 if (kapanis < fib_382 < kapanis * 1.35) else atr_h1
-        hedef_1 = round(max(atr_h1, fibo_h1), 2)
-        fibo_h2 = (
-            fib_tepe
-            if (kapanis < fib_tepe < kapanis * 1.65)
-            else (kapanis + atr * 3.8)
-        )
-        hedef_2 = round(max(bbu, fibo_h2, kapanis + (atr * 3.6)), 2)
+        al_alt = round(ort_destek * 0.985, 2)
+        al_ust = round(min(kapanis * 1.005, ort_destek + (atr * 0.55)), 2)
+        if al_ust <= al_alt:
+            al_ust = round(kapanis * 1.005, 2)
+
+        atr_stop_o = kapanis - (atr * 1.60)
+        yapisal_stop_o = swing_dip * 0.985 if swing_dip < kapanis else atr_stop_o
+        fibo_stop_o = fib_618 * 0.985 if fib_618 < kapanis else atr_stop_o
+        stop_loss = round(max(atr_stop_o, min(yapisal_stop_o, fibo_stop_o)), 2)
+        if (kapanis - stop_loss) < (atr * 1.15):
+            stop_loss = round(kapanis - (atr * 1.35), 2)
+
+        zirve_kirildi = kapanis >= (fib_tepe * 0.98)
+        if zirve_kirildi:
+            h1_orta = (
+                fib_ext_1272
+                if fib_ext_1272 > kapanis
+                else (kapanis + atr * 2.30)
+            )
+            h2_orta = (
+                fib_ext_1618
+                if fib_ext_1618 > h1_orta
+                else (kapanis + atr * 3.50)
+            )
+        else:
+            h1_orta = (
+                fib_tepe
+                if (kapanis < fib_tepe <= kapanis + atr * 2.8)
+                else (kapanis + atr * 2.20)
+            )
+            h2_orta = max(fib_ext_1272, bbu, kapanis + (atr * 3.40))
+
+        if adx_son < 22:
+            h1_orta = min(h1_orta, max(bbu, kapanis + atr * 1.85))
+
+        hedef_1 = round(h1_orta, 2)
+        hedef_2 = round(max(h2_orta, hedef_1 + (atr * 1.0)), 2)
+
     else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
         al_ust = round(kapanis + (atr * 0.6), 2)
@@ -1820,12 +1884,10 @@ def hisse_analiz_et(
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
 
-    # Dinamik Pozisyon Büyüklüğü (Risk Yönetimi) Hesaplayıcı
     toplam_sermaye = float(ayarlar.get('toplam_sermaye', 100000.0))
     risk_yuzde = float(ayarlar.get('risk_yuzde', 1.5))
     risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
     onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if kapanis > stop_loss else 0
-    # Tek pozisyonda toplam sermayenin %30'unu aşmayacak güvenlik tavanı
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
         onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
 
@@ -1833,6 +1895,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None
+
 # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
