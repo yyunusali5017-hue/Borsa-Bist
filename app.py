@@ -1985,7 +1985,7 @@ def hisse_analiz_et(
 
     endeks_baskili = endeks_degisim <= -1.5
     yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
-    zayif_gecmis_riski = bool(gecmis_adet >= 3 and gecmis_oran < 25.0)
+    zayif_gecmis_riski = bool(gecmis_adet >= 3 and gecmis_oran < 35.0)
     gunluk_al_sartlari_guclu = (
         (kapanis > ema9)
         and (kapanis > vwap)
@@ -2180,10 +2180,11 @@ def hisse_analiz_et(
         if not haftalik_onay:
             skor = max(skor - 10, 0)
 
-    if sektor_rolatif_guc >= 1.0:
-        skor += 4
-    elif sektor_rolatif_guc <= -1.5:
-        skor = max(skor - 4, 0)
+    if sektor_degisim != 0.0:
+        if sektor_rolatif_guc >= 1.0:
+            skor += 4
+        elif sektor_rolatif_guc <= -1.5:
+            skor = max(skor - 4, 0)
 
     if mum_formasyon != "Standart":
         skor += 4
@@ -2227,6 +2228,12 @@ def hisse_analiz_et(
     else:
         mtf_ozet = f"1G:✅ | 1H:{h_etiket}"
 
+    sektor_gucu_metin = (
+        f"{sektor_kodu}: {sektor_rolatif_guc:+.2f}%"
+        if sektor_degisim != 0.0
+        else f"{sektor_kodu}: Veri Yok"
+    )
+
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
@@ -2245,7 +2252,7 @@ def hisse_analiz_et(
         "Hedef 2": hedef_2,
         "Risk/Ödül": f"1 : {rr_oran}",
         "Zaman Dilimi Onay": mtf_ozet,
-        "Sektör Gücü (%)": f"{sektor_kodu}: {sektor_rolatif_guc:+.2f}%",
+        "Sektör Gücü (%)": sektor_gucu_metin,
         "Uyumsuzluk": uyumsuzluk_durum,
         "Mum Formasyonu": mum_formasyon,
         "Sıkışma / Patlama": sikisma_etiket,
@@ -2264,10 +2271,18 @@ def hisse_analiz_et(
     }
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
     sonuc_dict.update(kontrol)
+
     if kontrol["Kontrol Zekası Puanı"] < 45:
         sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.80))
+        if "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
+            sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Kontrol Uyarılı)"
+            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı onay vermediği için temkinli sınıfa alındı."
     elif kontrol["Kontrol Zekası Puanı"] < 60:
         sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
+
+    if "Negatif Uyumsuzluk" in uyumsuzluk_durum and "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
+        sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
+
     return sonuc_dict, df
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
