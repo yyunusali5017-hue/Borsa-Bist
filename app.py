@@ -1913,7 +1913,6 @@ def hisse_analiz_et(
         hedef_1 = round(kapanis + (atr * 3.6), 2)
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.2)), 2)
 
-    # İz süren stop hiçbir zaman sabit Stop-Loss seviyesinin altında kalamaz
     if kapanis > stop_loss:
         iz_suren_stop = round(max(iz_suren_stop, stop_loss + (atr * 0.25)), 2)
 
@@ -2048,7 +2047,6 @@ def hisse_analiz_et(
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
 
-    # Olumsuz / Bekle sinyallerinde alım lotunu sıfırla ve al bölgesini kapat
     alim_uygun_degil_etiketleri = (
         "STOP / SAT", "İZ SÜREN STOP KIRILDI", "SERT DÜŞÜŞ",
         "KAR AL", "İZLE / NÖTR", "ZAYIF KIRILIM", "DİRENÇTE"
@@ -2059,7 +2057,6 @@ def hisse_analiz_et(
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
-    # İz süren stop yalnızca fiyat gerçekten bu seviyenin altındaysa "Kırıldı" yazar
     if kapanis < iz_suren_stop:
         iz_suren_stop_metin = f"Kırıldı ({iz_suren_stop} ₺)"
     else:
