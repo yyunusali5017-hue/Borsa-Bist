@@ -2694,239 +2694,114 @@ with sekme1:
         'risk_yuzde': risk_yuzde_input
     } 
 # ==================== PARÇA 21 / 26 ====================
-    if st.button(
-        "🚀 Elit Piyasa Taramasını Başlat",
-        use_container_width=True,
-        key="tarama_baslat_btn"
-    ):
-        with st.spinner(
-            "Ünalın BIST Robotu hisseleri canlı veri ve Kalite Endeksi ile tarıyor..."
-        ):
-            hisseler_tum, temel_veriler = liste_getir()
-            if sadece_bist100:
-                hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
-            else:
-                hisseler = hisseler_tum
-
-            toplu_veri = {}
-            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
-
-            def _grup_indir(grup_listesi):
-                yerel = {}
-                try:
-                    veri = yf.download(
-                        grup_listesi,
-                        period=tarama_periyot,
-                        group_by="ticker",
-                        auto_adjust=True,
-                        progress=False,
-                        threads=True
-                    )
-                    if veri is None or veri.empty:
-                        return yerel
-                    for s in grup_listesi:
+    @st.cache_data(ttl=300, show_spinner=False)
+    def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
+        sonuc_sozluk = {}
+        liste = list(hisse_listesi_tuple)
+        for i in range(0, len(liste), 60):
+            paket = liste[i:i + 60]
+            try:
+                veri = yf.download(
+                    paket, period=periyot, group_by="ticker",
+                    auto_adjust=True, progress=False, threads=True, timeout=15
+                )
+                if veri is not None and not veri.empty:
+                    for s in paket:
                         try:
-                            if len(grup_listesi) == 1:
-                                deger = veri.copy()
-                            elif isinstance(veri.columns, pd.MultiIndex):
-                                if s in veri.columns.get_level_values(0):
-                                    deger = veri[s].copy()
-                                else:
-                                    deger = None
+                            if len(paket) == 1:
+                                d = veri.copy()
+                            elif isinstance(veri.columns, pd.MultiIndex) and s in veri.columns.get_level_values(0):
+                                d = veri[s].copy()
                             else:
-                                deger = veri.get(s)
-                            if deger is not None and not deger.empty:
-                                yerel[s] = deger
+                                d = None
+                            if d is not None and not d.dropna(subset=["Close"]).empty:
+                                sonuc_sozluk[s] = d
                         except Exception:
                             pass
-                except Exception:
-                    pass
-                return yerel
+            except Exception:
+                pass
+        return sonuc_sozluk
 
-            gruplar = [
-                hisseler[slice(i, i + 50)]
-                for i in range(0, len(hisseler), 50)
-            ]
-            with ThreadPoolExecutor(max_workers=3) as havuz:
-                for sonuc_parca in havuz.map(_grup_indir, gruplar):
-                    toplu_veri.update(sonuc_parca)
+    if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
+        with st.spinner("Piyasa verileri çekiliyor ve analiz ediliyor (İlk tarama ~20 sn sürer)..."):
+            hisseler_tum, temel_veriler = liste_getir()
+            hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
+            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
+
+            toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), tarama_periyot)
 
             if not toplu_veri:
-                st.error(
-                    "⚠️ Veri sağlayıcıdan (Yahoo Finance) şu an yanıt alınamadı. "
-                    "Lütfen 15-20 saniye bekleyip tekrar deneyin."
-                )
+                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sağ üst menüden (⋮ -> Reboot app) uygulamayı yenileyip tekrar deneyin.")
                 st.stop()
 
             on_eleme_ayarlari = ayarlar_sozluk.copy()
             on_eleme_ayarlari['min_hacim'] = 0.0
 
-            sonuclar, grafikler = list(), {}
-            ilerleme = st.progress(0)
-
-            for idx_h, sembol in enumerate(hisseler):
+            sonuclar, grafikler = [], {}
+            for sembol in hisseler:
+                if sembol not in toplu_veri:
+                    continue
                 try:
                     satir_bilgi, islenmis_df = hisse_analiz_et(
-                        sembol,
-                        toplu_veri.get(sembol),
-                        temel_veriler,
-                        filtre_uygula=True,
-                        ayarlar=on_eleme_ayarlari,
-                        tekil_mod=False,
-                        endeks_degisim=xu_degisim,
-                        sektor_degisimleri=sektor_degisim_haritasi,
-                        api_url=harici_api_url
+                        sembol, toplu_veri[sembol], temel_veriler,
+                        filtre_uygula=True, ayarlar=on_eleme_ayarlari, tekil_mod=False,
+                        endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
-                        sinyal_txt = satir_bilgi.get(
-                            "Karar / Sinyal", ""
-                        )
-                        if (
-                            sadece_al_bolgesi
-                            and "GÜÇLÜ AL" not in sinyal_txt
-                        ):
+                        if sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Karar / Sinyal", ""):
                             continue
                         sonuclar.append(satir_bilgi)
-                        grafikler.update({sembol: islenmis_df})
+                        grafikler[sembol] = islenmis_df
                 except Exception:
                     pass
-                if (
-                    idx_h % 15 == 0
-                    or idx_h == len(hisseler) - 1
-                ):
-                    ilerleme.progress(
-                        (idx_h + 1) / len(hisseler)
-                    )
 
-            ilerleme.empty()
             if sonuclar:
-                df_on_eleme = (
-                    pd.DataFrame(sonuclar)
-                    .sort_values(
-                        by=["Kalite Endeksi", "Güven Puanı", "Skor"],
-                        ascending=[False, False, False]
-                    )
-                    .reset_index(drop=True)
-                )
+                df_on_eleme = pd.DataFrame(sonuclar).sort_values(
+                    by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                ).reset_index(drop=True)
 
-                ust_adaylar = df_on_eleme.head(max(40, maks_aday_sayisi * 3))["Hisse"].tolist()
-                bist100_adaylar = df_on_eleme[
-                    df_on_eleme["Hisse"].isin(BIST100_DERINLIKLI)
-                ].head(30)["Hisse"].tolist()
-                dogrulanacak_kodlar = set(ust_adaylar + bist100_adaylar)
-
-                guncel_sonuclar = []
+                dogrulanacak_kodlar = df_on_eleme.head(25)["Hisse"].tolist()
 
                 def _aday_dogrula(kod_h):
                     sembol_h = f"{kod_h}.IS"
                     return sembol_h, hisse_analiz_et(
-                        sembol_h,
-                        toplu_veri.get(sembol_h),
-                        temel_veriler,
-                        filtre_uygula=True,
-                        ayarlar=ayarlar_sozluk,
-                        tekil_mod=True,
-                        endeks_degisim=xu_degisim,
-                        sektor_degisimleri=sektor_degisim_haritasi,
-                        api_url=harici_api_url
+                        sembol_h, toplu_veri.get(sembol_h), temel_veriler,
+                        filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=True,
+                        endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
                     )
 
-                dogrulanmis_harita = {}
-                with ThreadPoolExecutor(max_workers=5) as havuz:
-                    for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(
-                        _aday_dogrula, list(dogrulanacak_kodlar)
-                    ):
-                        dogrulanmis_harita[sembol_h] = (yeni_bilgi, yeni_df)
-
-                for _, row in df_on_eleme.iterrows():
-                    kod_h = row["Hisse"]
-                    if kod_h in dogrulanacak_kodlar:
-                        sembol_h = f"{kod_h}.IS"
-                        yeni_bilgi, yeni_df = dogrulanmis_harita.get(
-                            sembol_h, (None, None)
-                        )
+                guncel_sonuclar = []
+                with ThreadPoolExecutor(max_workers=2) as havuz:
+                    for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(_aday_dogrula, dogrulanacak_kodlar):
                         if yeni_bilgi is not None:
-                            sinyal_yeni = yeni_bilgi.get("Karar / Sinyal", "")
-                            if sadece_al_bolgesi and "GÜÇLÜ AL" not in sinyal_yeni:
+                            if sadece_al_bolgesi and "GÜÇLÜ AL" not in yeni_bilgi.get("Karar / Sinyal", ""):
                                 continue
                             guncel_sonuclar.append(yeni_bilgi)
-                            grafikler.update({sembol_h: yeni_df})
-                    elif not elit_secici_mod and vade_secimi != "Günlük Al-Sat":
-                        guncel_sonuclar.append(row.to_dict())
+                            grafikler[sembol_h] = yeni_df
 
                 if not guncel_sonuclar:
-                    st.warning(
-                        f"İndirilen {len(toplu_veri)} hisseden {len(df_on_eleme)} tanesi ön elemeyi geçti "
-                        "ancak canlı fiyat ve hacim doğrulaması sonrası kriterlere tam uyan kalmadı."
-                    )
+                    st.warning(f"Taranan {len(toplu_veri)} hisseden {len(df_on_eleme)} aday ön elemeyi geçti ancak canlı fiyat/hacim şartına uyan kalmadı. Minimum Hacim Artışını 0.50 yapıp tekrar deneyin.")
                 else:
-                    df_sonuc = (
-                        pd.DataFrame(guncel_sonuclar)
-                        .sort_values(
-                            by=["Kalite Endeksi", "Güven Puanı", "Skor"],
-                            ascending=[False, False, False]
-                        )
-                        .head(maks_aday_sayisi)
-                        .reset_index(drop=True)
-                    )
+                    df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
+                        by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                    ).head(maks_aday_sayisi).reset_index(drop=True)
 
-                    st.success(
-                        f"Elit tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** "
-                        f"kriterlerinden süzülen en kaliteli **{len(df_sonuc)}** "
-                        "hisse listelendi."
-                    )
-                    st.dataframe(
-                        tablo_stil_uygula(
-                            df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]
-                        ),
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config=sutun_ayarlari_getir()
-                    )
-
-                    robot_yorumlari_genis_goster(
-                        df_sonuc,
-                        baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları"
-                    )
+                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
+                    st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
+                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
 
                     buffer = io.BytesIO()
-                    with pd.ExcelWriter(
-                        buffer, engine='openpyxl'
-                    ) as writer:
-                        tablo_sutun_sirala(df_sonuc).to_excel(
-                            writer,
-                            index=False,
-                            sheet_name='BIST_Elit_Tarama'
-                        )
-                    st.download_button(
-                        "📥 Excel Olarak İndir",
-                        data=buffer.getvalue(),
-                        file_name="unalin_bist_robotu_pro_v4_tarama.xlsx",
-                        mime=(
-                            "application/vnd.openxmlformats-"
-                            "officedocument.spreadsheetml.sheet"
-                        ),
-                        key="tarama_excel_btn"
-                    )
+                    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                        tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
+                    st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
 
                     adet = min(grafik_sayisi, len(df_sonuc))
-                    st.subheader(
-                        f"📊 En Yüksek Kalite Endeksli İlk {adet} "
-                        "Hisse Grafiği"
-                    )
-                    for idx, satir in df_sonuc.head(
-                        grafik_sayisi
-                    ).iterrows():
+                    st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
+                    for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
                         sembol_tam = f"{satir.get('Hisse')}.IS"
-                        fig = grafik_ciz(
-                            sembol_tam,
-                            grafikler.get(sembol_tam),
-                            satir,
-                            idx + 1
-                        )
-                        st.pyplot(fig)
+                        st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
             else:
-                st.warning(f"İndirilen {len(toplu_veri)} hisseden ön elemeye uyan aday çıkmadı.")
+                st.warning(f"İndirilen {len(toplu_veri)} hisseden ön elemeye uyan aday çıkmadı. Endeks satıcılıysa vade veya RSI ayarlarını esnetin.")
 # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
