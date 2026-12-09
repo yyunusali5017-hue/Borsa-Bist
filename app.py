@@ -2487,47 +2487,95 @@ def tablo_stil_uygula(df, yuzde_sutunlar=None):
         ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 ====================
-def sutun_ayarlari_getir():
-    return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width="small", pinned=False),
-        "Hisse": st.column_config.TextColumn("Hisse", width="small", pinned=True),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width="medium"),
-        "Güncel Fiyat": st.column_config.NumberColumn("Kapanış / Güncel", format="%.2f ₺"),
-        "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%"),
-        "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
-        "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
-        "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
-        "Kalite Endeksi": st.column_config.ProgressColumn("🏆 Kalite Endeksi", min_value=0, max_value=100, format="%d"),
-        "Skor": st.column_config.ProgressColumn("Teknik/Temel Skor", min_value=0, max_value=100, format="%d"),
-        "Güven Puanı": st.column_config.ProgressColumn("Güven Puanı", min_value=0, max_value=100, format="%d"),
-        "Zaman Dilimi Onay": st.column_config.TextColumn("Çoklu Zaman Dilimi", width="small"),
-        "Sektör Gücü (%)": st.column_config.TextColumn("Sektör Göreli Güç", width="small"),
-        "Uyumsuzluk": st.column_config.TextColumn("RSI/MFI Uyumsuzluk", width="small"),
-        "Mum Formasyonu": st.column_config.TextColumn("Mum Formasyonu", width="small"),
-        "Bilanço Durumu": st.column_config.TextColumn("Bilanço Durumu", width="small"),
-        "Geçmiş Başarı": st.column_config.TextColumn("Geçmiş Başarı & KF", width="medium"),
-        "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn("Ort. Sinyal Getiri (%)", format="%.2f%%"),
-        "F/K": st.column_config.NumberColumn("F/K", format="%.2f"),
-        "PD/DD": st.column_config.NumberColumn("PD/DD", format="%.2f"),
-        "ROE (%)": st.column_config.NumberColumn("ROE (%)", format="%.2f%%"),
-        "Borç/Özsermaye (%)": st.column_config.NumberColumn("Borç/Özsermaye (%)", format="%.2f%%"),
-        "Rölatif Güç (%)": st.column_config.NumberColumn("BIST100 Göreli Güç (%)", format="%.2f%%"),
-        "Oynaklık (%)": st.column_config.NumberColumn("Oynaklık (%)", format="%.2f%%"),
-        "Risk/Ödül": st.column_config.TextColumn("Risk/Ödül", width="small"),
-        "Trend Gücü (ADX)": st.column_config.NumberColumn("Trend Gücü (ADX)", format="%.1f"),
-        "CMF Para Girişi": st.column_config.NumberColumn("CMF Para Girişi", format="%.2f"),
-        "Kâr/Zarar (%)": st.column_config.NumberColumn("Kâr/Zarar (%)", format="%.2f%%"),
-        "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
-        "İz Süren Stop": st.column_config.NumberColumn("İz Süren Stop", format="%.2f ₺"),
-        "Hedef 1": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
-        "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
-    }
+# ==================== PARÇA 18 / 26 ====================
+def tablo_sutun_sirala(df):
+    """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
+    if df is None or df.empty:
+        return df
+    df_kopya = df.copy().reset_index(drop=True)
+    if "Sıra" not in df_kopya.columns:
+        df_kopya.insert(0, "Sıra", range(1, len(df_kopya) + 1))
+
+    oncelikli = [
+        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Önceki Fiyat", "Günlük (%)",
+        "Alarm Durumu", "Kalite Endeksi", "Skor",
+        "Güven Puanı", "Kontrol Zekası Puanı", "Kontrol Zekâsı",
+        "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı",
+        "Önerilen Lot", "Lot", "Maliyet",
+        "Kâr/Zarar (₺)", "Kâr/Zarar (%)", "Al Bölgesi", "Stop-Loss",
+        "İz Süren Stop", "Hedef 1", "Hedef 2", "Risk/Ödül",
+        "Zaman Dilimi Onay", "Sektör Gücü (%)", "Uyumsuzluk",
+        "Mum Formasyonu", "Sıkışma / Patlama", "Bilanço Durumu",
+        "Geçmiş Başarı", "Ort. Sinyal Getiri (%)", "F/K", "PD/DD",
+        "ROE (%)", "Borç/Özsermaye (%)", "Rölatif Güç (%)",
+        "Oynaklık (%)", "Trend Gücü (ADX)", "CMF Para Girişi",
+        "Robot Özeti", "Kontrol Notları"
+    ]
+    mevcut = [c for c in oncelikli if c in df_kopya.columns]
+    diger = [c for c in df_kopya.columns if c not in mevcut]
+    return df_kopya[mevcut + diger]
+
+
+def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum ve Kontrol Notları"):
+    """Tabloya sığmayan uzun robot yorumlarını ve kontrol notlarını tam metin olarak gösterir."""
+    if df_tablo is None or df_tablo.empty:
+        return
+    if "Robot Özeti" not in df_tablo.columns and "Kontrol Notları" not in df_tablo.columns:
+        return
+    with st.expander(baslik, expanded=True):
+        for _, satir in df_tablo.iterrows():
+            hisse = satir.get("Hisse", "-")
+            fiyat = satir.get("Güncel Fiyat", "-")
+            gunluk = satir.get("Günlük (%)", 0.0)
+            sinyal = satir.get("Karar / Sinyal", "-")
+            yorum = satir.get("Robot Özeti", "")
+            k_karar = satir.get("Kontrol Kararı", "")
+            k_not = satir.get("Kontrol Notları", "")
+            uyum = satir.get("Uyumsuzluk", "Yok")
+            formasyon = satir.get("Mum Formasyonu", "Standart")
+            sektor = satir.get("Sektör Gücü (%)", "-")
+            try:
+                g_val = float(gunluk)
+                g_str = f"+%{g_val:.2f}" if g_val > 0 else f"%{g_val:.2f}"
+            except Exception:
+                g_str = str(gunluk)
+
+            st.markdown(f"""
+            <div style="background-color:#1a202c;border-left:4px solid #00e676;padding:10px 14px;border-radius:6px;margin-bottom:8px;">
+                <div style="font-size:1rem;font-weight:700;color:#ffffff;">
+                    📌 {hisse} | {sinyal} | Kapanış: {fiyat} ₺ ({g_str})
+                </div>
+                <div style="color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;">
+                    <b>Robot Özeti:</b> {yorum}
+                </div>
+                <div style="color:#a0aec0;font-size:0.85rem;margin-top:4px;">
+                    <b>Kontrol Zekâsı ({k_karar}):</b> {k_not} | <b>Sektör:</b> {sektor} | <b>Formasyon:</b> {formasyon} | <b>Uyumsuzluk:</b> {uyum}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+
+def tablo_stil_uygula(df, yuzde_sutunlar=None):
+    """Mobilde kaydırma titremesini önlemek için Styler yerine temiz sayısal DataFrame döndürür."""
+    df_temiz = tablo_sutun_sirala(df.copy())
+    iki_hane = (
+        "Önceki Fiyat", "Güncel Fiyat", "Stop-Loss", "İz Süren Stop",
+        "Hedef 1", "Hedef 2", "Maliyet", "Kâr/Zarar (₺)",
+        "CMF Para Girişi", "Oynaklık (%)", "Günlük (%)",
+        "Rölatif Güç (%)", "Kâr/Zarar (%)", "Ort. Sinyal Getiri (%)",
+        "F/K", "PD/DD", "ROE (%)", "Borç/Özsermaye (%)",
+        "Dirence Uzaklık (%)", "Hacim Oranı"
+    )
+    for col in iki_hane:
+        if col in df_temiz.columns:
+            df_temiz[col] = pd.to_numeric(df_temiz[col], errors="coerce").round(2)
+
+    if "Trend Gücü (ADX)" in df_temiz.columns:
+        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(
+            df_temiz["Trend Gücü (ADX)"], errors="coerce"
+        ).round(1)
+
+    return df_temiz
 # ==================== PARÇA 20 / 26 ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
