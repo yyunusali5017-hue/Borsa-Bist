@@ -2844,27 +2844,36 @@ with sekme1:
                 with ThreadPoolExecutor(max_workers=4) as havuz:
                     guncel_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
 
-                df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
-                    by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
-                ).reset_index(drop=True)
+                if sadece_al_bolgesi:
+                    guncel_sonuclar = [
+                        s for s in guncel_sonuclar
+                        if "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", ""))
+                    ]
 
-                st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
-                st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
-                robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
+                if guncel_sonuclar:
+                    df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
+                        by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                    ).reset_index(drop=True)
 
-                buffer = io.BytesIO()
-                with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                    tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
-                st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
+                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
+                    st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
+                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
 
-                adet = min(grafik_sayisi, len(df_sonuc))
-                st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
-                for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-                    sembol_tam = f"{satir.get('Hisse')}.IS"
-                    st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
+                    buffer = io.BytesIO()
+                    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                        tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
+                    st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
+
+                    adet = min(grafik_sayisi, len(df_sonuc))
+                    st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
+                    for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+                        sembol_tam = f"{satir.get('Hisse')}.IS"
+                        st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
+                else:
+                    st.warning("Günlük grafikte aday bulunsa da 15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an bulunmuyor.")
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
-                # ==================== PARÇA 22 / 26 ====================
+# ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
