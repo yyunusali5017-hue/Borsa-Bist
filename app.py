@@ -2710,7 +2710,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 ====================
+ # ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -2740,7 +2740,7 @@ with sekme1:
         return sonuc_sozluk
 
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
-        with st.spinner("Piyasa verileri hızlı motorla taranıyor (~5-8 sn)..."):
+        with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
             tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
@@ -2751,9 +2751,6 @@ with sekme1:
                 st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sağ üst menüden (⋮ -> Reboot app) uygulamayı yenileyip tekrar deneyin.")
                 st.stop()
 
-            on_eleme_ayarlari = ayarlar_sozluk.copy()
-            on_eleme_ayarlari['min_hacim'] = 0.0
-
             sonuclar, grafikler = [], {}
             for sembol in hisseler:
                 if sembol not in toplu_veri:
@@ -2761,7 +2758,7 @@ with sekme1:
                 try:
                     satir_bilgi, islenmis_df = hisse_analiz_et(
                         sembol, toplu_veri[sembol], temel_veriler,
-                        filtre_uygula=True, ayarlar=on_eleme_ayarlari, tekil_mod=False,
+                        filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False,
                         endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
@@ -2775,52 +2772,43 @@ with sekme1:
             if sonuclar:
                 df_on_eleme = pd.DataFrame(sonuclar).sort_values(
                     by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                ).head(maks_aday_sayisi).reset_index(drop=True)
+
+                def _hizli_canli_fiyat_guncelle(satir_dict):
+                    kod_h = satir_dict["Hisse"]
+                    tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
+                    if tr_son and tr_son > 0:
+                        satir_dict["Güncel Fiyat"] = round(float(tr_son), 2)
+                        if tr_onc and tr_onc > 0:
+                            satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
+                            satir_dict["Günlük (%)"] = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
+                    return satir_dict
+
+                aday_listesi = df_on_eleme.to_dict("records")
+                with ThreadPoolExecutor(max_workers=4) as havuz:
+                    guncel_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
+
+                df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
+                    by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
                 ).reset_index(drop=True)
 
-                dogrulama_limiti = min(len(df_on_eleme), maks_aday_sayisi + 5)
-                dogrulanacak_kodlar = df_on_eleme.head(dogrulama_limiti)["Hisse"].tolist()
+                st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
+                st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
+                robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
 
-                def _aday_dogrula(kod_h):
-                    sembol_h = f"{kod_h}.IS"
-                    return sembol_h, hisse_analiz_et(
-                        sembol_h, toplu_veri.get(sembol_h), temel_veriler,
-                        filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=True,
-                        endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
-                    )
+                buffer = io.BytesIO()
+                with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                    tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
+                st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
 
-                guncel_sonuclar = []
-                with ThreadPoolExecutor(max_workers=6) as havuz:
-                    for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(_aday_dogrula, dogrulanacak_kodlar):
-                        if yeni_bilgi is not None:
-                            if sadece_al_bolgesi and "GÜÇLÜ AL" not in yeni_bilgi.get("Karar / Sinyal", ""):
-                                continue
-                            guncel_sonuclar.append(yeni_bilgi)
-                            grafikler[sembol_h] = yeni_df
-
-                if not guncel_sonuclar:
-                    st.warning(f"Taranan {len(toplu_veri)} hisseden {len(df_on_eleme)} aday ön elemeyi geçti ancak canlı fiyat/hacim şartına uyan kalmadı. Minimum Hacim Artışını 0.50 yapıp tekrar deneyin.")
-                else:
-                    df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
-                        by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
-                    ).head(maks_aday_sayisi).reset_index(drop=True)
-
-                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
-                    st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
-                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
-
-                    buffer = io.BytesIO()
-                    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                        tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
-                    st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
-
-                    adet = min(grafik_sayisi, len(df_sonuc))
-                    st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
-                    for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-                        sembol_tam = f"{satir.get('Hisse')}.IS"
-                        st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
+                adet = min(grafik_sayisi, len(df_sonuc))
+                st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
+                for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+                    sembol_tam = f"{satir.get('Hisse')}.IS"
+                    st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
             else:
-                st.warning(f"İndirilen {len(toplu_veri)} hisseden ön elemeye uyan aday çıkmadı. Endeks satıcılıysa vade veya RSI ayarlarını esnetin.")
-                # ==================== PARÇA 22 / 26 ====================
+                st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
+# ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
