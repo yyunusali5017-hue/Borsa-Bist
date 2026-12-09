@@ -1733,35 +1733,6 @@ def hisse_analiz_et(
         and (borc_ozsermaye is None or borc_ozsermaye <= 120.0)
         and (nakit_akisi_pozitif is not False)
     ):
-        bilanco_durum = "✅ Güçlü Bilanço"
-    else:
-        bilanco_durum = "🟡 Normal Bilanço"
-
-    yapi = hesapla_piyasa_yapisi_ve_hedefler(
-        df.get("High"), df.get("Low"), df.get("Close"), 60
-    )
-    fib_618 = yapi["fib_618_destek"]
-    fib_tepe = yapi["tepe"]
-    piv_r1 = yapi["r1"]
-    piv_r2 = yapi["r2"]
-    piv_s1 = yapi["s1"]
-    swing_dip = yapi["swing_dip"]
-    swing_tepe = yapi["swing_tepe"]
-    fib_ext_1272 = yapi["fib_ext_1272"]
-    fib_ext_1618 = yapi["fib_ext_1618"]
-
-    direnc_mesafe_yuzde = (
-        ((fib_tepe - kapanis) / kapanis) * 100
-        if (fib_tepe > kapanis and kapanis > 0)
-        else 99.0
-    )
-    ema21_uzaklik_yuzde = (
-        ((kapanis - ema21) / ema21) * 100
-        if ema21 > 0
-        else 0.0
-    )
-    direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
-    ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
 # ==================== PARÇA 14 / 26 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_bist100', True):
@@ -1848,12 +1819,6 @@ def hisse_analiz_et(
     aktif_vwap = seans_vwap_son if seans_vwap_son > 0 else vwap
 
     if vade == "Günlük Al-Sat":
-        destek_taban = min(ema9, aktif_vwap)
-        al_alt = round(destek_taban * 0.996, 2)
-        al_ust = round(min(kapanis, destek_taban + (atr * 0.35)), 2)
-        if al_ust <= al_alt:
-            al_ust = round(max(al_alt, kapanis) * 1.005, 2)
-
         atr_stop_g = kapanis - (atr * 1.20)
         yapisal_stop_g = swing_dip * 0.995 if swing_dip < kapanis else atr_stop_g
         stop_loss = round(
@@ -1866,6 +1831,12 @@ def hisse_analiz_et(
         )
         if (kapanis - stop_loss) < (atr * 0.85):
             stop_loss = round(kapanis - (atr * 0.95), 2)
+
+        destek_taban = min(ema9, aktif_vwap)
+        al_alt = round(max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2)
+        al_ust = round(min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))), 2)
+        if al_ust <= al_alt:
+            al_ust = round(max(al_alt, kapanis) * 1.005, 2)
 
         if adx_son < 22:
             h1_ham = (
@@ -1890,22 +1861,22 @@ def hisse_analiz_et(
         hedef_2 = round(max(h2_ham, hedef_1 + (atr * 0.60)), 2)
 
     elif vade == "Orta Vade":
-        ort_destek = (
-            max(ema21, sma50)
-            if kapanis > max(ema21, sma50)
-            else min(ema21, sma50)
-        )
-        al_alt = round(ort_destek * 0.985, 2)
-        al_ust = round(min(kapanis * 1.005, ort_destek + (atr * 0.55)), 2)
-        if al_ust <= al_alt:
-            al_ust = round(max(al_alt, kapanis) * 1.008, 2)
-
         atr_stop_o = kapanis - (atr * 1.60)
         yapisal_stop_o = swing_dip * 0.985 if swing_dip < kapanis else atr_stop_o
         fibo_stop_o = fib_618 * 0.985 if fib_618 < kapanis else atr_stop_o
         stop_loss = round(max(atr_stop_o, min(yapisal_stop_o, fibo_stop_o)), 2)
         if (kapanis - stop_loss) < (atr * 1.15):
             stop_loss = round(kapanis - (atr * 1.35), 2)
+
+        ort_destek = (
+            max(ema21, sma50)
+            if kapanis > max(ema21, sma50)
+            else min(ema21, sma50)
+        )
+        al_alt = round(max(ort_destek * 0.985, stop_loss + (atr * 0.50)), 2)
+        al_ust = round(min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))), 2)
+        if al_ust <= al_alt:
+            al_ust = round(max(al_alt, kapanis) * 1.008, 2)
 
         zirve_kirildi = kapanis >= (fib_tepe * 0.98)
         if zirve_kirildi:
@@ -1934,13 +1905,17 @@ def hisse_analiz_et(
         hedef_2 = round(max(h2_orta, hedef_1 + (atr * 1.0)), 2)
 
     else:
-        al_alt = round(max(sma50 * 0.98, sma200), 2)
-        al_ust = round(kapanis + (atr * 0.6), 2)
+        stop_loss = round(kapanis - (atr * 2.2), 2)
+        al_alt = round(max(sma50 * 0.98, sma200, stop_loss + (atr * 0.70)), 2)
+        al_ust = round(max(al_alt + (atr * 0.50), kapanis + (atr * 0.6)), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.01, 2)
-        stop_loss = round(kapanis - (atr * 2.2), 2)
         hedef_1 = round(kapanis + (atr * 3.6), 2)
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.2)), 2)
+
+    # İz süren stop hiçbir zaman sabit Stop-Loss seviyesinin altında kalamaz
+    if kapanis > stop_loss:
+        iz_suren_stop = round(max(iz_suren_stop, stop_loss + (atr * 0.25)), 2)
 
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
@@ -2084,8 +2059,8 @@ def hisse_analiz_et(
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
-    # İz süren stop fiyatın üstünde kaldıysa uyarı ver (kırıldığını belirt)
-    if kapanis < iz_suren_stop or st_son_yon == -1:
+    # İz süren stop yalnızca fiyat gerçekten bu seviyenin altındaysa "Kırıldı" yazar
+    if kapanis < iz_suren_stop:
         iz_suren_stop_metin = f"Kırıldı ({iz_suren_stop} ₺)"
     else:
         iz_suren_stop_metin = f"{iz_suren_stop} ₺"
