@@ -2698,7 +2698,7 @@ with sekme1:
         key="tarama_baslat_btn"
     ):
         with st.spinner(
-            "Ünalın BIST Robotu hisseleri canlı veri, çoklu zaman dilimi, sektör korelasyonu ve Kalite Endeksi ile tarıyor..."
+            "Ünalın BIST Robotu tüm BIST hisselerini canlı veri ve Kalite Endeksi ile tarıyor..."
         ):
             hisseler_tum, temel_veriler = liste_getir()
             if sadece_bist100:
@@ -2718,7 +2718,7 @@ with sekme1:
                         group_by="ticker",
                         auto_adjust=True,
                         progress=False,
-                        threads=True
+                        threads=False
                     )
                     if veri is None or veri.empty:
                         return yerel
@@ -2728,7 +2728,7 @@ with sekme1:
                                 deger = veri.copy()
                             elif isinstance(veri.columns, pd.MultiIndex):
                                 if s in veri.columns.get_level_values(0):
-                                    deger = veri[s].copy()
+                                    deger = veri[s].dropna(how="all").copy()
                                 else:
                                     deger = None
                             else:
@@ -2742,13 +2742,16 @@ with sekme1:
                 return yerel
 
             gruplar = [
-                hisseler[slice(i, i + 25)]
-                for i in range(0, len(hisseler), 25)
+                hisseler[slice(i, i + 30)]
+                for i in range(0, len(hisseler), 30)
             ]
-            with ThreadPoolExecutor(max_workers=2) as havuz:
-                for sonuc_parca in havuz.map(_grup_indir, gruplar):
-                    toplu_veri.update(sonuc_parca)
-                    time.sleep(0.3)
+            indirme_cubugu = st.progress(0, text="Piyasa verileri indiriliyor...")
+            for g_idx, grup in enumerate(gruplar):
+                sonuc_parca = _grup_indir(grup)
+                toplu_veri.update(sonuc_parca)
+                indirme_cubugu.progress((g_idx + 1) / len(gruplar))
+                time.sleep(0.2)
+            indirme_cubugu.empty()
 
             if not toplu_veri:
                 st.error(
@@ -2757,13 +2760,12 @@ with sekme1:
                 )
                 st.stop()
 
-            # Ön elemede seans içi eksik hacim nedeniyle hisselerin elenmesini önle
             on_eleme_ayarlari = ayarlar_sozluk.copy()
             on_eleme_ayarlari['min_hacim'] = 0.0
             on_eleme_ayarlari['elit_secici_mod'] = False
 
             sonuclar, grafikler = list(), {}
-            ilerleme = st.progress(0)
+            ilerleme = st.progress(0, text="Hisseler analiz ediliyor...")
 
             for idx_h, sembol in enumerate(hisseler):
                 try:
@@ -2784,7 +2786,7 @@ with sekme1:
                 except Exception:
                     pass
                 if (
-                    idx_h % 15 == 0
+                    idx_h % 20 == 0
                     or idx_h == len(hisseler) - 1
                 ):
                     ilerleme.progress(
@@ -2803,10 +2805,13 @@ with sekme1:
                     .reset_index(drop=True)
                 )
 
-                dogrulanacak_sayisi = max(40, maks_aday_sayisi * 4)
-                dogrulanacak_kodlar = set(
-                    df_on_eleme.head(dogrulanacak_sayisi)["Hisse"].tolist()
-                )
+                # Hem en yüksek puanlıları hem de BIST100 adaylarını doğrulama havuzuna al
+                ust_adaylar = df_on_eleme.head(max(50, maks_aday_sayisi * 3))["Hisse"].tolist()
+                bist100_adaylar = df_on_eleme[
+                    df_on_eleme["Hisse"].isin(BIST100_DERINLIKLI)
+                ].head(35)["Hisse"].tolist()
+                dogrulanacak_kodlar = set(ust_adaylar + bist100_adaylar)
+
                 guncel_sonuclar = []
 
                 def _aday_dogrula(kod_h):
@@ -2824,7 +2829,7 @@ with sekme1:
                     )
 
                 dogrulanmis_harita = {}
-                with ThreadPoolExecutor(max_workers=5) as havuz:
+                with ThreadPoolExecutor(max_workers=4) as havuz:
                     for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(
                         _aday_dogrula, list(dogrulanacak_kodlar)
                     ):
@@ -2848,7 +2853,7 @@ with sekme1:
                     st.warning(
                         f"Ön elemeden {len(df_on_eleme)} hisse geçti ancak canlı fiyat ve "
                         "filtre doğrulaması sonrası kriterlere tam uyan hisse kalmadı. "
-                        "Minimum hacim artışını veya RSI aralığını esneterek tekrar deneyebilirsiniz."
+                        "Minimum hacim artışını (örn. 0.50) veya RSI aralığını esnetebilirsiniz."
                     )
                 else:
                     df_sonuc = (
