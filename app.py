@@ -2974,12 +2974,12 @@ with sekme2:
                     f"{bilgi.get('Uyumsuzluk')}"
                 )
 
-                df_tek_tablo = pd.DataFrame([bilgi])
+                df_tek_tablo = tablo_stil_uygula(
+                    pd.DataFrame([bilgi]),
+                    ["Günlük (%)", "Rölatif Güç (%)"]
+                ).drop(columns=["Sıra"], errors="ignore")
                 st.dataframe(
-                    tablo_stil_uygula(
-                        df_tek_tablo,
-                        ["Günlük (%)", "Rölatif Güç (%)"]
-                    ),
+                    df_tek_tablo,
                     use_container_width=True,
                     hide_index=True,
                     column_config=sutun_ayarlari_getir()
