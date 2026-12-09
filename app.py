@@ -86,7 +86,7 @@ def yuzde_formatla(val):
     except Exception:
         return val
 # ==================== PARÇA 2 / 26 ====================
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=45, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
     bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -1975,6 +1975,7 @@ def hisse_analiz_et(
 
     endeks_baskili = endeks_degisim <= -1.5
     yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
+    zayif_gecmis_riski = bool(gecmis_adet >= 3 and gecmis_oran < 25.0)
     gunluk_al_sartlari_guclu = (
         (kapanis > ema9)
         and (kapanis > vwap)
@@ -2049,6 +2050,12 @@ def hisse_analiz_et(
             f"Teknik görünüm olumlu ancak Risk/Ödül oranı (1:{rr_oran}) düşük; "
             "desteğe geri çekilme beklenmeli."
         )
+    elif al_onay >= 5 and zayif_gecmis_riski:
+        karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
+        ozet = (
+            f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı düşük "
+            f"({karne_ozet} | Güven: {guven_puani}/100); kademeli yaklaşılmalı."
+        )
     elif patlama_var and al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
         ozet = f"Onaylı kırılım başladı! (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
@@ -2064,6 +2071,9 @@ def hisse_analiz_et(
     else:
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
+
+    if vade == "Günlük Al-Sat" and "ONAY BEKLİYOR" in karar and haftalik_onay and kapanis > sma200:
+        ozet += " | 💡 Büyük Resim: Haftalık & Uzun vade trendi pozitif."
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum:
         ozet += " | ⚠️ RSI/MFI Negatif Uyumsuzluk tespit edildi."
@@ -2233,7 +2243,6 @@ def hisse_analiz_et(
     elif kontrol["Kontrol Zekası Puanı"] < 60:
         sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
     return sonuc_dict, df
-
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
@@ -2499,13 +2508,21 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
- # ==================== PARÇA 20 / 26 ====================
+# ==================== PARÇA 20 / 26 ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
         "Sistem otomatik olarak borsapy, Bigpara ve İş Yatırım "
         "kaynaklarından güncel veriyi çeker."
     )
+    if st.button(
+        "🔄 Canlı Verileri Şimdi Yenile",
+        use_container_width=True,
+        key="sidebar_cache_temizle_btn"
+    ):
+        st.cache_data.clear()
+        st.rerun()
+
     harici_api_url = st.text_input(
         "Özel Aracı Kurum API URL (Opsiyonel)",
         value="",
@@ -2692,7 +2709,7 @@ with sekme1:
         'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    } 
+    }
 # ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
