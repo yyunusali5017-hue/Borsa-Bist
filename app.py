@@ -1776,18 +1776,20 @@ def hisse_analiz_et(
         ):
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 20_000_000)
+        min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
         if vade == "Günlük Al-Sat":
             if gap_veya_tavan_riski:
                 return None, None
-            if getiri < -0.5:
+            if getiri < -1.0:
                 return None, None
         elif vade == "Orta Vade":
-            if getiri <= -3.0:
+            if getiri <= -3.5:
                 return None, None
 
-        if not ayarlar.get('sadece_bist100', True):
-            if (kapanis * ort_h20) < min_tl_esik:
+        # BIST 100 dışındaki hisselerde son gün veya 20 günlük ortalama hacimden büyük olanı baz al
+        etkin_hacim_lot = max(bugun_h, ort_h20)
+        if not ayarlar.get('sadece_bist100', True) and min_tl_esik > 0:
+            if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
                 return None, None
 
         if hacim_x < ayarlar.get('min_hacim', 0.75):
@@ -2690,7 +2692,8 @@ with sekme1:
         'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }
+    } ['min_hacim'] = 0.0
+            , (
 # ==================== PARÇA 21 / 26 ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
@@ -2698,7 +2701,7 @@ with sekme1:
         key="tarama_baslat_btn"
     ):
         with st.spinner(
-            "Ünalın BIST Robotu tüm BIST hisselerini canlı veri ve Kalite Endeksi ile tarıyor..."
+            "Ünalın BIST Robotu hisseleri canlı veri ve Kalite Endeksi ile tarıyor..."
         ):
             hisseler_tum, temel_veriler = liste_getir()
             if sadece_bist100:
@@ -2718,7 +2721,7 @@ with sekme1:
                         group_by="ticker",
                         auto_adjust=True,
                         progress=False,
-                        threads=False
+                        threads=True
                     )
                     if veri is None or veri.empty:
                         return yerel
@@ -2728,7 +2731,7 @@ with sekme1:
                                 deger = veri.copy()
                             elif isinstance(veri.columns, pd.MultiIndex):
                                 if s in veri.columns.get_level_values(0):
-                                    deger = veri[s].dropna(how="all").copy()
+                                    deger = veri[s].copy()
                                 else:
                                     deger = None
                             else:
@@ -2742,16 +2745,12 @@ with sekme1:
                 return yerel
 
             gruplar = [
-                hisseler[slice(i, i + 30)]
-                for i in range(0, len(hisseler), 30)
+                hisseler[slice(i, i + 50)]
+                for i in range(0, len(hisseler), 50)
             ]
-            indirme_cubugu = st.progress(0, text="Piyasa verileri indiriliyor...")
-            for g_idx, grup in enumerate(gruplar):
-                sonuc_parca = _grup_indir(grup)
-                toplu_veri.update(sonuc_parca)
-                indirme_cubugu.progress((g_idx + 1) / len(gruplar))
-                time.sleep(0.2)
-            indirme_cubugu.empty()
+            with ThreadPoolExecutor(max_workers=3) as havuz:
+                for sonuc_parca in havuz.map(_grup_indir, gruplar):
+                    toplu_veri.update(sonuc_parca)
 
             if not toplu_veri:
                 st.error(
@@ -2762,10 +2761,9 @@ with sekme1:
 
             on_eleme_ayarlari = ayarlar_sozluk.copy()
             on_eleme_ayarlari['min_hacim'] = 0.0
-            on_eleme_ayarlari['elit_secici_mod'] = False
 
             sonuclar, grafikler = list(), {}
-            ilerleme = st.progress(0, text="Hisseler analiz ediliyor...")
+            ilerleme = st.progress(0)
 
             for idx_h, sembol in enumerate(hisseler):
                 try:
@@ -2781,12 +2779,20 @@ with sekme1:
                         api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
+                        sinyal_txt = satir_bilgi.get(
+                            "Karar / Sinyal", ""
+                        )
+                        if (
+                            sadece_al_bolgesi
+                            and "GÜÇLÜ AL" not in sinyal_txt
+                        ):
+                            continue
                         sonuclar.append(satir_bilgi)
                         grafikler.update({sembol: islenmis_df})
                 except Exception:
                     pass
                 if (
-                    idx_h % 20 == 0
+                    idx_h % 15 == 0
                     or idx_h == len(hisseler) - 1
                 ):
                     ilerleme.progress(
@@ -2794,7 +2800,6 @@ with sekme1:
                     )
 
             ilerleme.empty()
-
             if sonuclar:
                 df_on_eleme = (
                     pd.DataFrame(sonuclar)
@@ -2805,11 +2810,10 @@ with sekme1:
                     .reset_index(drop=True)
                 )
 
-                # Hem en yüksek puanlıları hem de BIST100 adaylarını doğrulama havuzuna al
-                ust_adaylar = df_on_eleme.head(max(50, maks_aday_sayisi * 3))["Hisse"].tolist()
+                ust_adaylar = df_on_eleme.head(max(40, maks_aday_sayisi * 3))["Hisse"].tolist()
                 bist100_adaylar = df_on_eleme[
                     df_on_eleme["Hisse"].isin(BIST100_DERINLIKLI)
-                ].head(35)["Hisse"].tolist()
+                ].head(30)["Hisse"].tolist()
                 dogrulanacak_kodlar = set(ust_adaylar + bist100_adaylar)
 
                 guncel_sonuclar = []
@@ -2829,7 +2833,7 @@ with sekme1:
                     )
 
                 dogrulanmis_harita = {}
-                with ThreadPoolExecutor(max_workers=4) as havuz:
+                with ThreadPoolExecutor(max_workers=5) as havuz:
                     for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(
                         _aday_dogrula, list(dogrulanacak_kodlar)
                     ):
@@ -2848,12 +2852,13 @@ with sekme1:
                                 continue
                             guncel_sonuclar.append(yeni_bilgi)
                             grafikler.update({sembol_h: yeni_df})
+                    elif not elit_secici_mod and vade_secimi != "Günlük Al-Sat":
+                        guncel_sonuclar.append(row.to_dict())
 
                 if not guncel_sonuclar:
                     st.warning(
-                        f"Ön elemeden {len(df_on_eleme)} hisse geçti ancak canlı fiyat ve "
-                        "filtre doğrulaması sonrası kriterlere tam uyan hisse kalmadı. "
-                        "Minimum hacim artışını (örn. 0.50) veya RSI aralığını esnetebilirsiniz."
+                        f"İndirilen {len(toplu_veri)} hisseden {len(df_on_eleme)} tanesi ön elemeyi geçti "
+                        "ancak canlı fiyat ve hacim doğrulaması sonrası kriterlere tam uyan kalmadı."
                     )
                 else:
                     df_sonuc = (
@@ -2867,7 +2872,7 @@ with sekme1:
                     )
 
                     st.success(
-                        f"Elit tarama tamamlandı! **{vade_secimi}** "
+                        f"Elit tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** "
                         f"kriterlerinden süzülen en kaliteli **{len(df_sonuc)}** "
                         "hisse listelendi."
                     )
@@ -2922,9 +2927,7 @@ with sekme1:
                         )
                         st.pyplot(fig)
             else:
-                st.warning(
-                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı."
-                )
+                st.warning(f"İndirilen {len(toplu_veri)} hisseden ön elemeye uyan aday çıkmadı.")
 # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
