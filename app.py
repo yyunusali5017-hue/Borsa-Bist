@@ -1733,6 +1733,35 @@ def hisse_analiz_et(
         and (borc_ozsermaye is None or borc_ozsermaye <= 120.0)
         and (nakit_akisi_pozitif is not False)
     ):
+        bilanco_durum = "✅ Güçlü Bilanço"
+    else:
+        bilanco_durum = "🟡 Normal Bilanço"
+
+    yapi = hesapla_piyasa_yapisi_ve_hedefler(
+        df.get("High"), df.get("Low"), df.get("Close"), 60
+    )
+    fib_618 = yapi["fib_618_destek"]
+    fib_tepe = yapi["tepe"]
+    piv_r1 = yapi["r1"]
+    piv_r2 = yapi["r2"]
+    piv_s1 = yapi["s1"]
+    swing_dip = yapi["swing_dip"]
+    swing_tepe = yapi["swing_tepe"]
+    fib_ext_1272 = yapi["fib_ext_1272"]
+    fib_ext_1618 = yapi["fib_ext_1618"]
+
+    direnc_mesafe_yuzde = (
+        ((fib_tepe - kapanis) / kapanis) * 100
+        if (fib_tepe > kapanis and kapanis > 0)
+        else 99.0
+    )
+    ema21_uzaklik_yuzde = (
+        ((kapanis - ema21) / ema21) * 100
+        if ema21 > 0
+        else 0.0
+    )
+    direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
+    ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
 # ==================== PARÇA 14 / 26 ====================
     if filtre_uygula:
         if ayarlar.get('sadece_bist100', True):
