@@ -179,6 +179,13 @@ BANKA_HISSELERI = {
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
 }
 
+HIZMET_HOLDING_HISSELERI = {
+    "THYAO", "PGSUS", "TAVHL", "CLEBI", "BIMAS", "MGROS", "SOKM",
+    "TCELL", "TTKOM", "KCHOL", "SAHOL", "DOHOL", "AGHOL", "TKFEN",
+    "ALARK", "ENKAI", "EKGYO", "ISGYO", "TRGYO", "MPARK", "LKMNH",
+    "TABGD", "MAVI", "VAKKO", "DESA", "RGYAS", "AVPGY", "OZKGY"
+}
+
 BIST100_DERINLIKLI = {
     "AEFES", "AGHOL", "AHGAZ", "AKBNK", "AKCNS", "AKFGY", "AKFYE", "AKSA",
     "AKSEN", "ALARK", "ALBRK", "ALFAS", "ANSGR", "ARCLK", "ARDYZ", "ASELS",
@@ -197,15 +204,17 @@ BIST100_DERINLIKLI = {
 
 
 def sektor_endeks_kodu_bul(temiz_kod):
-    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK veya XUSIN)."""
+    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUHIZ veya XUSIN)."""
     if temiz_kod in BANKA_HISSELERI:
         return "XBANK"
+    if temiz_kod in HIZMET_HOLDING_HISSELERI:
+        return "XUHIZ"
     return "XUSIN"
 
 
 @st.cache_data(ttl=120, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Belirtilen endeksin (XU100, XBANK, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
+    """Belirtilen endeksin (XU100, XBANK, XUHIZ, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
     try:
         df_endeks = None
         try:
@@ -267,10 +276,11 @@ def endeks_durumu_getir(api_url=""):
 
 @st.cache_data(ttl=120, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """XBANK ve XUSIN sektör endekslerinin günlük değişim oranlarını önbellekli getirir."""
+    """XBANK, XUHIZ ve XUSIN sektör endekslerinin günlük değişim oranlarını önbellekli getirir."""
     _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
+    _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
     _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
-    return {"XBANK": xbank_deg, "XUSIN": xusin_deg}
+    return {"XBANK": xbank_deg, "XUHIZ": xuhiz_deg, "XUSIN": xusin_deg}
 
 
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
@@ -957,8 +967,7 @@ def liste_getir():
         kod = str(deger or "").strip().upper()
         kod = kod.replace(".IS", "").replace("BIST:", "")
         kod = re.sub(r"[^A-Z0-9]", "", kod)
-        # BIST pay kodları çoğunlukla 3-5 karakterdir; endeks/boş değerleri alma.
-        if 2 <= len(kod) <= 6 and kod not in {"BIST", "XU100", "XBANK", "XUSIN"}:
+        if 2 <= len(kod) <= 6 and kod not in {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN"}:
             hisseler.add(f"{kod}.IS")
 
     try:
@@ -980,7 +989,6 @@ def liste_getir():
     except Exception:
         pass
 
-    # İş Yatırım sayfasını, ilk kaynak sonuç döndürse bile tamamlayıcı kaynak olarak dene.
     try:
         url = "https://isyatirim.com.tr"
         yanit = requests.get(
@@ -998,13 +1006,11 @@ def liste_getir():
     except Exception:
         pass
 
-    # Erişim/kapsam sorunu yaşayan kaynaklarda arama listesinin boş kalmaması için
-    # yaygın BIST kodları tamamlayıcı olarak eklenir. Veri gelmeyen kod analizde elenir.
     tamamlayici = """
-    A1CAP A1YEN ACSEL ADEL ADESE ADGYO ADGYO AEFES AGHOL AGROT AHGAZ AKBNK AKCNS
+    A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ AKBNK AKCNS
     AKENR AKFGY AKFYE AKGRT AKSA AKSEN AKSGY ALARK ALBRK ALFAS ALGYO ALKIM
     ANHYT ANSGR ARCLK ARDYZ ASELS ASGYO ASTOR ATAGY ATAKP ATATP AVHOL AVPGY
-    AYDEM AYEN AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERK BERA BFREN BIENY
+    AYDEM AYEN AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERA BFREN BIENY
     BIMAS BIOEN BJKAS BLCYT BOBET BRSAN BRISA BRKSN BRKVY BRLSM BUCIM
     CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN CONSE COSMO
     CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA DGATE DGGYO DIRIT
@@ -2576,11 +2582,14 @@ hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
 sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
 xbank_deg = sektor_degisim_haritasi.get("XBANK", 0.0)
+xuhiz_deg = sektor_degisim_haritasi.get("XUHIZ", 0.0)
 xusin_deg = sektor_degisim_haritasi.get("XUSIN", 0.0)
 
 if xu_fiyat > 0:
     sektor_bilgi_txt = (
-        f" | Bankacılık (XBANK): %{xbank_deg:+.2f} | Sınai (XUSIN): %{xusin_deg:+.2f}"
+        f" | Banka (XBANK): %{xbank_deg:+.2f}"
+        f" | Hizmet (XUHIZ): %{xuhiz_deg:+.2f}"
+        f" | Sınai (XUSIN): %{xusin_deg:+.2f}"
     )
     if xu_degisim <= -1.5:
         st.error(
@@ -2803,6 +2812,32 @@ with sekme1:
                         if tr_onc and tr_onc > 0:
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
                             satir_dict["Günlük (%)"] = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
+
+                    if vade_secimi == "Günlük Al-Sat":
+                        (
+                            gun_ici_onay,
+                            veri_tam,
+                            onay_1h,
+                            veri_1h_var,
+                            onay_15m,
+                            veri_15m_var,
+                            rsi_1h,
+                            rsi_15m,
+                            svwap_son
+                        ) = gun_ici_coklu_onay_kontrol_et(kod_h)
+
+                        h_kisim = satir_dict.get("Zaman Dilimi Onay", "").split("1H:")[-1].split(" ")[0]
+                        e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
+                        e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
+                        satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
+
+                        if veri_tam and not gun_ici_onay:
+                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY BEKLİYOR"
+                            satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.85))
+                            satir_dict["Robot Özeti"] += (
+                                f" | ⏳ Gün içi 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
+                                f"veya Seans VWAP ({svwap_son} ₺) onayı bekleniyor."
+                            )
                     return satir_dict
 
                 aday_listesi = df_on_eleme.to_dict("records")
@@ -2829,7 +2864,7 @@ with sekme1:
                     st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
- # ==================== PARÇA 22 / 26 ====================
+                # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -3038,20 +3073,18 @@ with sekme3:
         if len(kiyas_secim) < 2:
             st.warning("Lütfen kıyaslamak için en az 2 hisse seçin.")
         else:
-            with st.spinner("Seçilen hisseler karşılaştırılıyor..."):
+            with st.spinner("Seçilen hisseler güncel kaynaklar ve çoklu göstergelerle karşılaştırılıyor..."):
                 _, temel_veriler = liste_getir()
-                kiyas_periyot = "2y" if kiyas_vade in ("Orta Vade", "Uzun Vade") else "1y"
+                kiyas_periyot = (
+                    "5y" if kiyas_vade == "Uzun Vade"
+                    else ("3y" if kiyas_vade == "Orta Vade" else "2y")
+                )
                 kiyas_sonuclar = []
                 kiyas_grafikler = {}
 
                 for kod_k in kiyas_secim:
                     sembol_k = f"{kod_k}.IS"
-                    veri_k = yf.download(
-                        sembol_k,
-                        period=kiyas_periyot,
-                        auto_adjust=True,
-                        progress=False
-                    )
+                    veri_k = sembol_verisi_indir(kod_k, period=kiyas_periyot)
                     bilgi_k, df_k = hisse_analiz_et(
                         sembol_k,
                         veri_k,
@@ -3100,6 +3133,10 @@ with sekme3:
 with sekme4:
     st.subheader(
         "💼 Portföy Takip Listesi & CSV Yedekleme Sistemi"
+    )
+    st.caption(
+        "💡 Bilgi: Bulut sunucu yeniden başlatmalarında verilerinizin kaybolmaması için "
+        "portföy değişikliklerinden sonra aşağıdan CSV yedeğinizi indirmeyi unutmayın."
     )
 
     def guvenli_sayi(deger):
@@ -3299,8 +3336,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-
-  # ==================== PARÇA 25 / 26 ====================
+# ==================== PARÇA 25 / 26 ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -3534,7 +3570,7 @@ with sekme4:
 
                 yogunlasma_uyarilari = []
                 if toplam_guncel_tl > 0:
-                    sektor_toplamlari = {"XBANK": 0.0, "XUSIN": 0.0}
+                    sektor_toplamlari = {"XBANK": 0.0, "XUHIZ": 0.0, "XUSIN": 0.0}
                     for item in takip_listesi:
                         h_kod = item["Hisse"]
                         h_deger = float(item["Lot"]) * float(item["Güncel Fiyat"])
@@ -3605,4 +3641,3 @@ with sekme4:
                     df_portfoy_sonuc,
                     baslik="🤖 Portföy Hisseleri — Genişletilmiş Robot Yorumu ve Kontrol Notları"
                 )
-  
