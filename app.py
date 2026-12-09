@@ -2827,7 +2827,7 @@ with sekme1:
                     st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
-# ==================== PARÇA 22 / 26 ====================
+ # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -2950,10 +2950,15 @@ with sekme2:
 
                 c1, c2, c3, c4 = st.columns(4)
                 al_bolge_deger = bilgi.get('Al Bölgesi', '')
-                al_bolge_ek = "" if al_bolge_deger == "Alım Uygun Değil" else " ₺"
-                c1.info(
-                    f"🟢 **Al Bölgesi:** {al_bolge_deger}{al_bolge_ek}"
-                )
+                sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
+
+                if al_bolge_deger == "Alım Uygun Değil":
+                    c1.error(f"🔴 **Al Bölgesi:** {al_bolge_deger}")
+                elif "GÜÇLÜ AL" in sinyal_durum:
+                    c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
+                else:
+                    c1.warning(f"🟡 **Al Bölgesi (İzle):** {al_bolge_deger} ₺")
+
                 c2.warning(
                     "🎯 **Hedef 1:** "
                     f"{bilgi.get('Hedef 1')} ₺ | "
