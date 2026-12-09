@@ -2740,7 +2740,7 @@ with sekme1:
         return sonuc_sozluk
 
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
-        with st.spinner("Piyasa verileri çekiliyor ve analiz ediliyor (İlk tarama ~20 sn sürer)..."):
+        with st.spinner("Piyasa verileri hızlı motorla taranıyor (~5-8 sn)..."):
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
             tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
@@ -2777,7 +2777,8 @@ with sekme1:
                     by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
                 ).reset_index(drop=True)
 
-                dogrulanacak_kodlar = df_on_eleme.head(25)["Hisse"].tolist()
+                dogrulama_limiti = min(len(df_on_eleme), maks_aday_sayisi + 5)
+                dogrulanacak_kodlar = df_on_eleme.head(dogrulama_limiti)["Hisse"].tolist()
 
                 def _aday_dogrula(kod_h):
                     sembol_h = f"{kod_h}.IS"
@@ -2788,7 +2789,7 @@ with sekme1:
                     )
 
                 guncel_sonuclar = []
-                with ThreadPoolExecutor(max_workers=2) as havuz:
+                with ThreadPoolExecutor(max_workers=6) as havuz:
                     for sembol_h, (yeni_bilgi, yeni_df) in havuz.map(_aday_dogrula, dogrulanacak_kodlar):
                         if yeni_bilgi is not None:
                             if sadece_al_bolgesi and "GÜÇLÜ AL" not in yeni_bilgi.get("Karar / Sinyal", ""):
@@ -2819,7 +2820,7 @@ with sekme1:
                         st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden ön elemeye uyan aday çıkmadı. Endeks satıcılıysa vade veya RSI ayarlarını esnetin.")
-# ==================== PARÇA 22 / 26 ====================
+                # ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
