@@ -1786,7 +1786,6 @@ def hisse_analiz_et(
             if getiri <= -3.5:
                 return None, None
 
-        # BIST 100 dışındaki hisselerde son gün veya 20 günlük ortalama hacimden büyük olanı baz al
         etkin_hacim_lot = max(bugun_h, ort_h20)
         if not ayarlar.get('sadece_bist100', True) and min_tl_esik > 0:
             if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
@@ -1853,7 +1852,7 @@ def hisse_analiz_et(
         al_alt = round(destek_taban * 0.996, 2)
         al_ust = round(min(kapanis, destek_taban + (atr * 0.35)), 2)
         if al_ust <= al_alt:
-            al_ust = round(kapanis * 1.002, 2)
+            al_ust = round(max(al_alt, kapanis) * 1.005, 2)
 
         atr_stop_g = kapanis - (atr * 1.20)
         yapisal_stop_g = swing_dip * 0.995 if swing_dip < kapanis else atr_stop_g
@@ -1899,7 +1898,7 @@ def hisse_analiz_et(
         al_alt = round(ort_destek * 0.985, 2)
         al_ust = round(min(kapanis * 1.005, ort_destek + (atr * 0.55)), 2)
         if al_ust <= al_alt:
-            al_ust = round(kapanis * 1.005, 2)
+            al_ust = round(max(al_alt, kapanis) * 1.008, 2)
 
         atr_stop_o = kapanis - (atr * 1.60)
         yapisal_stop_o = swing_dip * 0.985 if swing_dip < kapanis else atr_stop_o
@@ -1937,6 +1936,8 @@ def hisse_analiz_et(
     else:
         al_alt = round(max(sma50 * 0.98, sma200), 2)
         al_ust = round(kapanis + (atr * 0.6), 2)
+        if al_ust <= al_alt:
+            al_ust = round(max(al_alt, kapanis) * 1.01, 2)
         stop_loss = round(kapanis - (atr * 2.2), 2)
         hedef_1 = round(kapanis + (atr * 3.6), 2)
         hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.2)), 2)
@@ -2071,6 +2072,23 @@ def hisse_analiz_et(
     else:
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
+
+    # Olumsuz / Bekle sinyallerinde alım lotunu sıfırla ve al bölgesini kapat
+    alim_uygun_degil_etiketleri = (
+        "STOP / SAT", "İZ SÜREN STOP KIRILDI", "SERT DÜŞÜŞ",
+        "KAR AL", "İZLE / NÖTR", "ZAYIF KIRILIM", "DİRENÇTE"
+    )
+    if any(etk in karar for etk in alim_uygun_degil_etiketleri):
+        onerilen_lot = 0
+        al_bolgesi_metin = "Alım Uygun Değil"
+    else:
+        al_bolgesi_metin = f"{al_alt} - {al_ust}"
+
+    # İz süren stop fiyatın üstünde kaldıysa uyarı ver (kırıldığını belirt)
+    if kapanis < iz_suren_stop or st_son_yon == -1:
+        iz_suren_stop_metin = f"Kırıldı ({iz_suren_stop} ₺)"
+    else:
+        iz_suren_stop_metin = f"{iz_suren_stop} ₺"
 
     if vade == "Günlük Al-Sat" and "ONAY BEKLİYOR" in karar and haftalik_onay and kapanis > sma200:
         ozet += " | 💡 Büyük Resim: Haftalık & Uzun vade trendi pozitif."
@@ -2212,9 +2230,10 @@ def hisse_analiz_et(
         "Skor": nihai_skor,
         "Güven Puanı": guven_puani,
         "Önerilen Lot": onerilen_lot,
-        "Al Bölgesi": f"{al_alt} - {al_ust}",
+        "Al Bölgesi": al_bolgesi_metin,
         "Stop-Loss": stop_loss,
         "İz Süren Stop": iz_suren_stop,
+        "İz Süren Stop Metin": iz_suren_stop_metin,
         "Hedef 1": hedef_1,
         "Hedef 2": hedef_2,
         "Risk/Ödül": f"1 : {rr_oran}",
@@ -2470,7 +2489,7 @@ def tablo_stil_uygula(df, yuzde_sutunlar=None):
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width="small", pinned=True),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width="small", pinned=False),
         "Hisse": st.column_config.TextColumn("Hisse", width="small", pinned=True),
         "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width="medium"),
         "Güncel Fiyat": st.column_config.NumberColumn("Kapanış / Güncel", format="%.2f ₺"),
@@ -2926,13 +2945,14 @@ with sekme2:
                 )
                 m6.metric(
                     "İz Süren Stop",
-                    f"{bilgi.get('İz Süren Stop')} ₺"
+                    bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺")
                 )
 
                 c1, c2, c3, c4 = st.columns(4)
+                al_bolge_deger = bilgi.get('Al Bölgesi', '')
+                al_bolge_ek = "" if al_bolge_deger == "Alım Uygun Değil" else " ₺"
                 c1.info(
-                    "🟢 **Al Bölgesi:** "
-                    f"{bilgi.get('Al Bölgesi')} ₺"
+                    f"🟢 **Al Bölgesi:** {al_bolge_deger}{al_bolge_ek}"
                 )
                 c2.warning(
                     "🎯 **Hedef 1:** "
