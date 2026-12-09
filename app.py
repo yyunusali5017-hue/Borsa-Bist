@@ -2698,7 +2698,7 @@ with sekme1:
         key="tarama_baslat_btn"
     ):
         with st.spinner(
-            "Ünalın BIST Robotu hisseleri gerçekçi backtest, çoklu zaman dilimi, sektör korelasyonu ve Kalite Endeksi ile tarıyor..."
+            "Ünalın BIST Robotu hisseleri canlı veri, çoklu zaman dilimi, sektör korelasyonu ve Kalite Endeksi ile tarıyor..."
         ):
             hisseler_tum, temel_veriler = liste_getir()
             if sadece_bist100:
@@ -2742,12 +2742,13 @@ with sekme1:
                 return yerel
 
             gruplar = [
-                hisseler[slice(i, i + 40)]
-                for i in range(0, len(hisseler), 40)
+                hisseler[slice(i, i + 25)]
+                for i in range(0, len(hisseler), 25)
             ]
-            with ThreadPoolExecutor(max_workers=3) as havuz:
+            with ThreadPoolExecutor(max_workers=2) as havuz:
                 for sonuc_parca in havuz.map(_grup_indir, gruplar):
                     toplu_veri.update(sonuc_parca)
+                    time.sleep(0.3)
 
             if not toplu_veri:
                 st.error(
@@ -2755,6 +2756,11 @@ with sekme1:
                     "Lütfen 15-20 saniye bekleyip tekrar deneyin."
                 )
                 st.stop()
+
+            # Ön elemede seans içi eksik hacim nedeniyle hisselerin elenmesini önle
+            on_eleme_ayarlari = ayarlar_sozluk.copy()
+            on_eleme_ayarlari['min_hacim'] = 0.0
+            on_eleme_ayarlari['elit_secici_mod'] = False
 
             sonuclar, grafikler = list(), {}
             ilerleme = st.progress(0)
@@ -2766,21 +2772,13 @@ with sekme1:
                         toplu_veri.get(sembol),
                         temel_veriler,
                         filtre_uygula=True,
-                        ayarlar=ayarlar_sozluk,
+                        ayarlar=on_eleme_ayarlari,
                         tekil_mod=False,
                         endeks_degisim=xu_degisim,
                         sektor_degisimleri=sektor_degisim_haritasi,
                         api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
-                        sinyal_txt = satir_bilgi.get(
-                            "Karar / Sinyal", ""
-                        )
-                        if (
-                            sadece_al_bolgesi
-                            and "GÜÇLÜ AL" not in sinyal_txt
-                        ):
-                            continue
                         sonuclar.append(satir_bilgi)
                         grafikler.update({sembol: islenmis_df})
                 except Exception:
@@ -2805,11 +2803,7 @@ with sekme1:
                     .reset_index(drop=True)
                 )
 
-                dogrulanacak_sayisi = (
-                    max(25, maks_aday_sayisi * 4)
-                    if vade_secimi == "Günlük Al-Sat"
-                    else max(15, maks_aday_sayisi + 5)
-                )
+                dogrulanacak_sayisi = max(40, maks_aday_sayisi * 4)
                 dogrulanacak_kodlar = set(
                     df_on_eleme.head(dogrulanacak_sayisi)["Hisse"].tolist()
                 )
@@ -2849,14 +2843,12 @@ with sekme1:
                                 continue
                             guncel_sonuclar.append(yeni_bilgi)
                             grafikler.update({sembol_h: yeni_df})
-                    elif not elit_secici_mod and vade_secimi != "Günlük Al-Sat":
-                        guncel_sonuclar.append(row.to_dict())
 
                 if not guncel_sonuclar:
                     st.warning(
                         f"Ön elemeden {len(df_on_eleme)} hisse geçti ancak canlı fiyat ve "
-                        "Elit Seçici doğrulama sonrası kriterlere tam uyan hisse kalmadı. "
-                        "'Elit Seçici Mod' kutucuğunu kapatıp tekrar deneyebilirsiniz."
+                        "filtre doğrulaması sonrası kriterlere tam uyan hisse kalmadı. "
+                        "Minimum hacim artışını veya RSI aralığını esneterek tekrar deneyebilirsiniz."
                     )
                 else:
                     df_sonuc = (
@@ -2926,8 +2918,9 @@ with sekme1:
                         st.pyplot(fig)
             else:
                 st.warning(
-                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı. ")
-  # ==================== PARÇA 22 / 26 ====================
+                    f"Taranan {len(toplu_veri)} hisseden seçilen kriterlere uyan aday çıkmadı."
+                )
+# ==================== PARÇA 22 / 26 ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
