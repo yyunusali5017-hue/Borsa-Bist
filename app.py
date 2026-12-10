@@ -2650,8 +2650,144 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 & 21 BİRLEŞİK (BÖLÜM 1 / 2) ====================
-with 🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
+# ==================== PARÇA 20 / 26 ====================
+with st.sidebar:
+    st.header("🔌 Veri Kaynağı Ayarları")
+    st.caption(
+        "Sistem otomatik olarak borsapy, Bigpara ve İş Yatırım "
+        "kaynaklarından güncel veriyi çeker."
+    )
+    if st.button(
+        "🔄 Canlı Verileri Şimdi Yenile",
+        use_container_width=True,
+        key="sidebar_cache_temizle_btn"
+    ):
+        st.cache_data.clear()
+        st.rerun()
+
+    harici_api_url = st.text_input(
+        "Özel Aracı Kurum API URL (Opsiyonel)",
+        value="",
+        placeholder="https://kurum.com{SEMBOL}",
+        key="harici_api_url_input"
+    )
+
+    st.divider()
+    st.header("💰 Sermaye & Risk Yönetimi")
+    toplam_sermaye_input = st.number_input(
+        "Toplam Sermaye (₺)",
+        min_value=1000.0,
+        max_value=100_000_000.0,
+        value=100000.0,
+        step=5000.0,
+        key="sidebar_sermaye_num"
+    )
+    risk_yuzde_input = st.slider(
+        "İşlem Başına Maksimum Risk (%)",
+        min_value=0.5,
+        max_value=5.0,
+        value=1.5,
+        step=0.25,
+        key="sidebar_risk_slider"
+    )
+
+tum_hisseler_raw, _ = liste_getir()
+hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
+
+xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
+sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
+xbank_deg = sektor_degisim_haritasi.get("XBANK", 0.0)
+xuhiz_deg = sektor_degisim_haritasi.get("XUHIZ", 0.0)
+xusin_deg = sektor_degisim_haritasi.get("XUSIN", 0.0)
+
+if xu_fiyat > 0:
+    sektor_bilgi_txt = (
+        f" | Banka (XBANK): %{xbank_deg:+.2f}"
+        f" | Hizmet (XUHIZ): %{xuhiz_deg:+.2f}"
+        f" | Sınai (XUSIN): %{xusin_deg:+.2f}"
+    )
+    if xu_degisim <= -1.5:
+        st.error(
+            f"🛡️ **ENDEKS KALKANI AKTİF — BIST100:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Durum: **{xu_durum}**{sektor_bilgi_txt} — "
+            "Piyasada sert satış baskısı var, robot puan kesintisi ve temkinli modu devreye aldı."
+        )
+    elif xu_degisim < -0.4:
+        st.warning(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**{sektor_bilgi_txt} — "
+            "Endeks ve sektöründen pozitif ayrışan hisselere odaklanın."
+        )
+    else:
+        isaret_xu = "+" if xu_degisim > 0 else ""
+        st.info(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"({isaret_xu}%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**{sektor_bilgi_txt}"
+        )
+
+sekme1, sekme2, sekme3, sekme4 = st.tabs((
+    "🔍 Tarama",
+    "🎯 Tekil Analiz",
+    "⚖️ Kıyaslama",
+    "💼 Portföy"
+))
+
+with sekme1:
+    with st.expander(
+        "⚙️ Vade Seçimi ve Elit Zırhlı Tarama Ayarları", expanded=True
+    ):
+        f1, f2, f3 = st.columns(3)
+        with f1:
+            vade_secimi = st.selectbox(
+                "İşlem Vadesi Seçin",
+                options=[
+                    "Günlük Al-Sat", "Orta Vade", "Uzun Vade"
+                ],
+                index=1,
+                key="tarama_vade_sec"
+            )
+            sadece_bist100 = st.checkbox(
+                "🏛️ Sadece BIST 100 / Derinlikli Hisseler (Sığ Tahtaları Ele)",
+                value=True,
+                key="tarama_bist100_chk"
+            )
+            elit_secici_mod = st.checkbox(
+                "🎯 Elit Seçici Mod (Düşük R/Ö, Tuzak Kırılım & Direnç Yakınlığını Ele)",
+                value=True,
+                key="tarama_elit_mod_chk"
+            )
+            trend_sarti = st.checkbox(
+                "Yükseliş Trendi Şartını Uygula", value=True,
+                key="tarama_trend_chk"
+            )
+            sadece_al_bolgesi = st.checkbox(
+                "Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster",
+                value=False,
+                key="tarama_guclu_al_chk"
+            )
+        with f2:
+            rsi_aralik = st.slider(
+                "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
+                min_value=10,
+                max_value=95,
+                value=(35, 72),
+                key="tarama_rsi_slider"
+            )
+            fk_aktif = st.checkbox(
+                "F/K Oranı Filtresini Kullan", value=False,
+                key="tarama_fk_chk"
+            )
+            max_fk = st.number_input(
+                "Maksimum F/K Değeri (≤12 Ucuz, ≤20 Makul)",
+                min_value=1.0,
+                max_value=100.0,
+                value=20.0,
+                step=1.0,
+                disabled=not fk_aktif,
+                key="tarama_max_fk_num"
+            )
+            sadece_yuksek_karne = st.checkbox(
+                "🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
                 value=False,
                 key="tarama_yuksek_karne_chk"
             )
@@ -2719,7 +2855,7 @@ with 🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 20 & 21 BİRLEŞİK (BÖLÜM 2 / 2) ====================
+# ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
