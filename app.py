@@ -2691,7 +2691,6 @@ def sutun_ayarlari_getir():
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 ====================
-# ==================== PARÇA 20 / 26 ====================
 sekme1, sekme2, sekme3, sekme4 = st.tabs([
     "🔍 Piyasa Taraması",
     "🎯 Tekil Hisse Analizi",
