@@ -2648,20 +2648,20 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
                     f"<b>📋 Kademeli Satış Planı:</b> {satis_plani}</div>"
                 )
 
-            st.markdown(f"""
-            <div style="background-color:#1a202c;border-left:4px solid #00e676;padding:10px 14px;border-radius:6px;margin-bottom:8px;">
-                <div style="font-size:1rem;font-weight:700;color:#ffffff;">
-                    📌 {hisse} | {sinyal} | Kapanış: {fiyat} ₺ ({g_str})
-                </div>
-                <div style="color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;">
-                    <b>Robot Özeti:</b> {yorum}
-                </div>
-                {plan_html}
-                <div style="color:#a0aec0;font-size:0.85rem;margin-top:4px;">
-                    <b>Kontrol Zekâsı ({k_karar}):</b> {k_not} | <b>Sektör:</b> {sektor} | <b>Formasyon:</b> {formasyon} | <b>Uyumsuzluk:</b> {uyum}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+            kart_html = (
+                f"<div style='background-color:#1a202c;border-left:4px solid #00e676;"
+                f"padding:10px 14px;border-radius:6px;margin-bottom:8px;'>"
+                f"<div style='font-size:1rem;font-weight:700;color:#ffffff;'>"
+                f"📌 {hisse} | {sinyal} | Kapanış: {fiyat} ₺ ({g_str})</div>"
+                f"<div style='color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;'>"
+                f"<b>Robot Özeti:</b> {yorum}</div>"
+                f"{plan_html}"
+                f"<div style='color:#a0aec0;font-size:0.85rem;margin-top:4px;'>"
+                f"<b>Kontrol Zekâsı ({k_karar}):</b> {k_not} | <b>Sektör:</b> {sektor} | "
+                f"<b>Formasyon:</b> {formasyon} | <b>Uyumsuzluk:</b> {uyum}</div>"
+                f"</div>"
+            )
+            st.markdown(kart_html, unsafe_allow_html=True)
 
 
 def tablo_stil_uygula(df, *args, **kwargs):
