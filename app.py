@@ -2239,7 +2239,7 @@ def hisse_analiz_et(
         if roe is not None:
             skor += 14 if roe >= 25.0 else (7 if roe >= 15.0 else 0)
         if borc_ozsermaye is not None:
-            skor += 10 if borc_ozsermaye <= 100.0 else (5 if borc_ozsermaye <= 180.0) else 0)
+            skor += 10 if borc_ozsermaye <= 100.0 else (5 if borc_ozsermaye <= 180.0 else 0)
         if gelir_buyume is not None and gelir_buyume >= 20.0:
             skor += 6
         if nakit_akisi_pozitif is True:
@@ -2355,7 +2355,7 @@ def hisse_analiz_et(
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
-    return sonuc_dict, df
+    return sonuc_dict, df        
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
