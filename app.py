@@ -2784,6 +2784,20 @@ with sekme1:
                 key="max_rsi_slider"
             )
 
+        col_t1, col_t2 = st.columns(2)
+        with col_t1:
+            max_fk = st.slider(
+                "Maksimum F/K Oranı (0 = Sınırsız)",
+                0.0, 150.0, 0.0, 5.0,
+                key="max_fk_slider"
+            )
+        with col_t2:
+            max_pddd = st.slider(
+                "Maksimum PD/DD Oranı (0 = Sınırsız)",
+                0.0, 30.0, 0.0, 1.0,
+                key="max_pddd_slider"
+            )
+
         col_f1, col_f2 = st.columns(2)
         with col_f1:
             sadece_bist100 = st.checkbox(
@@ -2824,6 +2838,8 @@ with sekme1:
         'min_hacim': min_hacim,
         'min_rsi': min_rsi,
         'max_rsi': max_rsi,
+        'max_fk': max_fk if max_fk > 0 else 9999.0,
+        'max_pddd': max_pddd if max_pddd > 0 else 9999.0,
         'sadece_patlama': sadece_patlama,
         'sadece_sikisma': sadece_sikisma,
         'toplam_sermaye': toplam_sermaye_input,
