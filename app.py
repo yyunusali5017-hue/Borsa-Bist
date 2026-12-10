@@ -2787,7 +2787,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 ====================
+    # ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -2797,18 +2797,25 @@ with sekme1:
             try:
                 veri = yf.download(
                     paket, period=periyot, group_by="ticker",
-                    auto_adjust=True, progress=False, threads=True, timeout=15
+                    auto_adjust=True, progress=False,
+                    threads=True, timeout=15
                 )
                 if veri is not None and not veri.empty:
                     for s in paket:
                         try:
                             if len(paket) == 1:
                                 d = veri.copy()
-                            elif isinstance(veri.columns, pd.MultiIndex) and s in veri.columns.get_level_values(0):
+                            elif (
+                                isinstance(veri.columns, pd.MultiIndex)
+                                and s in veri.columns.get_level_values(0)
+                            ):
                                 d = veri[s].copy()
                             else:
                                 d = None
-                            if d is not None and not d.dropna(subset=["Close"]).empty:
+                            if (
+                                d is not None
+                                and not d.dropna(subset=["Close"]).empty
+                            ):
                                 sonuc_sozluk[s] = d
                         except Exception:
                             pass
@@ -2817,6 +2824,10 @@ with sekme1:
         return sonuc_sozluk
 
     favori_dosyasi = "favori_hisseler.csv"
+    varsayilan_fav = [
+        h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
+        if h in hisse_secenekleri
+    ]
     if "favori_listesi" not in st.session_state:
         try:
             fav_df = pd.read_csv(favori_dosyasi, dtype=str)
@@ -2825,17 +2836,16 @@ with sekme1:
                 for x in fav_df.get("Hisse", [])
                 if str(x).strip().upper() in hisse_secenekleri
             ]
-            st.session_state.favori_listesi = kayitli_fav if kayitli_fav else [
-                h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
-                if h in hisse_secenekleri
-            ]
+            st.session_state.favori_listesi = (
+                kayitli_fav if kayitli_fav else varsayilan_fav
+            )
         except Exception:
-            st.session_state.favori_listesi = [
-                h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
-                if h in hisse_secenekleri
-            ]
+            st.session_state.favori_listesi = varsayilan_fav
 
-    with st.expander("⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)", expanded=False):
+    with st.expander(
+        "⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)",
+        expanded=False
+    ):
         fav_col1, fav_col2 = st.columns((3, 1))
         with fav_col1:
             secilen_favoriler = st.multiselect(
@@ -2848,9 +2858,15 @@ with sekme1:
         with fav_col2:
             st.write("")
             st.write("")
-            if st.button("💾 Favorileri Kaydet", use_container_width=True, key="favori_kaydet_btn"):
+            if st.button(
+                "💾 Favorileri Kaydet",
+                use_container_width=True,
+                key="favori_kaydet_btn"
+            ):
                 st.session_state.favori_listesi = secilen_favoriler
-                pd.DataFrame({"Hisse": secilen_favoriler}).to_csv(favori_dosyasi, index=False)
+                pd.DataFrame({"Hisse": secilen_favoriler}).to_csv(
+                    favori_dosyasi, index=False
+                )
                 st.toast("✅ Favori listeniz kaydedildi!")
 
     btn_col1, btn_col2 = st.columns(2)
@@ -2874,7 +2890,7 @@ with sekme1:
             st.stop()
 
         bekleme_mesaji = (
-            f"{len(secilen_favoriler)} favori hisseniz taranıyor (~2 sn)..."
+            f"{len(secilen_favoriler)} favori hisse taranıyor (~2 sn)..."
             if favori_modu
             else "Piyasa verileri taranıyor (~6-10 sn)..."
         )
@@ -2887,11 +2903,18 @@ with sekme1:
                     sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
                     if sadece_bist100 else hisseler_tum
                 )
-            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
-            toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), tarama_periyot)
+            tarama_periyot = (
+                "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
+            )
+            toplu_veri = _piyasa_verisi_cek_önbellekli(
+                tuple(hisseler), tarama_periyot
+            )
 
             if not toplu_veri:
-                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sayfayı yenileyip tekrar deneyin.")
+                st.error(
+                    "⚠️ Veri sağlayıcı yanıt vermiyor. "
+                    "Sayfayı yenileyip tekrar deneyin."
+                )
                 st.stop()
 
             sonuclar, grafikler = [], {}
@@ -2909,7 +2932,12 @@ with sekme1:
                         api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
-                        if (not favori_modu) and sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Karar / Sinyal", ""):
+                        sinyal_txt = satir_bilgi.get("Karar / Sinyal", "")
+                        if (
+                            (not favori_modu)
+                            and sadece_al_bolgesi
+                            and "GÜÇLÜ AL" not in sinyal_txt
+                        ):
                             continue
                         sonuclar.append(satir_bilgi)
                         grafikler[sembol] = islenmis_df
@@ -2917,19 +2945,26 @@ with sekme1:
                     pass
 
             if sonuclar:
-                limit_adet = len(sonuclar) if favori_modu else maks_aday_sayisi
+                limit_adet = (
+                    len(sonuclar) if favori_modu else maks_aday_sayisi
+                )
                 df_on_eleme = pd.DataFrame(sonuclar).sort_values(
-                    by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                    by=["Kalite Endeksi", "Güven Puanı", "Skor"],
+                    ascending=[False, False, False]
                 ).head(limit_adet).reset_index(drop=True)
 
                 def _hizli_canli_fiyat_guncelle(satir_dict):
                     kod_h = satir_dict["Hisse"]
-                    tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
+                    tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(
+                        kod_h, harici_api_url
+                    )
                     if tr_son and tr_son > 0:
                         satir_dict["Güncel Fiyat"] = round(float(tr_son), 2)
                         if tr_onc and tr_onc > 0:
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
-                            satir_dict["Günlük (%)"] = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
+                            satir_dict["Günlük (%)"] = round(
+                                ((tr_son - tr_onc) / tr_onc) * 100.0, 2
+                            )
 
                     if vade_secimi == "Günlük Al-Sat":
                         (
@@ -2937,23 +2972,30 @@ with sekme1:
                             onay_15m, veri_15m_var, rsi_1h, rsi_15m, svwap_son
                         ) = gun_ici_coklu_onay_kontrol_et(kod_h)
 
-                        h_kisim = satir_dict.get("Zaman Dilimi Onay", "").split("1H:")[-1].split(" ")[0]
+                        zd_onay = satir_dict.get("Zaman Dilimi Onay", "")
+                        h_kisim = zd_onay.split("1H:")[-1].split(" ")[0]
                         e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
                         e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
-                        satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
+                        satir_dict["Zaman Dilimi Onay"] = (
+                            f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
+                        )
 
                         if veri_tam and not gun_ici_onay:
                             satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY BEKLİYOR"
-                            satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.85))
+                            satir_dict["Kalite Endeksi"] = max(
+                                0, int(satir_dict["Kalite Endeksi"] * 0.85)
+                            )
                             satir_dict["Robot Özeti"] += (
-                                f" | ⏳ Gün içi 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
+                                f" | ⏳ 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
                                 f"veya Seans VWAP ({svwap_son} ₺) onayı bekleniyor."
                             )
                     return satir_dict
 
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
-                    guncel_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
+                    guncel_sonuclar = list(
+                        havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
+                    )
 
                 if (not favori_modu) and sadece_al_bolgesi:
                     guncel_sonuclar = [
@@ -2963,32 +3005,58 @@ with sekme1:
 
                 if guncel_sonuclar:
                     df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
-                        by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
+                        by=["Kalite Endeksi", "Güven Puanı", "Skor"],
+                        ascending=[False, False, False]
                     ).reset_index(drop=True)
 
                     baslik_ozet = (
-                        f"⭐ Favori Taraması tamamlandı! Seçili **{len(df_sonuc)}** hisse (**{vade_secimi}**) listelendi."
+                        f"⭐ Favori Taraması tamamlandı! Seçili **{len(df_sonuc)}** "
+                        f"hisse (**{vade_secimi}**) listelendi."
                         if favori_modu else
-                        f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi."
+                        f"Tarama tamamlandı! ({len(toplu_veri)} hisse) "
+                        f"**{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi."
                     )
                     st.success(baslik_ozet)
-                    st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
-                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
+                    st.dataframe(
+                        tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]),
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config=sutun_ayarlari_getir()
+                    )
+                    robot_yorumlari_genis_goster(
+                        df_sonuc,
+                        baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu"
+                    )
 
                     buffer = io.BytesIO()
                     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                        tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
-                    st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
+                        tablo_sutun_sirala(df_sonuc).to_excel(
+                            writer, index=False, sheet_name='BIST_Elit_Tarama'
+                        )
+                    st.download_button(
+                        "📥 Excel Olarak İndir",
+                        data=buffer.getvalue(),
+                        file_name="unalin_bist_robotu_pro_v4_tarama.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key="tarama_excel_btn"
+                    )
 
                     adet = min(grafik_sayisi, len(df_sonuc))
                     st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
                     for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
                         sembol_tam = f"{satir.get('Hisse')}.IS"
-                        grafik_goster(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
+                        grafik_goster(
+                            sembol_tam, grafikler.get(sembol_tam), satir, idx + 1
+                        )
                 else:
-                    st.warning("Günlük grafikte aday bulunsa da 15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an bulunmuyor.")
+                    st.warning(
+                        "15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an yok."
+                    )
             else:
-                st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Kriterleri esnetip tekrar deneyin.")
+                st.warning(
+                    f"İndirilen {len(toplu_veri)} hisseden kriterlere uyan aday çıkmadı. "
+                    "Ayarları esnetip tekrar deneyin."
+                )
 # ==================== PARÇA 22 / 26 ====================
 @st.cache_data(ttl=600, show_spinner=False)
 def kap_ve_temettu_ozet_getir(temiz_kod):
