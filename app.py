@@ -2691,6 +2691,41 @@ def sutun_ayarlari_getir():
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 ====================
+if "toplam_sermaye_input" not in globals():
+    with st.sidebar:
+        st.header("💼 Sermaye & Risk Yönetimi")
+        toplam_sermaye_input = st.number_input(
+            "Toplam Portföy Sermayesi (₺)",
+            min_value=1000.0,
+            max_value=100000000.0,
+            value=100000.0,
+            step=5000.0,
+            key="sb_sermaye"
+        )
+        risk_yuzde_input = st.slider(
+            "İşlem Başına Maksimum Risk (%)",
+            min_value=0.5,
+            max_value=5.0,
+            value=2.0,
+            step=0.5,
+            key="sb_risk"
+        )
+        harici_api_url = st.text_input(
+            "Harici Canlı Fiyat API URL (Opsiyonel)",
+            value="",
+            key="sb_api_url"
+        ).strip()
+
+if "hisse_secenekleri" not in globals():
+    tum_hisseler_listesi, _ = liste_getir()
+    hisse_secenekleri = sorted(
+        list({h.replace(".IS", "") for h in tum_hisseler_listesi} | BIST100_DERINLIKLI)
+    )
+
+if "xu_degisim" not in globals():
+    xu_son, xu_degisim, _, xu_durum = endeks_durumu_getir(harici_api_url)
+    sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
+
 sekme1, sekme2, sekme3, sekme4 = st.tabs([
     "🔍 Piyasa Taraması",
     "🎯 Tekil Hisse Analizi",
