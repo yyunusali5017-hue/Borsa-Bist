@@ -893,208 +893,38 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 ====================
-@st.cache_data(ttl=3600, show_spinner=False)
-def detayli_temel_analiz_getir(temiz_kod):
-    """
-    Orta ve Uzun Vade için ROE (Özsermaye Karlılığı), Borç/Özsermaye,
-    Satış Büyümesi, Net Kâr Marjı ve Serbest Nakit Akışı verilerini çeker.
-    """
-    sonuc = {
-        "fk": None,
-        "pddd": None,
-        "roe": None,
-        "borc_ozsermaye": None,
-        "gelir_buyume": None,
-        "kar_marji": None,
-        "nakit_akisi_pozitif": None,
-        "bilanco_eksik": True
-    }
-    try:
-        t = bp.Ticker(temiz_kod)
-        info = t.info or {}
-
-        def _temiz_oran(val, yuzde_cevir=False):
-            try:
-                if val is None or pd.isna(val):
-                    return None
-                f = float(val)
-                if yuzde_cevir and abs(f) <= 5.0:
-                    f = f * 100.0
-                return round(f, 2)
-            except Exception:
-                return None
-
-        sonuc["fk"] = _temiz_oran(
-            info.get("trailingPE") or info.get("forwardPE") or info.get("pe")
-        )
-        sonuc["pddd"] = _temiz_oran(
-            info.get("priceToBook") or info.get("pb")
-        )
-        sonuc["roe"] = _temiz_oran(
-            info.get("returnOnEquity") or info.get("roe"), yuzde_cevir=True
-        )
-        sonuc["borc_ozsermaye"] = _temiz_oran(
-            info.get("debtToEquity")
-        )
-        sonuc["gelir_buyume"] = _temiz_oran(
-            info.get("revenueGrowth"), yuzde_cevir=True
-        )
-        sonuc["kar_marji"] = _temiz_oran(
-            info.get("profitMargins"), yuzde_cevir=True
-        )
-
-        fcf = info.get("freeCashflow") or info.get("operatingCashflow")
-        if fcf is not None and not pd.isna(fcf):
-            sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
-
-        dolu_sayisi = sum(
-            1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
-            if sonuc[k] is not None
-        )
-        sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    except Exception:
-        pass
-    return sonuc
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def liste_getir():
-    """Birden fazla kaynaktan BIST sembollerini birleştirir; tek kaynağa bağlı kalmaz."""
-    temel_sozluk, hisseler = {}, set()
-
-    def _kod_ekle(deger):
-        kod = str(deger or "").strip().upper()
-        kod = kod.replace(".IS", "").replace("BIST:", "")
-        kod = re.sub(r"[^A-Z0-9]", "", kod)
-        if 2 <= len(kod) <= 6 and kod not in {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN"}:
-            hisseler.add(f"{kod}.IS")
-
-    try:
-        df_scr = bp.screen_stocks()
-        if df_scr is not None and not df_scr.empty:
-            for _, s in df_scr.iterrows():
-                kod = s.get("symbol", s.get("Hisse", ""))
-                _kod_ekle(kod)
-                temiz = str(kod or "").strip().upper().replace(".IS", "")
-                if temiz:
-                    temel_sozluk[temiz] = {
-                        "fk": s.get("pe") or s.get("fk") or s.get("F/K")
-                              or s.get("price_earnings") or s.get("criteria_7"),
-                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD")
-                                or s.get("price_to_book") or s.get("criteria_8"),
-                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
-                                         or s.get("criteria_10")
-                    }
-    except Exception:
-        pass
-
-    try:
-        url = "https://isyatirim.com.tr"
-        yanit = requests.get(
-            url,
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=12
-        )
-        if yanit.ok:
-            soup = BeautifulSoup(yanit.text, "html.parser")
-            for link in soup.find_all("a", href=True):
-                href = link.get("href", "")
-                if "hisse=" in href.lower():
-                    kod = href.partition("hisse=")[-1].split("&")[0]
-                    _kod_ekle(kod)
-    except Exception:
-        pass
-
     tamamlayici = """
     A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ AKBNK AKCNS
     AKENR AKFGY AKFYE AKGRT AKSA AKSEN AKSGY ALARK ALBRK ALFAS ALGYO ALKIM
-    ANHYT ANSGR ARCLK ARDYZ ASELS ASGYO ASTOR ATAGY ATAKP ATATP AVHOL AVPGY
-    AYDEM AYEN AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERA BFREN BIENY
-    BIMAS BIOEN BJKAS BLCYT BOBET BRSAN BRISA BRKSN BRKVY BRLSM BUCIM
-    CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN CONSE COSMO
-    CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA DGATE DGGYO DIRIT
-    DOAS DOCO DOFER DOGUB DOHOL DURDO DYOBY EDATA EGEEN EGGUB EGPRO
-    EGSER EKGYO EKOS EKSUN ELITE EMKEL ENERY ENJSA ENKAI EREGL ESCAR
-    ESEN ETILR EUHOL EUPWR EUREN EYGYO FADE FENER FLAP FMIZP FONET
-    FORTE FRIGO FROTO GARAN GEDIK GEDZA GENIL GENTS GEREL GESAN GLBMD
-    GLRYH GLYHO GOKNR GOLTS GOODY GOZDE GRSEL GSDDE GSDHO GSRAY
-    GUBRF GWIND HALKB HATEK HATSN HEKTS HKTM HTTBT HUNER IHAAS
-    IHEVA IHGZT IHLAS IHLGM IHYAY IMASM INDES INFO INGRM INTEM INVEO
-    ISCTR ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL KARSN
-    KARTN KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KLGYO KLKIM
-    KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL
-    KORDS KOZAA KOZAL KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR
-    KUTPO KUYAS LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN
-    MAKIM MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN MERIT METRO
-    MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL MSGYO MTRKS
-    NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE ONCSM ORGE
-    OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
-    PCILT PEKGY PENGD PETKM PETUN PGSUS PINSU PKART PLTUR PNSUT
-    POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR RGYAS
-    RNPOL RODRG RTALB RYGYO SAHOL SAMAT SANEL SANFM SANKO SASA
-    SAYAS SDTTR SEGMN SEKFK SEKUR SELEC SELVA SISE SKBNK SKTAS
-    SMART SMRTG SNGYO SNICA SOKM SONME SRVGY SUMAS TATEN TATGD
-    TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA TETMT TGSAS THYAO
-    TKFEN TKNSA TLMAN TMSN TOASO TRCAS TRENJ TRGYO TRILC TSKB
-    TSPOR TTKOM TTRAK TUCLK TUKAS TUPRS TURSG ULAS ULKER ULUSE
-    ULUUN UNLU USAK VAKBN VAKFN VAKKO VANGD VBTYZ VERUS VESBE
-    VESTL VKFYO VKGYO YAPRK YATAS YAYLA YEOTK YESIL YGGYO YIGIT
-    YKBNK YKSLN YUNSA ZOREN
+    ALTNY ANHYT ANSGR ARCLK ARDYZ ARFYE ASELS ASGYO ASTOR ATAGY ATAKP ATATP
+    AVHOL AVPGY AYDEM AYEN AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERA BFREN
+    BIENY BIMAS BIOEN BJKAS BLCYT BMSTL BOBET BRSAN BRISA BRKSN BRKVY BRLSM
+    BUCIM CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN CONSE COSMO
+    CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA DGATE DGGYO DIRIT DOAS
+    DOCO DOFER DOGUB DOHOL DURDO DYOBY EDATA EGEEN EGGUB EGPRO EGSER EKGYO
+    EKOS EKSUN ELITE EMKEL ENERY ENJSA ENKAI ENTRA EREGL ESCAR ESEN ETILR
+    EUHOL EUPWR EUREN EYGYO FADE FENER FLAP FMIZP FONET FORTE FRIGO FROTO
+    GARAN GEDIK GEDZA GENIL GENTS GEREL GESAN GLBMD GLRYH GLYHO GOKNR GOLTS
+    GOODY GOZDE GRSEL GSDDE GSDHO GSRAY GUBRF GWIND HALKB HATEK HATSN HEKTS
+    HKTM HTTBT HUNER IHAAS IHEVA IHGZT IHLAS IHLGM IHYAY IMASM INDES INFO
+    INGRM INTEM INVEO ISCTR ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL
+    KARSN KARTN KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KGYO KLGYO KLKIM
+    KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL KORDS KOZAA
+    KOZAL KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR KUTPO KUYAS KZBGY LIDER
+    LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN MAKIM MAKTK MANAS MAVI MEDTR
+    MEGAP MEGMT MEPET MERCN MERIT METRO MGROS MIATK MIPAZ MNDRS MNDTR MOBTL
+    MPARK MRSHL MSGYO MTRKS NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE
+    ONCSM ORGE OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
+    PCILT PEKGY PENGD PENTA PETKM PETUN PGSUS PINSU PKART PLTUR PNSUT POLHO
+    POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR RGYAS RNPOL RODRG RTALB
+    RYGYO RYSAS SAFKR SAHOL SAMAT SANEL SANFM SANKO SASA SAYAS SDTTR SEGMN
+    SEKFK SEKUR SELEC SELVA SISE SKBNK SKTAS SMART SMRTG SNGYO SNICA SOKM
+    SONME SRVGY SUMAS TATEN TATGD TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA
+    TETMT TGSAS THYAO TKFEN TKNSA TLMAN TMSN TOASO TRCAS TRENJ TRGYO TRILC
+    TSKB TSPOR TTKOM TTRAK TUCLK TUKAS TUPRS TURSG ULAS ULKER ULUSE ULUUN
+    UNLU USAK VAKBN VAKFN VAKKO VANGD VBTYZ VERUS VESBE VESTL VKFYO VKGYO
+    YAPRK YATAS YAYLA YEOTK YESIL YGGYO YIGIT YKBNK YKSLN YUNSA ZOREN
     """.split()
-    for kod in tamamlayici:
-        _kod_ekle(kod)
-
-    return sorted(hisseler), temel_sozluk
-
-
-def sembol_verisi_indir(sembol, period="2y"):
-    """Yahoo Finance ve borsapy kaynaklarını sırayla dener; kolonları standartlaştırır."""
-    temiz = str(sembol or "").strip().upper().replace(".IS", "")
-    if not temiz:
-        return None
-
-    periyotlar = [period]
-    if period != "5y":
-        periyotlar.append("5y" if period in ("2y", "3y") else "2y")
-
-    for periyot in periyotlar:
-        try:
-            veri = yf.download(
-                f"{temiz}.IS",
-                period=periyot,
-                auto_adjust=True,
-                progress=False,
-                threads=False
-            )
-            if veri is not None and not veri.empty:
-                if isinstance(veri.columns, pd.MultiIndex):
-                    veri.columns = veri.columns.get_level_values(0)
-                veri = veri.loc[:, ~veri.columns.duplicated()].copy()
-                gerekli = ["Open", "High", "Low", "Close", "Volume"]
-                if all(c in veri.columns for c in gerekli):
-                    veri = veri.dropna(subset=gerekli)
-                    if not veri.empty:
-                        return veri
-        except Exception:
-            pass
-
-    for periyot in ("5y", "2y", "1y"):
-        try:
-            veri = bp.Ticker(temiz).history(period=periyot)
-            if veri is not None and not veri.empty:
-                veri = veri.copy()
-                if isinstance(veri.columns, pd.MultiIndex):
-                    veri.columns = veri.columns.get_level_values(0)
-                veri.columns = [str(c).title() for c in veri.columns]
-                gerekli = ["Open", "High", "Low", "Close", "Volume"]
-                if all(c in veri.columns for c in gerekli):
-                    veri = veri.dropna(subset=gerekli)
-                    if not veri.empty:
-                        return veri
-        except Exception:
-            pass
-    return None
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -3174,13 +3004,39 @@ with sekme4:
         except Exception:
             return 0.0
 
+    def lot_tam_sayi_str(deger):
+        sayi = int(round(guvenli_sayi(deger)))
+        return str(sayi) if sayi > 0 else "0"
+
+    def portfoy_df_temizle(df_ham):
+        temiz_df = df_ham.copy()
+        temiz_df["Hisse"] = (
+            temiz_df["Hisse"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.upper()
+            .str.replace(".IS", "", regex=False)
+        )
+        temiz_df = temiz_df[
+            ~temiz_df["Hisse"].isin(["", "NONE", "NAN"])
+        ].reset_index(drop=True)
+        if "Lot" in temiz_df.columns:
+            temiz_df["Lot"] = temiz_df["Lot"].apply(lot_tam_sayi_str)
+        for sutun in ("Maliyet", "Hedef_Satis", "Ozel_Stop"):
+            if sutun in temiz_df.columns:
+                temiz_df[sutun] = temiz_df[sutun].apply(
+                    lambda x: str(guvenli_sayi(x))
+                )
+        return temiz_df
+
     kayit_dosyasi = "portfoy_kayit.csv"
     varsayilan_liste = []
 
     if "portfoy_df" not in st.session_state:
         try:
             okunan_df = pd.read_csv(kayit_dosyasi, dtype=str)
-            st.session_state.portfoy_df = okunan_df
+            st.session_state.portfoy_df = portfoy_df_temizle(okunan_df)
         except Exception:
             st.session_state.portfoy_df = pd.DataFrame(
                 varsayilan_liste,
@@ -3246,6 +3102,7 @@ with sekme4:
                 .str.upper()
                 != silinecek_hisse
             ].reset_index(drop=True)
+            kalan_df = portfoy_df_temizle(kalan_df)
             kalan_df.to_csv(kayit_dosyasi, index=False)
             st.session_state.portfoy_df = kalan_df
             st.session_state.editor_sayac += 1
@@ -3260,25 +3117,7 @@ with sekme4:
             )
 
     if hafiza_kaydet:
-        temiz_df = duzenlenen_portfoy.copy()
-        temiz_df["Hisse"] = (
-            temiz_df["Hisse"]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .str.upper()
-            .str.replace(".IS", "", regex=False)
-        )
-        temiz_df = temiz_df[
-            ~temiz_df["Hisse"].isin(["", "NONE", "NAN"])
-        ].reset_index(drop=True)
-        for sutun in (
-            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-        ):
-            if sutun in temiz_df.columns:
-                temiz_df[sutun] = temiz_df[sutun].apply(
-                    lambda x: str(guvenli_sayi(x))
-                )
+        temiz_df = portfoy_df_temizle(duzenlenen_portfoy)
         temiz_df.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_df
         st.session_state.editor_sayac += 1
@@ -3291,28 +3130,7 @@ with sekme4:
     ):
         y1, y2 = st.columns(2)
         with y1:
-            indirilecek_df = duzenlenen_portfoy.copy()
-            indirilecek_df["Hisse"] = (
-                indirilecek_df["Hisse"]
-                .fillna("")
-                .astype(str)
-                .str.strip()
-                .str.upper()
-                .str.replace(".IS", "", regex=False)
-            )
-            indirilecek_df = indirilecek_df[
-                ~indirilecek_df["Hisse"].isin(
-                    ["", "NONE", "NAN"]
-                )
-            ]
-            for sutun in (
-                "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-            ):
-                if sutun in indirilecek_df.columns:
-                    indirilecek_df[sutun] = indirilecek_df[
-                        sutun
-                    ].apply(lambda x: str(guvenli_sayi(x)))
-
+            indirilecek_df = portfoy_df_temizle(duzenlenen_portfoy)
             csv_veri = indirilecek_df.to_csv(
                 index=False
             ).encode("utf-8")
@@ -3348,6 +3166,7 @@ with sekme4:
                             c.strip().replace("\ufeff", "")
                             for c in okunan.columns
                         ]
+                        okunan = portfoy_df_temizle(okunan)
                         okunan.to_csv(
                             kayit_dosyasi, index=False
                         )
@@ -3379,51 +3198,39 @@ with sekme4:
         )
 
     if portfoy_tara and not duzenlenen_portfoy.empty:
-        temiz_kayit = duzenlenen_portfoy.copy()
-        for sutun in (
-            "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"
-        ):
-            if sutun in temiz_kayit.columns:
-                temiz_kayit[sutun] = temiz_kayit[
-                    sutun
-                ].apply(lambda x: str(guvenli_sayi(x)))
+        temiz_kayit = portfoy_df_temizle(duzenlenen_portfoy)
         temiz_kayit.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_kayit
 
         with st.spinner(
-            "Portföy hisseleri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
+            f"{len(temiz_kayit)} adet portföy hissesi paralel motorla hızlıca analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
             takip_listesi = []
             alarmlar = []
             toplam_maliyet_tl = 0.0
             toplam_guncel_tl = 0.0
-            portfoy_periyot = "2y" if portfoy_vade in ("Orta Vade", "Uzun Vade") else "1y"
+            portfoy_periyot = (
+                "5y" if portfoy_vade == "Uzun Vade"
+                else ("2y" if portfoy_vade == "Orta Vade" else "1y")
+            )
 
-            for _, satir in temiz_kayit.iterrows():
-                kod = (
-                    str(satir.get("Hisse", ""))
-                    .strip()
-                    .upper()
-                    .replace(".IS", "")
-                )
+            portfoy_semboller = tuple(sorted({
+                f"{kod}.IS" for kod in temiz_kayit["Hisse"] if kod
+            }))
+            toplu_portfoy_veri = _piyasa_verisi_cek_önbellekli(
+                portfoy_semboller, portfoy_periyot
+            )
+
+            def _tek_portfoy_satir_analiz(satir_dict):
+                kod = str(satir_dict.get("Hisse", "")).strip().upper()
                 if not kod or kod in ("NAN", "NONE"):
-                    continue
-
-                lot = guvenli_sayi(satir.get("Lot"))
-                maliyet = guvenli_sayi(satir.get("Maliyet"))
-                hedef_sat = guvenli_sayi(
-                    satir.get("Hedef_Satis")
-                )
-                ozel_stop = guvenli_sayi(
-                    satir.get("Ozel_Stop")
-                )
-
+                    return None
                 sembol_tam = f"{kod}.IS"
-                veri = sembol_verisi_indir(
-                    kod,
-                    period=("5y" if portfoy_vade == "Uzun Vade" else portfoy_periyot)
-                )
+                veri = toplu_portfoy_veri.get(sembol_tam)
+                if veri is None or veri.empty:
+                    veri = sembol_verisi_indir(kod, period=portfoy_periyot)
+
                 bilgi, _ = hisse_analiz_et(
                     sembol_tam,
                     veri,
@@ -3434,78 +3241,96 @@ with sekme4:
                         'toplam_sermaye': toplam_sermaye_input,
                         'risk_yuzde': risk_yuzde_input
                     },
-                    tekil_mod=True,
+                    tekil_mod=False,
                     endeks_degisim=xu_degisim,
                     sektor_degisimleri=sektor_degisim_haritasi,
                     api_url=harici_api_url
                 )
-                if bilgi is not None:
-                    fiyat = float(bilgi.get("Güncel Fiyat"))
-                    onceki_f = float(
-                        bilgi.get("Önceki Fiyat")
-                    )
-                    gunluk_yuzde = float(
-                        bilgi.get("Günlük (%)")
-                    )
-                    teknik_stop = float(
-                        bilgi.get("Stop-Loss")
-                    )
-                    iz_stop = float(
-                        bilgi.get("İz Süren Stop")
-                    )
-                    teknik_hedef1 = float(
-                        bilgi.get("Hedef 1")
-                    )
-                    sinyal = bilgi.get("Karar / Sinyal")
+                if bilgi is None:
+                    return None
 
-                    maliyet_tutar = lot * maliyet
-                    guncel_tutar = lot * fiyat
-                    kz_tl = guncel_tutar - maliyet_tutar
-                    kz_yuzde = (
-                        ((fiyat - maliyet) / maliyet * 100)
-                        if maliyet > 0
-                        else 0.0
-                    )
+                tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod, harici_api_url)
+                if tr_son and tr_son > 0:
+                    bilgi["Güncel Fiyat"] = round(float(tr_son), 2)
+                    if tr_onc and tr_onc > 0:
+                        bilgi["Önceki Fiyat"] = round(float(tr_onc), 2)
+                        bilgi["Günlük (%)"] = round(
+                            ((tr_son - tr_onc) / tr_onc) * 100.0, 2
+                        )
+                return (satir_dict, bilgi)
 
-                    toplam_maliyet_tl += maliyet_tutar
-                    toplam_guncel_tl += guncel_tutar
-                    alarm_durumu = "✅ Normal Seyir"
-                    if ozel_stop > 0 and fiyat <= ozel_stop:
-                        alarm_durumu = (
-                            "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), belirlediğiniz "
-                            f"stop seviyesinin ({ozel_stop} ₺)"
-                            " altına indi!"
-                        )
-                    elif fiyat <= teknik_stop:
-                        alarm_durumu = (
-                            "🛑 TEKNİK STOP-LOSS KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), sabit stop seviyesinin "
-                            f"({teknik_stop} ₺) altında!"
-                        )
-                    elif fiyat <= iz_stop:
-                        alarm_durumu = (
-                            "🟠 İZ SÜREN STOP KIRILDI!"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Güncel fiyat "
-                            f"({fiyat} ₺), dinamik iz süren stop "
-                            f"seviyesinin ({iz_stop} ₺) altına sarktı!"
-                        )
-                    elif "STOP / SAT" in sinyal:
-                        alarm_durumu = (
-                            "⚠️ TREND BOZULDU (Stop Yakın)"
-                        )
-                        alarmlar.append(
-                            f"**{kod}**: Trend zayıfladı "
-                            f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
-                        )
+            satir_listesi = temiz_kayit.to_dict("records")
+            with ThreadPoolExecutor(max_workers=6) as havuz:
+                analiz_sonuclari = list(
+                    havuz.map(_tek_portfoy_satir_analiz, satir_listesi)
+                )
+
+            for sonuc_ikili in analiz_sonuclari:
+                if sonuc_ikili is None:
+                    continue
+                satir, bilgi = sonuc_ikili
+                kod = str(satir.get("Hisse", "")).strip().upper()
+                lot = guvenli_sayi(satir.get("Lot"))
+                maliyet = guvenli_sayi(satir.get("Maliyet"))
+                hedef_sat = guvenli_sayi(satir.get("Hedef_Satis"))
+                ozel_stop = guvenli_sayi(satir.get("Ozel_Stop"))
+
+                fiyat = float(bilgi.get("Güncel Fiyat"))
+                onceki_f = float(bilgi.get("Önceki Fiyat"))
+                gunluk_yuzde = float(bilgi.get("Günlük (%)"))
+                teknik_stop = float(bilgi.get("Stop-Loss"))
+                iz_stop = float(bilgi.get("İz Süren Stop"))
+                teknik_hedef1 = float(bilgi.get("Hedef 1"))
+                sinyal = bilgi.get("Karar / Sinyal")
+
+                maliyet_tutar = lot * maliyet
+                guncel_tutar = lot * fiyat
+                kz_tl = guncel_tutar - maliyet_tutar
+                kz_yuzde = (
+                    ((fiyat - maliyet) / maliyet * 100)
+                    if maliyet > 0
+                    else 0.0
+                )
+
+                toplam_maliyet_tl += maliyet_tutar
+                toplam_guncel_tl += guncel_tutar
+                alarm_durumu = "✅ Normal Seyir"
+                if ozel_stop > 0 and fiyat <= ozel_stop:
+                    alarm_durumu = (
+                        "🚨 ÖZEL STOP SEVİYESİ KIRILDI!"
+                    )
+                    alarmlar.append(
+                        f"**{kod}**: Güncel fiyat "
+                        f"({fiyat} ₺), belirlediğiniz "
+                        f"stop seviyesinin ({ozel_stop} ₺)"
+                        " altına indi!"
+                    )
+                elif fiyat <= teknik_stop:
+                    alarm_durumu = (
+                        "🛑 TEKNİK STOP-LOSS KIRILDI!"
+                    )
+                    alarmlar.append(
+                        f"**{kod}**: Güncel fiyat "
+                        f"({fiyat} ₺), sabit stop seviyesinin "
+                        f"({teknik_stop} ₺) altında!"
+                    )
+                elif fiyat <= iz_stop:
+                    alarm_durumu = (
+                        "🟠 İZ SÜREN STOP KIRILDI!"
+                    )
+                    alarmlar.append(
+                        f"**{kod}**: Güncel fiyat "
+                        f"({fiyat} ₺), dinamik iz süren stop "
+                        f"seviyesinin ({iz_stop} ₺) altına sarktı!"
+                    )
+                elif "STOP / SAT" in sinyal:
+                    alarm_durumu = (
+                        "⚠️ TREND BOZULDU (Stop Yakın)"
+                    )
+                    alarmlar.append(
+                        f"**{kod}**: Trend zayıfladı "
+                        f"(Stop: {teknik_stop} ₺ | İz Süren: {iz_stop} ₺)."
+                    )    
 # ==================== PARÇA 26 / 26 ====================
                     elif (
                         hedef_sat > 0 and fiyat >= hedef_sat
