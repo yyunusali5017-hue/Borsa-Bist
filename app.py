@@ -303,16 +303,23 @@ def endeks_durumu_getir(api_url=""):
 
 @st.cache_data(ttl=120, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """Sektör endekslerini getirir; XUTEK veya XUMAL verisi sağlanmazsa ana sektör endeksine (XUSIN/XBANK) yedekler."""
+    """Sektör endekslerini getirir; veri gelmeyen alt endeksleri ana endeks veya XU100 ile yedekler."""
+    _, xu100_deg, _ = tek_endeks_degisim_getir("XU100", api_url)
     _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
     _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
     _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
     _, xutek_deg, _ = tek_endeks_degisim_getir("XUTEK", api_url)
     _, xumal_deg, _ = tek_endeks_degisim_getir("XUMAL", api_url)
 
-    if xutek_deg == 0.0 and xusin_deg != 0.0:
+    if xbank_deg == 0.0:
+        xbank_deg = xu100_deg
+    if xuhiz_deg == 0.0:
+        xuhiz_deg = xu100_deg
+    if xusin_deg == 0.0:
+        xusin_deg = xu100_deg
+    if xutek_deg == 0.0:
         xutek_deg = xusin_deg
-    if xumal_deg == 0.0 and xbank_deg != 0.0:
+    if xumal_deg == 0.0:
         xumal_deg = xbank_deg
 
     return {
