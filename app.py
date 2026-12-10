@@ -199,7 +199,6 @@ BIST100_YEDEK_LISTE = {
     "ULKER", "VAKBN", "VESBE", "VESTL", "YEOTK", "YKBNK", "YYLGD", "ZOREN"
 }
 
-
 @st.cache_data(ttl=86400, show_spinner=False)
 def guncel_bist100_getir():
     """BIST 100 bileşenlerini dinamik olarak çeker; erişim yoksa yedek listeyi döner."""
@@ -228,9 +227,7 @@ def guncel_bist100_getir():
         return dinamik_set
     return BIST100_YEDEK_LISTE
 
-
 BIST100_DERINLIKLI = guncel_bist100_getir()
-
 
 def sektor_endeks_kodu_bul(temiz_kod):
     """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUTEK, XUMAL, XUHIZ veya XUSIN)."""
@@ -243,7 +240,6 @@ def sektor_endeks_kodu_bul(temiz_kod):
     if temiz_kod in HIZMET_HOLDING_HISSELERI:
         return "XUHIZ"
     return "XUSIN"
-
 
 @st.cache_data(ttl=120, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
@@ -288,7 +284,6 @@ def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
     except Exception:
         return 0.0, 0.0, True
 
-
 @st.cache_data(ttl=120, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     son, degisim, trend_pozitif = tek_endeks_degisim_getir("XU100", api_url)
@@ -306,15 +301,20 @@ def endeks_durumu_getir(api_url=""):
 
     return son, degisim, trend_pozitif, durum
 
-
 @st.cache_data(ttl=120, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """XBANK, XUTEK, XUMAL, XUHIZ ve XUSIN sektör endekslerinin günlük değişim oranlarını getirir."""
+    """Sektör endekslerini getirir; XUTEK veya XUMAL verisi sağlanmazsa ana sektör endeksine (XUSIN/XBANK) yedekler."""
     _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
-    _, xutek_deg, _ = tek_endeks_degisim_getir("XUTEK", api_url)
-    _, xumal_deg, _ = tek_endeks_degisim_getir("XUMAL", api_url)
     _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
     _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
+    _, xutek_deg, _ = tek_endeks_degisim_getir("XUTEK", api_url)
+    _, xumal_deg, _ = tek_endeks_degisim_getir("XUMAL", api_url)
+
+    if xutek_deg == 0.0 and xusin_deg != 0.0:
+        xutek_deg = xusin_deg
+    if xumal_deg == 0.0 and xbank_deg != 0.0:
+        xumal_deg = xbank_deg
+
     return {
         "XBANK": xbank_deg,
         "XUTEK": xutek_deg,
@@ -322,7 +322,6 @@ def sektor_endeksleri_ozet_getir(api_url=""):
         "XUHIZ": xuhiz_deg,
         "XUSIN": xusin_deg
     }
-
 
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
     if ort_h20 <= 0:
@@ -334,7 +333,6 @@ def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
         tahmini_gun_sonu_h = bugun_h * (480.0 / gecen_dk)
         return tahmini_gun_sonu_h / ort_h20
     return bugun_h / ort_h20
-
 
 @st.cache_data(ttl=180, show_spinner=False)
 def intraday_veri_getir(sembol, periyot="1h"):
@@ -2187,13 +2185,19 @@ def hisse_analiz_et(
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
+    elif (kapanis > ema9 and kapanis > ema21 and psar_pozitif) and (mum_formasyon != "Standart" or al_onay >= 4):
+        karar = "🟡 İZLE / TEYİT BEKLE (Para Girişi Zayıf)"
+        ozet = (
+            f"Kısa trend ve {mum_formasyon} görünümü pozitif ancak CMF para girişi "
+            f"({cmf_son:+.2f}) ve ana trend onayı henüz tam güçlenmedi."
+        )
     else:
         karar = "🔴 ALIM UYGUN DEĞİL"
         ozet = "Net alım sinyali için trend onayı, para girişi ve direnç kırılımı beklenmeli."
 
     alim_uygun_degil_etiketleri = (
         "BÖLÜNME", "STOP / SAT", "İz.Sü.Kırıldı", "SERT DÜŞÜŞ",
-        "KAR AL", "ALIM UYGUN DEĞİL", "ZAYIF KIRILIM", "DİRENÇTE"
+        "KAR AL", "ALIM UYGUN DEĞİL", "ZAYIF KIRILIM", "DİRENÇTE", "TEYİT BEKLE"
     )
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -2226,7 +2230,8 @@ def hisse_analiz_et(
             "SERT DÜŞÜŞ",
             "TAVAN / GERİ ÇEKİLME BEKLE",
             "KAR AL",
-            "ALIM UYGUN DEĞİL"
+            "ALIM UYGUN DEĞİL",
+            "TEYİT BEKLE"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
@@ -2548,22 +2553,22 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     fig.update_layout(
         title=dict(
             text=(
-                f"#{sira_no} - {hisse_adi} [{periyot_etiket}] | {sinyal_adi}<br>"
-                f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
+                f"#{sira_no} - {hisse_adi} [{periyot_etiket}]<br>"
+                f"<sup>{sinyal_adi} | Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
                 f"Güven: {guven_deger}{ek_etiket}</sup>"
             ),
-            y=0.97,
+            y=0.93,
             x=0.01,
             font=dict(color="white", size=12)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=640,
+        height=660,
         hovermode="x unified",
         dragmode="pan",
         xaxis_rangeslider_visible=False,
-        margin=dict(l=10, r=10, t=70, b=105),
+        margin=dict(l=10, r=10, t=95, b=105),
         legend=dict(
             orientation="h",
             yanchor="top",
@@ -2577,7 +2582,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
     return fig
-
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig = go.Figure()
@@ -2611,17 +2615,17 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
     fig.update_layout(
         title=dict(
             text="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
-            y=0.96,
+            y=0.92,
             x=0.01,
             font=dict(color="white", size=12)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=470,
+        height=490,
         hovermode="x unified",
         dragmode="pan",
-        margin=dict(l=10, r=10, t=55, b=85),
+        margin=dict(l=10, r=10, t=80, b=85),
         yaxis_title="Getiri (%)",
         xaxis=dict(type="category", nticks=6, gridcolor="#2d3748"),
         yaxis=dict(gridcolor="#2d3748"),
