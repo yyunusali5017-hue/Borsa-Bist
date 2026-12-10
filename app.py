@@ -15,6 +15,13 @@ import io
 import re
 import warnings
 
+try:
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    PLOTLY_AKTIF = True
+except Exception:
+    PLOTLY_AKTIF = False
+
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
@@ -2329,99 +2336,153 @@ def hisse_analiz_et(
 
     return sonuc_dict, df
 # ==================== PARÇA 17 / 26 ====================
-def grafik_ciz(sembol, df, satir_bilgi, sira_no):
+def grafik_goster(sembol, df, satir_bilgi, sira_no):
+    """Telefonda dokunmatik yakınlaştırmalı Plotly mum grafiği çizer; yoksa Matplotlib kullanır."""
+    if df is None or df.empty:
+        return
     son_60 = df.tail(60).copy()
-    fig, (ax1, ax2) = plt.subplots(
-        2,
-        1,
-        figsize=(11, 6.5),
-        gridspec_kw={'height_ratios': (3.5, 1)},
-        sharex=True
-    )
-    fig.patch.set_facecolor('#121212')
-
-    ax1.set_facecolor('#1e1e1e')
-    ax1.plot(
-        son_60.index, son_60.get('Close'),
-        label='Fiyat', color='white', linewidth=1.8
-    )
-    ax1.plot(
-        son_60.index, son_60.get('ST'),
-        label='SuperTrend', color='#00e676', linewidth=1.3
-    )
-    if 'IZ_STOP' in son_60.columns:
-        iz_son_deger = satir_bilgi.get('İz Süren Stop')
-        ax1.plot(
-            son_60.index, son_60.get('IZ_STOP'),
-            label=f"İz Süren Stop: {iz_son_deger}",
-            color='#e040fb', linestyle='-.', linewidth=1.4
-        )
-    ax1.scatter(
-        son_60.index, son_60.get('PSAR'),
-        label='Parabolic SAR', color='#00e5ff', s=12, alpha=0.8
-    )
-    ax1.plot(
-        son_60.index, son_60.get('SMA50'),
-        label='Orta Vade Ort.', color='#ffab00', linewidth=1
-    )
-    ax1.plot(
-        son_60.index, son_60.get('SMA200'),
-        label='Uzun Vade Ort.', color='#ff5252', linewidth=1.1
-    )
-
-    h1 = satir_bilgi.get('Hedef 1')
-    h2 = satir_bilgi.get('Hedef 2')
-    sl = satir_bilgi.get('Stop-Loss')
-
-    ax1.axhline(
-        h1, color='#69f0ae', linestyle='--',
-        linewidth=1.1, label=f"Hedef 1: {h1}"
-    )
-    ax1.axhline(
-        h2, color='#ff4444', linestyle='--',
-        linewidth=1.1, label=f"Hedef 2: {h2}"
-    )
-    ax1.axhline(
-        sl, color='#ff9800', linestyle=':',
-        linewidth=1.3, label=f"Stop-Loss: {sl}"
-    )
-
     hisse_adi = satir_bilgi.get('Hisse')
     sinyal_adi = satir_bilgi.get('Karar / Sinyal')
     kalite_deger = satir_bilgi.get('Kalite Endeksi', '-')
     skor_deger = satir_bilgi.get('Skor')
     guven_deger = satir_bilgi.get('Güven Puanı', '-')
     sp_durum = satir_bilgi.get('Sıkışma / Patlama', '')
-    ek_etiket = (
-        f" | {sp_durum}" if sp_durum != "Normal" else ""
+    ek_etiket = f" | {sp_durum}" if sp_durum != "Normal" else ""
+    baslik_txt = (
+        f"#{sira_no} - {hisse_adi} | {sinyal_adi} | "
+        f"Kalite: {kalite_deger}/100 | Skor: {skor_deger} | Güven: {guven_deger}{ek_etiket}"
     )
 
-    ax1.set_title(
-        f"#{sira_no} - {hisse_adi} | {sinyal_adi} | "
-        f"Kalite: {kalite_deger}/100 | Skor: {skor_deger} | Güven: {guven_deger}{ek_etiket}",
-        color='white',
-        fontsize=10.5
+    h1 = satir_bilgi.get('Hedef 1')
+    h2 = satir_bilgi.get('Hedef 2')
+    sl = satir_bilgi.get('Stop-Loss')
+    iz_son_deger = satir_bilgi.get('İz Süren Stop')
+
+    if PLOTLY_AKTIF:
+        fig = make_subplots(
+            rows=2, cols=1, shared_xaxes=True,
+            vertical_spacing=0.05, row_heights=[0.76, 0.24]
+        )
+        tarihler = son_60.index.strftime("%d.%m.%Y") if isinstance(son_60.index, pd.DatetimeIndex) else son_60.index
+
+        fig.add_trace(
+            go.Candlestick(
+                x=tarihler,
+                open=son_60['Open'],
+                high=son_60['High'],
+                low=son_60['Low'],
+                close=son_60['Close'],
+                name="Fiyat",
+                increasing_line_color="#00e676",
+                decreasing_line_color="#ff5252"
+            ),
+            row=1, col=1
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=tarihler, y=son_60['ST'],
+                mode='lines', name='SuperTrend',
+                line=dict(color='#00e676', width=1.4)
+            ),
+            row=1, col=1
+        )
+        if 'IZ_STOP' in son_60.columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=tarihler, y=son_60['IZ_STOP'],
+                    mode='lines', name=f'İz Süren Stop ({iz_son_deger} ₺)',
+                    line=dict(color='#e040fb', width=1.4, dash='dashdot')
+                ),
+                row=1, col=1
+            )
+        fig.add_trace(
+            go.Scatter(
+                x=tarihler, y=son_60['EMA21'],
+                mode='lines', name='EMA 21',
+                line=dict(color='#00e5ff', width=1.2)
+            ),
+            row=1, col=1
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=tarihler, y=son_60['SMA50'],
+                mode='lines', name='SMA 50',
+                line=dict(color='#ffab00', width=1.1)
+            ),
+            row=1, col=1
+        )
+
+        if h1:
+            fig.add_hline(
+                y=float(h1), line_dash="dash", line_color="#69f0ae",
+                annotation_text=f"Hedef 1: {h1} ₺", annotation_position="top left",
+                row=1, col=1
+            )
+        if h2:
+            fig.add_hline(
+                y=float(h2), line_dash="dash", line_color="#ff5252",
+                annotation_text=f"Hedef 2: {h2} ₺", annotation_position="top left",
+                row=1, col=1
+            )
+        if sl:
+            fig.add_hline(
+                y=float(sl), line_dash="dot", line_color="#ff9800",
+                annotation_text=f"Stop: {sl} ₺", annotation_position="bottom left",
+                row=1, col=1
+            )
+
+        hacim_renkleri = [
+            "#00cc66" if c >= o else "#ff4444"
+            for c, o in zip(son_60['Close'], son_60['Open'])
+        ]
+        fig.add_trace(
+            go.Bar(
+                x=tarihler, y=son_60['Volume'],
+                name="Hacim", marker_color=hacim_renkleri, opacity=0.8
+            ),
+            row=2, col=1
+        )
+
+        fig.update_layout(
+            title=dict(text=baslik_txt, font=dict(size=13, color="white")),
+            template="plotly_dark",
+            paper_bgcolor="#121212",
+            plot_bgcolor="#1e1e1e",
+            height=520,
+            margin=dict(l=10, r=10, t=55, b=10),
+            xaxis_rangeslider_visible=False,
+            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=10)),
+            hovermode="x unified"
+        )
+        fig.update_xaxes(type="category", nticks=8)
+        st.plotly_chart(fig, use_container_width=True, key=f"plotly_grafik_{hisse_adi}_{sira_no}")
+        return
+
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1, figsize=(11, 6.5),
+        gridspec_kw={'height_ratios': (3.5, 1)}, sharex=True
     )
-    ax1.legend(
-        loc='upper left', facecolor='#1e1e1e',
-        labelcolor='white', fontsize=8.5, ncol=2
-    )
+    fig.patch.set_facecolor('#121212')
+    ax1.set_facecolor('#1e1e1e')
+    ax1.plot(son_60.index, son_60.get('Close'), label='Fiyat', color='white', linewidth=1.8)
+    ax1.plot(son_60.index, son_60.get('ST'), label='SuperTrend', color='#00e676', linewidth=1.3)
+    if 'IZ_STOP' in son_60.columns:
+        ax1.plot(son_60.index, son_60.get('IZ_STOP'), label=f"İz Süren Stop: {iz_son_deger}", color='#e040fb', linestyle='-.', linewidth=1.4)
+    ax1.plot(son_60.index, son_60.get('SMA50'), label='Orta Vade Ort.', color='#ffab00', linewidth=1)
+    ax1.axhline(h1, color='#69f0ae', linestyle='--', linewidth=1.1, label=f"Hedef 1: {h1}")
+    ax1.axhline(h2, color='#ff4444', linestyle='--', linewidth=1.1, label=f"Hedef 2: {h2}")
+    ax1.axhline(sl, color='#ff9800', linestyle=':', linewidth=1.3, label=f"Stop-Loss: {sl}")
+    ax1.set_title(baslik_txt, color='white', fontsize=10.5)
+    ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8.5, ncol=2)
     ax1.tick_params(colors='white')
 
     ax2.set_facecolor('#1e1e1e')
-    renkler = (
-        '#00cc66' if c >= o else '#ff4444'
-        for c, o in zip(son_60.get('Close'), son_60.get('Open'))
-    )
-    ax2.bar(
-        son_60.index, son_60.get('Volume'),
-        color=list(renkler), alpha=0.8
-    )
+    renkler = ('#00cc66' if c >= o else '#ff4444' for c, o in zip(son_60.get('Close'), son_60.get('Open')))
+    ax2.bar(son_60.index, son_60.get('Volume'), color=list(renkler), alpha=0.8)
     ax2.set_ylabel("Hacim", color='white', fontsize=9)
     ax2.tick_params(colors='white')
-
     plt.tight_layout()
-    return fig
+    st.pyplot(fig)
 
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
@@ -2799,7 +2860,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
- # ==================== PARÇA 21 / 26 ====================
+# ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -2927,12 +2988,68 @@ with sekme1:
                     st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
                     for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
                         sembol_tam = f"{satir.get('Hisse')}.IS"
-                        st.pyplot(grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1))
+                        grafik_goster(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1)
                 else:
                     st.warning("Günlük grafikte aday bulunsa da 15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an bulunmuyor.")
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
 # ==================== PARÇA 22 / 26 ====================
+@st.cache_data(ttl=600, show_spinner=False)
+def kap_ve_temettu_ozet_getir(temiz_kod):
+    """Hissenin son KAP bildirimlerini ve temettü bilgisini getirir."""
+    haberler = []
+    temettu_bilgi = None
+    try:
+        t = bp.Ticker(temiz_kod)
+        kap_df = getattr(t, "news", None)
+        if callable(kap_df):
+            kap_df = kap_df()
+        if (
+            kap_df is not None
+            and isinstance(kap_df, pd.DataFrame)
+            and not kap_df.empty
+        ):
+            for _, row in kap_df.head(5).iterrows():
+                baslik = str(
+                    row.get("title")
+                    or row.get("Baslik")
+                    or row.get("subject")
+                    or ""
+                ).strip()
+                tarih = str(
+                    row.get("date")
+                    or row.get("Tarih")
+                    or row.get("published")
+                    or ""
+                ).strip()
+                if baslik:
+                    haberler.append(
+                        f"• **{tarih}**: {baslik}" if tarih else f"• {baslik}"
+                    )
+    except Exception:
+        pass
+
+    try:
+        yt = yf.Ticker(f"{temiz_kod}.IS")
+        cal = yt.calendar
+        if isinstance(cal, dict) and cal.get("Ex-Dividend Date"):
+            ex_dt = cal.get("Ex-Dividend Date")
+            temettu_bilgi = f"Yaklaşan Temettü Hak Kullanım Tarihi: **{ex_dt}**"
+        else:
+            divs = yt.dividends
+            if divs is not None and not divs.empty:
+                son_tarih = divs.index[-1].strftime("%d.%m.%Y")
+                son_tutar = round(float(divs.iloc[-1]), 2)
+                temettu_bilgi = (
+                    f"Son Temettü Ödemesi: **{son_tarih}** "
+                    f"(Hisse Başı **{son_tutar} ₺**)"
+                )
+    except Exception:
+        pass
+
+    return haberler, temettu_bilgi
+
+
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -2957,7 +3074,11 @@ with sekme2:
             placeholder="Örn: ALTNY, IZENR, CATES",
             key="tekil_hisse_manuel"
         )
-        tek_kod = manuel_kod.strip().upper() if manuel_kod.strip() else secili_kod
+        tek_kod = (
+            manuel_kod.strip().upper()
+            if manuel_kod.strip()
+            else secili_kod
+        )
     with col_t2:
         tek_vade = st.selectbox(
             "Analiz Vadesi",
@@ -2995,10 +3116,13 @@ with sekme2:
             banka_fiyat = 0.0
 
         with st.spinner(
-            f"{temiz_tek} verileri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
+            f"{temiz_tek} verileri güncel kaynaklar ve çoklu grafiklerle analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
-            tek_periyot = "5y" if tek_vade == "Uzun Vade" else ("3y" if tek_vade == "Orta Vade" else "2y")
+            tek_periyot = (
+                "5y" if tek_vade == "Uzun Vade"
+                else ("3y" if tek_vade == "Orta Vade" else "2y")
+            )
             tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
@@ -3020,17 +3144,13 @@ with sekme2:
             st.session_state["son_tekil_sonuc"] = (
                 temiz_tek, tek_vade, sembol_tek, bilgi, islenmis_df
             )
-
     if "son_tekil_sonuc" in st.session_state:
         temiz_tek, tek_vade, sembol_tek, bilgi, islenmis_df = (
             st.session_state["son_tekil_sonuc"]
         )
         if bilgi is not None:
             ozet_txt = bilgi.get('Robot Özeti')
-            st.success(
-                f"**{temiz_tek}** ({tek_vade}) — "
-                f"{ozet_txt}"
-            )
+            st.success(f"**{temiz_tek}** ({tek_vade}) — {ozet_txt}")
             m1, m2, m3, m4, m5, m6 = st.columns(6)
             with m1:
                 fiyat_karti_goster(
@@ -3039,10 +3159,7 @@ with sekme2:
                     bilgi.get('Günlük (%)'),
                     bilgi.get('Önceki Fiyat')
                 )
-            m2.metric(
-                "Karar / Sinyal",
-                bilgi.get('Karar / Sinyal')
-            )
+            m2.metric("Karar / Sinyal", bilgi.get('Karar / Sinyal'))
             m3.metric(
                 "🏆 Kalite / Önerilen Lot",
                 f"{bilgi.get('Kalite Endeksi')}/100 | {bilgi.get('Önerilen Lot')} Lot"
@@ -3051,10 +3168,7 @@ with sekme2:
                 "Skor / Güven",
                 f"{bilgi.get('Skor')} / {bilgi.get('Güven Puanı')}"
             )
-            m5.metric(
-                "Stop-Loss",
-                f"{bilgi.get('Stop-Loss')} ₺"
-            )
+            m5.metric("Stop-Loss", f"{bilgi.get('Stop-Loss')} ₺")
             m6.metric(
                 "İz Süren Stop (Mevcut Poz.)",
                 bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺")
@@ -3076,15 +3190,55 @@ with sekme2:
                 f"{bilgi.get('Hedef 1')} ₺ | "
                 f"R/Ö: {bilgi.get('Risk/Ödül')}"
             )
-            c3.error(
-                "🚀 **Hedef 2:** "
-                f"{bilgi.get('Hedef 2')} ₺"
-            )
+            c3.error(f"🚀 **Hedef 2:** {bilgi.get('Hedef 2')} ₺")
             c4.success(
                 "📊 **Sektör & Uyumsuzluk:** "
                 f"{bilgi.get('Sektör Gücü (%)')} | "
                 f"{bilgi.get('Uyumsuzluk')}"
             )
+
+            onerilen_toplam_lot = int(bilgi.get("Önerilen Lot") or 0)
+            if onerilen_toplam_lot > 0 and al_bolge_deger != "Alım Uygun Değil":
+                lot_1 = max(1, onerilen_toplam_lot // 2)
+                lot_2 = max(0, onerilen_toplam_lot - lot_1)
+                al_alt_fiyat = (
+                    al_bolge_deger.split("-")[0].strip()
+                    if "-" in al_bolge_deger
+                    else str(bilgi.get("Güncel Fiyat"))
+                )
+                with st.expander(
+                    f"📐 {temiz_tek} — Kademeli Alım & Kâr Al Planı ({onerilen_toplam_lot} Lot)",
+                    expanded=False
+                ):
+                    p_col1, p_col2 = st.columns(2)
+                    with p_col1:
+                        st.markdown(
+                            f"**📥 Kademeli Alım Planı:**\n"
+                            f"- **1. Kademe (%50):** **{lot_1} Lot** — Güncel Bölge (**{bilgi.get('Güncel Fiyat')} ₺**)\n"
+                            f"- **2. Kademe (%50):** **{lot_2} Lot** — Destek Çekilmesi (**{al_alt_fiyat} ₺**)\n"
+                            f"- **Ana Zarar Kes (Stop-Loss):** **{bilgi.get('Stop-Loss')} ₺** altı kapanış"
+                        )
+                    with p_col2:
+                        st.markdown(
+                            f"**📤 Kademeli Satış & Kâr Koruma Planı:**\n"
+                            f"- **1. Hedef Satış (%50):** **{lot_1} Lot** — **{bilgi.get('Hedef 1')} ₺** seviyesinde kâr al\n"
+                            f"- **2. Hedef / Trend Takibi (%50):** **{lot_2} Lot** — **{bilgi.get('Hedef 2')} ₺** veya **İz Süren Stop ({bilgi.get('İz Süren Stop')} ₺)** ile sür"
+                        )
+
+            kap_haberler, temettu_bilgi = kap_ve_temettu_ozet_getir(temiz_tek)
+            with st.expander(
+                f"📰 {temiz_tek} — KAP Bildirimleri & Temettü Kontrolü",
+                expanded=False
+            ):
+                if temettu_bilgi:
+                    st.info(f"💰 {temettu_bilgi}")
+                else:
+                    st.caption("Yaklaşan veya kayıtlı güncel temettü tarihi bulunamadı.")
+                if kap_haberler:
+                    for hbr in kap_haberler:
+                        st.markdown(hbr)
+                else:
+                    st.caption("Son dönem KAP başlıkları veri sağlayıcıdan alınamadı.")
 
             if st.button(
                 f"➕ {temiz_tek} Hissesini Portföy Takip Listesine Aktar",
@@ -3106,7 +3260,9 @@ with sekme2:
                 guncel_p = pd.concat([mevcut_p, yeni_satir], ignore_index=True)
                 guncel_p.to_csv("portfoy_kayit.csv", index=False)
                 st.session_state.portfoy_df = guncel_p
-                st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
+                st.session_state.editor_sayac = (
+                    st.session_state.get("editor_sayac", 0) + 1
+                )
                 st.toast(f"✅ {temiz_tek} Portföy sekmesine eklendi!")
 
             df_tek_tablo = tablo_stil_uygula(
@@ -3123,17 +3279,11 @@ with sekme2:
                 df_tek_tablo,
                 baslik=f"🤖 {temiz_tek} — Genişletilmiş Robot Yorumu ve Kontrol Zekâsı Raporu"
             )
-            st.pyplot(
-                grafik_ciz(
-                    sembol_tek, islenmis_df, bilgi, 1
-                )
-            )
+            grafik_goster(sembol_tek, islenmis_df, bilgi, 1)
         else:
             st.error(
                 f"'{temiz_tek}' için analiz verisi alınamadı veya "
-                "seçilen vade için yeterli geçmiş bulunamadı. "
-                "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
-                "hisselerde 200 günlük veri henüz oluşmamış olabilir."
+                "seçilen vade için yeterli geçmiş bulunamadı."
             )
 # ==================== PARÇA 23 / 26 ====================
 with sekme3:
