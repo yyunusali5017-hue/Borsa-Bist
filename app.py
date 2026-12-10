@@ -1142,9 +1142,7 @@ def sembol_verisi_indir(sembol, period="2y"):
                         return veri
         except Exception:
             pass
-    return None
-
-            
+    return None          
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1880,14 +1878,14 @@ def hisse_analiz_et(
                 ):
                     return None, None
 
-        max_fk_limit = float(ayarlar.get('max_fk', 9999.0))
-        if max_fk_limit < 9000.0:
-            if fk is None or fk <= 0 or fk > max_fk_limit:
+        max_fk_limit = float(ayarlar.get('max_fk', 25.0))
+        if max_fk_limit < 145.0 and fk is not None:
+            if fk <= 0 or fk > max_fk_limit:
                 return None, None
 
-        max_pddd_limit = float(ayarlar.get('max_pddd', 9999.0))
-        if max_pddd_limit < 9000.0:
-            if pddd is None or pddd <= 0 or pddd > max_pddd_limit:
+        max_pddd_limit = float(ayarlar.get('max_pddd', 5.0))
+        if max_pddd_limit < 29.0 and pddd is not None:
+            if pddd <= 0 or pddd > max_pddd_limit:
                 return None, None
 
         if ayarlar.get('elit_secici_mod', True):
@@ -2026,7 +2024,7 @@ def hisse_analiz_et(
     min_rr_esik = 1.05 if vade == "Günlük Al-Sat" else 1.15
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
-            return None, None
+            return None, None  
 # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
@@ -2798,14 +2796,14 @@ with sekme1:
         col_t1, col_t2 = st.columns(2)
         with col_t1:
             max_fk = st.slider(
-                "Maksimum F/K Oranı (0 = Sınırsız)",
-                0.0, 150.0, 0.0, 5.0,
+                "Maksimum F/K Oranı (150 = Sınırsız)",
+                5.0, 150.0, 25.0, 5.0,
                 key="max_fk_slider"
             )
         with col_t2:
             max_pddd = st.slider(
-                "Maksimum PD/DD Oranı (0 = Sınırsız)",
-                0.0, 30.0, 0.0, 1.0,
+                "Maksimum PD/DD Oranı (30 = Sınırsız)",
+                1.0, 30.0, 5.0, 0.5,
                 key="max_pddd_slider"
             )
 
@@ -2849,13 +2847,13 @@ with sekme1:
         'min_hacim': min_hacim,
         'min_rsi': min_rsi,
         'max_rsi': max_rsi,
-        'max_fk': max_fk if max_fk > 0 else 9999.0,
-        'max_pddd': max_pddd if max_pddd > 0 else 9999.0,
+        'max_fk': max_fk,
+        'max_pddd': max_pddd,
         'sadece_patlama': sadece_patlama,
         'sadece_sikisma': sadece_sikisma,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }
+    }    
 # ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
