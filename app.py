@@ -2691,6 +2691,14 @@ def sutun_ayarlari_getir():
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 ====================
+# ==================== PARÇA 20 / 26 ====================
+sekme1, sekme2, sekme3, sekme4 = st.tabs([
+    "🔍 Piyasa Taraması",
+    "🎯 Tekil Hisse Analizi",
+    "⚖️ Çoklu Kıyaslama",
+    "💼 Portföy & Alarm"
+])
+
 with sekme1:
     st.subheader("🔍 Elit Piyasa Taraması")
     with st.expander(
@@ -2787,7 +2795,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-    # ==================== PARÇA 21 / 26 ====================
+# ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
