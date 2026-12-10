@@ -211,7 +211,7 @@ BIST100_DERINLIKLI = {
 
 
 def sektor_endeks_kodu_bul(temiz_kod):
-    """Hissenin ait olduğu ana sektör endeksini belirler."""
+    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUHIZ veya XUSIN)."""
     if temiz_kod in BANKA_HISSELERI:
         return "XBANK"
     if temiz_kod in HIZMET_HOLDING_HISSELERI:
@@ -221,7 +221,7 @@ def sektor_endeks_kodu_bul(temiz_kod):
 
 @st.cache_data(ttl=120, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Belirtilen endeksin güncel değişimini ve EMA21 durumunu döner."""
+    """Belirtilen endeksin (XU100, XBANK, XUHIZ, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
     try:
         df_endeks = None
         try:
@@ -281,31 +281,12 @@ def endeks_durumu_getir(api_url=""):
     return son, degisim, trend_pozitif, durum
 
 
-def _oncu_hisse_ortalamasi(kodlar, api_url=""):
-    """Sektör endeksi boş dönerse öncü hisselerden hızlı yedek değişim hesaplar."""
-    degisimler = []
-    for k in kodlar:
-        son, onc, _ = turk_kaynak_fiyat_getir(k, api_url)
-        if son and onc and onc > 0:
-            degisimler.append(((son - onc) / onc) * 100.0)
-    return round(float(np.mean(degisimler)), 2) if degisimler else 0.0
-
-
 @st.cache_data(ttl=120, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """XBANK, XUHIZ ve XUSIN değişimlerini getirir; boş gelirse öncü hisselerle tamamlar."""
+    """XBANK, XUHIZ ve XUSIN sektör endekslerinin günlük değişim oranlarını önbellekli getirir."""
     _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
-    if xbank_deg == 0.0:
-        xbank_deg = _oncu_hisse_ortalamasi(("AKBNK", "GARAN", "ISCTR"), api_url)
-
     _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
-    if xuhiz_deg == 0.0:
-        xuhiz_deg = _oncu_hisse_ortalamasi(("THYAO", "BIMAS", "KCHOL"), api_url)
-
     _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
-    if xusin_deg == 0.0:
-        xusin_deg = _oncu_hisse_ortalamasi(("TUPRS", "ASELS", "EREGL"), api_url)
-
     return {"XBANK": xbank_deg, "XUHIZ": xuhiz_deg, "XUSIN": xusin_deg}
 
 
@@ -583,7 +564,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
     except Exception:
         pass
     return "Yok"
-  # ==================== PARÇA 6 / 26 ====================
+# ==================== PARÇA 6 / 26 ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -702,7 +683,7 @@ def hesapla_piyasa_yapisi_ve_hedefler(yuksek, dusuk, kapanis, periyot=60):
         "r1": r1,
         "r2": r2,
         "s1": s1
-    } 
+    }
 # ==================== PARÇA 7 / 26 ====================
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     """
@@ -1142,7 +1123,7 @@ def sembol_verisi_indir(sembol, period="2y"):
                         return veri
         except Exception:
             pass
-    return None          
+    return None
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1830,14 +1811,14 @@ def hisse_analiz_et(
         ):
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 5_000_000)
+        min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
         if vade == "Günlük Al-Sat":
             if gap_veya_tavan_riski:
                 return None, None
-            if getiri < -1.5:
+            if getiri < -1.0:
                 return None, None
         elif vade == "Orta Vade":
-            if getiri <= -4.0:
+            if getiri <= -3.5:
                 return None, None
 
         etkin_hacim_lot = max(bugun_h, ort_h20)
@@ -1845,16 +1826,12 @@ def hisse_analiz_et(
             if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
                 return None, None
 
-        if hacim_x < ayarlar.get('min_hacim', 0.70):
+        if hacim_x < ayarlar.get('min_hacim', 0.75):
             return None, None
 
         min_r = ayarlar.get('min_rsi', 35)
         max_r = ayarlar.get('max_rsi', 75)
-        aktif_rsi = (
-            haftalik_rsi
-            if (vade == "Uzun Vade" and haftalik_veri_var)
-            else rsi
-        )
+        aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
         if pd.isna(aktif_rsi) or aktif_rsi < min_r or aktif_rsi > max_r:
             return None, None
 
@@ -1878,18 +1855,20 @@ def hisse_analiz_et(
                 ):
                     return None, None
 
-        max_fk_limit = float(ayarlar.get('max_fk', 25.0))
-        if max_fk_limit < 145.0 and fk is not None:
-            if fk <= 0 or fk > max_fk_limit:
+        if ayarlar.get('fk_aktif', False):
+            max_fk = ayarlar.get('max_fk', 20.0)
+            if fk is None or fk > max_fk:
                 return None, None
 
-        max_pddd_limit = float(ayarlar.get('max_pddd', 5.0))
-        if max_pddd_limit < 29.0 and pddd is not None:
-            if pddd <= 0 or pddd > max_pddd_limit:
+        if ayarlar.get('sadece_yuksek_karne', False):
+            _, g_oran_on, _, _, g_puan_on = gecmis_sinyal_karnesi_hesapla(
+                df, vade=vade
+            )
+            if g_oran_on < 55.0 or g_puan_on < 55:
                 return None, None
 
         if ayarlar.get('elit_secici_mod', True):
-            if ortalamadan_uzak_riski:
+            if yanlis_kirilim_riski or ortalamadan_uzak_riski:
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
                 return None, None
@@ -1919,10 +1898,7 @@ def hisse_analiz_et(
 
         destek_taban = min(ema9, aktif_vwap)
         al_alt = round(max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2)
-        al_ust = round(
-            min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))),
-            2
-        )
+        al_ust = round(min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.005, 2)
 
@@ -1962,10 +1938,7 @@ def hisse_analiz_et(
             else min(ema21, sma50)
         )
         al_alt = round(max(ort_destek * 0.985, stop_loss + (atr * 0.50)), 2)
-        al_ust = round(
-            min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))),
-            2
-        )
+        al_ust = round(min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.008, 2)
 
@@ -2014,17 +1987,14 @@ def hisse_analiz_et(
     toplam_sermaye = float(ayarlar.get('toplam_sermaye', 100000.0))
     risk_yuzde = float(ayarlar.get('risk_yuzde', 1.5))
     risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
-    onerilen_lot = (
-        int(max(1, np.floor(risk_tutari_tl / risk)))
-        if kapanis > stop_loss else 0
-    )
+    onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if kapanis > stop_loss else 0
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
         onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
 
-    min_rr_esik = 1.05 if vade == "Günlük Al-Sat" else 1.15
+    min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
-            return None, None  
+            return None, None
 # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
@@ -2058,11 +2028,11 @@ def hisse_analiz_et(
     ):
         karar = "🛑 STOP / SAT"
         ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
-    elif kapanis < iz_suren_stop:
-        karar = "🟠 İZ STOP KIRILDI"
+    elif kapanis < iz_suren_stop and st_son_yon == 1:
+        karar = "🟠 İZ SÜREN STOP KIRILDI"
         ozet = (
             f"Fiyat iz süren stop ({iz_suren_stop} ₺) altına sarktı; "
-            "mevcut pozisyonda kâr koruma / azaltma değerlendirilmeli."
+            "kâr koruma / pozisyon azaltma değerlendirilmeli."
         )
     elif getiri <= -3.0 and vade != "Uzun Vade":
         karar = "⚠️ SERT DÜŞÜŞ / BEKLE"
@@ -2071,42 +2041,42 @@ def hisse_analiz_et(
             "stop seviyesi yakından izlenmeli."
         )
     elif gap_veya_tavan_riski or getiri >= 8.5:
-        karar = "⚠️ TAVAN / GEVŞEME BEKLE"
+        karar = "⚠️ TAVAN / GERİ ÇEKİLME BEKLE"
         ozet = (
             f"Hisse güne boşluklu (+%{acilis_gap_yuzde:.1f}) başladı veya "
-            f"tavana yakın (+%{getiri:.2f}); Al Bölgesine gevşeme beklenmeli."
+            f"tavana yakın (+%{getiri:.2f}); tepeden yakalanmamak için Al Bölgesine gevşeme beklenmeli."
         )
     elif rsi >= 75 or mfi >= 82:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
     elif yanlis_kirilim_riski and al_onay >= 5:
-        karar = "🟠 ZAYIF KIRILIM / BEKLE"
+        karar = "🟠 ZAYIF KIRILIM / TEYİT BEKLE"
         ozet = (
             "20 günlük zirve aşılıyor ancak hacim veya kapanış mumu zayıf; "
             "tuzak kırılıma karşı teyit beklenmeli."
         )
     elif vade == "Orta Vade" and direnc_yakin_riski and al_onay >= 5:
-        karar = "🟠 DİRENÇTE / BEKLE"
+        karar = "🟠 DİRENÇTE / KIRILIM BEKLE"
         ozet = (
             f"60 günlük tepe direncine (%{direnc_mesafe_yuzde:.1f}) çok yakın; "
             "kırılım onayı veya geri çekilme beklenmeli."
         )
     elif endeks_baskili and al_onay >= 5:
-        karar = "⚠️ ENDEKS BASKILI"
+        karar = "⚠️ ENDEKS BASKILI (DİKKAT)"
         ozet = (
             f"Hisse güçlü ancak BIST100 sert satıcılı (%{endeks_degisim:.2f}); "
             "kademeli ve düşük lotla temkinli olunmalı."
         )
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
         if gunluk_al_sartlari_guclu:
-            karar = "🟢 GÜÇLÜ AL (Günlük)"
+            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı)"
             ozet = (
                 f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
                 f"(Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
             )
         else:
             karar = "🟡 TUT / TREND POZİTİF"
-            ozet = "Günlük trend pozitif, gün içi veri alınamadığı için temkinli izlenmeli."
+            ozet = "Günlük trend pozitif, gün içi veri sağlayıcıdan alınamadığı için temkinli izlenmeli."
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 5:
         karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
         ozet = (
@@ -2114,22 +2084,22 @@ def hisse_analiz_et(
             f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi."
         )
     elif yetersiz_rr and al_onay >= 5:
-        karar = "🟡 DÜŞÜK R/Ö (BEKLE)"
+        karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
         ozet = (
             f"Teknik görünüm olumlu ancak Risk/Ödül oranı (1:{rr_oran}) düşük; "
             "desteğe geri çekilme beklenmeli."
         )
     elif al_onay >= 5 and zayif_gecmis_riski:
-        karar = "🟡 TEMKİNLİ AL"
+        karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
         ozet = (
             f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı düşük "
             f"({karne_ozet} | Güven: {guven_puani}/100); kademeli yaklaşılmalı."
         )
     elif patlama_var and al_onay >= 5:
-        karar = "🟢 GÜÇLÜ AL (PATLAMA)"
+        karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
         ozet = f"Onaylı kırılım başladı! (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
     elif al_onay >= 5 and taze_kirilim:
-        karar = "🟢 GÜÇLÜ AL (KIRILIM)"
+        karar = "🟢 GÜÇLÜ AL (TAZE KIRILIM)"
         ozet = f"Yeni trend başlangıcı ve para girişi onaylı. (Güven: {guven_puani}/100)"
     elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
@@ -2142,7 +2112,7 @@ def hisse_analiz_et(
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
 
     alim_uygun_degil_etiketleri = (
-        "STOP / SAT", "İZ STOP KIRILDI", "SERT DÜŞÜŞ",
+        "STOP / SAT", "İZ SÜREN STOP KIRILDI", "SERT DÜŞÜŞ",
         "KAR AL", "İZLE / NÖTR", "ZAYIF KIRILIM", "DİRENÇTE"
     )
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
@@ -2167,9 +2137,9 @@ def hisse_analiz_et(
     if filtre_uygula:
         olumsuz_etiketler = (
             "STOP / SAT",
-            "İZ STOP KIRILDI",
+            "İZ SÜREN STOP KIRILDI",
             "SERT DÜŞÜŞ",
-            "TAVAN / GEVŞEME BEKLE",
+            "TAVAN / GERİ ÇEKİLME BEKLE",
             "KAR AL"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
@@ -2188,20 +2158,20 @@ def hisse_analiz_et(
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 6
         if tekil_mod and not gun_ici_veri_tam:
-            skor *= 0.92
+            skor = max(skor - 6, 0)
         elif tekil_mod and not gun_ici_onay:
-            skor *= 0.85
+            skor = max(skor - 10, 0)
         if gap_veya_tavan_riski:
-            skor *= 0.72
+            skor = max(skor - 22, 0)
 
     elif vade == "Orta Vade":
         skor += 16 if patlama_var else (8 if (bugun_sikisma and sqz_mom_son > 0) else 0)
-        skor += 15 if (st_son_yon == 1 and kapanis > ema21 > sma50) else (10 if kapanis > ema21 else 0)
-        skor += 14 if cmf_son > 0.05 else (7 if cmf_son > 0 else 0)
+        skor += 15 if (st_son_yon == 1 and kapanis > ema21 > sma50) else (8 if st_son_yon == 1 else 0)
+        skor += 14 if cmf_son > 0.05 else (6 if cmf_son > 0 else 0)
         skor += 12 if adx_son >= 22 else (6 if adx_son >= 18 else 0)
         skor += 12 if kapanis > ichi_ust else 0
         skor += 10 if hacim_x >= 1.3 else (5 if hacim_x >= 1.0 else 0)
-        skor += 11 if (gecmis_adet >= 3 and gecmis_oran >= 60) else (6 if gecmis_oran >= 50 else 0)
+        skor += 11 if (gecmis_adet >= 3 and gecmis_oran >= 60) else (5 if gecmis_oran >= 50 else 0)
         if fk is not None and 0 < fk <= 20.0:
             skor += 5
         if pddd is not None and 0 < pddd <= 3.0:
@@ -2211,16 +2181,16 @@ def hisse_analiz_et(
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 5
         if not haftalik_onay:
-            skor *= 0.88
+            skor = max(skor - 10, 0)
         if direnc_yakin_riski:
-            skor *= 0.88
+            skor = max(skor - 10, 0)
         if ortalamadan_uzak_riski:
-            skor *= 0.88
+            skor = max(skor - 10, 0)
         if gecmis_adet >= 3 and gecmis_oran < 50.0:
-            skor *= 0.90
+            skor = max(skor - 8, 0)
 
     else:
-        skor += 16 if (kapanis > sma50 > sma200 and kapanis > ichi_ust) else (10 if kapanis > sma200 else 0)
+        skor += 16 if (kapanis > sma50 > sma200 and kapanis > ichi_ust) else (8 if kapanis > sma200 else 0)
         skor += 10 if (st_son_yon == 1 and adx_son >= 20 and haftalik_st_pozitif) else 0
         skor += 8 if cmf_son > 0.03 else 0
         skor += 12 if (fk is not None and 0 < fk <= 14.0) else (6 if (fk is not None and fk <= 22.0) else 0)
@@ -2235,15 +2205,15 @@ def hisse_analiz_et(
             skor += 6
         skor += 6 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
         if bilanco_eksik and tekil_mod:
-            skor *= 0.88
+            skor = max(skor - 10, 0)
         if not haftalik_onay:
-            skor *= 0.88
+            skor = max(skor - 10, 0)
 
     if sektor_degisim != 0.0:
         if sektor_rolatif_guc >= 1.0:
             skor += 4
         elif sektor_rolatif_guc <= -1.5:
-            skor *= 0.94
+            skor = max(skor - 4, 0)
 
     if mum_formasyon != "Standart":
         skor += 4
@@ -2251,22 +2221,21 @@ def hisse_analiz_et(
     if "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
         skor += 5
     elif "Negatif Uyumsuzluk" in uyumsuzluk_durum:
-        skor *= 0.90
+        skor = max(skor - 7, 0)
 
     if yanlis_kirilim_riski:
-        skor *= 0.85
+        skor = max(skor - 12, 0)
     if yetersiz_rr:
-        skor *= 0.86
+        skor = max(skor - 10, 0)
     if getiri <= -3.0 and vade != "Uzun Vade":
-        skor *= 0.82
+        skor = max(skor - 15, 0)
 
     if endeks_degisim <= -2.5:
-        skor *= 0.80
+        skor = max(skor - 18, 0)
     elif endeks_degisim <= -1.5:
-        skor *= 0.88
+        skor = max(skor - 12, 0)
 
-    alt_sinir = 15 if (kapanis > ema21 or st_son_yon == 1) else 5
-    nihai_skor = int(np.clip(round(skor), alt_sinir, 100))
+    nihai_skor = int(np.clip(skor, 0, 100))
 
     rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
     kalite_endeksi = int(
@@ -2333,241 +2302,224 @@ def hisse_analiz_et(
     sonuc_dict.update(kontrol)
 
     if kontrol["Kontrol Zekası Puanı"] < 45:
-        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.85))
+        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.80))
         if "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
-            sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Kontrol)"
-            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı tam onay vermediği için temkinli sınıfa alındı."
+            sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Kontrol Uyarılı)"
+            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı onay vermediği için temkinli sınıfa alındı."
     elif kontrol["Kontrol Zekası Puanı"] < 60:
-        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.92))
+        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
-        sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Uyumsuzluk)"
+        sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 ====================
-def grafik_goster(sembol, df, satir_bilgi, sira_no):
-    """Telefonda dokunmatik yakınlaştırmalı Plotly mum grafiği çizer; yoksa Matplotlib kullanır."""
-    if df is None or df.empty:
-        return
+# ==================== PARÇA 17 / 26 (DOKUNMATİK PLOTLY GRAFİK) ====================
+def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
-    hisse_adi = satir_bilgi.get('Hisse')
-    sinyal_adi = satir_bilgi.get('Karar / Sinyal')
-    kalite_deger = satir_bilgi.get('Kalite Endeksi', '-')
-    skor_deger = satir_bilgi.get('Skor')
-    guven_deger = satir_bilgi.get('Güven Puanı', '-')
-
-    h1 = satir_bilgi.get('Hedef 1')
-    h2 = satir_bilgi.get('Hedef 2')
-    sl = satir_bilgi.get('Stop-Loss')
-    iz_son_deger = satir_bilgi.get('İz Süren Stop')
-
-    if PLOTLY_AKTIF:
-        st.markdown(
-            f"**#{sira_no} {hisse_adi}** | {sinyal_adi}  \n"
-            f"<span style='color:#a0aec0;font-size:0.85rem;'>"
-            f"Kalite: <b>{kalite_deger}/100</b> | Skor: <b>{skor_deger}</b> | Güven: <b>{guven_deger}</b>"
-            f"</span>",
-            unsafe_allow_html=True
-        )
-        fig = make_subplots(
-            rows=2, cols=1, shared_xaxes=True,
-            vertical_spacing=0.04, row_heights=[0.76, 0.24]
-        )
-        tarihler = (
-            son_60.index.strftime("%d.%m.%Y")
-            if isinstance(son_60.index, pd.DatetimeIndex)
-            else son_60.index
-        )
-
-        fig.add_trace(
-            go.Candlestick(
-                x=tarihler,
-                open=son_60['Open'],
-                high=son_60['High'],
-                low=son_60['Low'],
-                close=son_60['Close'],
-                name="Fiyat",
-                increasing_line_color="#00e676",
-                decreasing_line_color="#ff5252"
-            ),
-            row=1, col=1
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=tarihler, y=son_60['ST'],
-                mode='lines', name='SuperTrend',
-                line=dict(color='#00e676', width=1.4)
-            ),
-            row=1, col=1
-        )
-        if 'IZ_STOP' in son_60.columns:
-            fig.add_trace(
-                go.Scatter(
-                    x=tarihler, y=son_60['IZ_STOP'],
-                    mode='lines', name=f'İz Stop ({iz_son_deger} ₺)',
-                    line=dict(color='#e040fb', width=1.4, dash='dashdot')
-                ),
-                row=1, col=1
-            )
-        fig.add_trace(
-            go.Scatter(
-                x=tarihler, y=son_60['EMA21'],
-                mode='lines', name='EMA 21',
-                line=dict(color='#00e5ff', width=1.2)
-            ),
-            row=1, col=1
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=tarihler, y=son_60['SMA50'],
-                mode='lines', name='SMA 50',
-                line=dict(color='#ffab00', width=1.1)
-            ),
-            row=1, col=1
-        )
-
-        if h1:
-            fig.add_hline(
-                y=float(h1), line_dash="dash", line_color="#69f0ae",
-                annotation_text=f"Hedef 1: {h1} ₺",
-                annotation_position="top left",
-                row=1, col=1
-            )
-        if h2:
-            fig.add_hline(
-                y=float(h2), line_dash="dash", line_color="#ff5252",
-                annotation_text=f"Hedef 2: {h2} ₺",
-                annotation_position="top left",
-                row=1, col=1
-            )
-        if sl:
-            fig.add_hline(
-                y=float(sl), line_dash="dot", line_color="#ff9800",
-                annotation_text=f"Stop: {sl} ₺",
-                annotation_position="bottom left",
-                row=1, col=1
-            )
-
-        hacim_renkleri = [
-            "#00cc66" if c >= o else "#ff4444"
-            for c, o in zip(son_60['Close'], son_60['Open'])
-        ]
-        fig.add_trace(
-            go.Bar(
-                x=tarihler, y=son_60['Volume'],
-                name="Hacim", marker_color=hacim_renkleri, opacity=0.8
-            ),
-            row=2, col=1
-        )
-
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#121212",
-            plot_bgcolor="#1e1e1e",
-            height=530,
-            margin=dict(l=8, r=8, t=35, b=55),
-            xaxis_rangeslider_visible=False,
-            legend=dict(
-                orientation="h",
-                yanchor="top", y=-0.12,
-                xanchor="center", x=0.5,
-                font=dict(size=10)
-            ),
-            hovermode="x unified"
-        )
-        fig.update_xaxes(type="category", nticks=6)
-        st.plotly_chart(
-            fig,
-            use_container_width=True,
-            key=f"plotly_grafik_{hisse_adi}_{sira_no}"
-        )
-        return
-
-    fig, (ax1, ax2) = plt.subplots(
-        2, 1, figsize=(11, 6.5),
-        gridspec_kw={'height_ratios': (3.5, 1)}, sharex=True
+    tarih_etiket = (
+        son_60.index.strftime("%d.%m.%Y")
+        if isinstance(son_60.index, pd.DatetimeIndex)
+        else son_60.index.astype(str)
     )
-    fig.patch.set_facecolor('#121212')
-    ax1.set_facecolor('#1e1e1e')
-    ax1.plot(son_60.index, son_60.get('Close'), label='Fiyat', color='white', linewidth=1.8)
-    ax1.plot(son_60.index, son_60.get('ST'), label='SuperTrend', color='#00e676', linewidth=1.3)
-    if 'IZ_STOP' in son_60.columns:
-        ax1.plot(son_60.index, son_60.get('IZ_STOP'), label=f"İz Süren Stop: {iz_son_deger}", color='#e040fb', linestyle='-.', linewidth=1.4)
-    ax1.plot(son_60.index, son_60.get('SMA50'), label='Orta Vade Ort.', color='#ffab00', linewidth=1)
-    ax1.axhline(h1, color='#69f0ae', linestyle='--', linewidth=1.1, label=f"Hedef 1: {h1}")
-    ax1.axhline(h2, color='#ff4444', linestyle='--', linewidth=1.1, label=f"Hedef 2: {h2}")
-    ax1.axhline(sl, color='#ff9800', linestyle=':', linewidth=1.3, label=f"Stop-Loss: {sl}")
-    ax1.set_title(f"#{sira_no} - {hisse_adi} | {sinyal_adi}", color='white', fontsize=10.5)
-    ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8.5, ncol=2)
-    ax1.tick_params(colors='white')
 
-    ax2.set_facecolor('#1e1e1e')
-    renkler = ('#00cc66' if c >= o else '#ff4444' for c, o in zip(son_60.get('Close'), son_60.get('Open')))
-    ax2.bar(son_60.index, son_60.get('Volume'), color=list(renkler), alpha=0.8)
-    ax2.set_ylabel("Hacim", color='white', fontsize=9)
-    ax2.tick_params(colors='white')
-    plt.tight_layout()
-    st.pyplot(fig)
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.05,
+        row_heights=[0.76, 0.24]
+    )
 
+    # Dokunmatik Mum Grafiği (Fiyat üzerine dokununca Açılış/Yüksek/Düşük/Kapanış görünür)
+    fig.add_trace(
+        go.Candlestick(
+            x=tarih_etiket,
+            open=son_60["Open"],
+            high=son_60["High"],
+            low=son_60["Low"],
+            close=son_60["Close"],
+            name="Fiyat (Mum)",
+            increasing_line_color="#00e676",
+            decreasing_line_color="#ff5252"
+        ),
+        row=1, col=1
+    )
 
-def kiyaslama_grafik_goster(grafik_sozluk):
-    """Kıyaslama sekmesi için interaktif Plotly yüzdesel getiri grafiği çizer."""
-    if not grafik_sozluk:
-        return
-    palet = ('#00e5ff', '#00cc66', '#ffab00', '#bb86fc', '#ff5252', '#03dac6')
-    if PLOTLY_AKTIF:
-        st.markdown("**📊 Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)**")
-        fig = go.Figure()
-        for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
-            son_60 = df.tail(60).copy()
-            ilk_fiyat = float(son_60.get('Close').iat[0])
-            if ilk_fiyat > 0:
-                yuzde_seri = ((son_60.get('Close') - ilk_fiyat) / ilk_fiyat) * 100
-                tarihler = (
-                    son_60.index.strftime("%d.%m.%Y")
-                    if isinstance(son_60.index, pd.DatetimeIndex)
-                    else son_60.index
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=tarihler,
-                        y=yuzde_seri.round(2),
-                        mode='lines',
-                        name=sembol.replace(".IS", ""),
-                        line=dict(color=palet[idx % len(palet)], width=2.2)
-                    )
-                )
-        fig.add_hline(y=0, line_dash="dash", line_color="#888888")
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#121212",
-            plot_bgcolor="#1e1e1e",
-            height=430,
-            margin=dict(l=8, r=8, t=25, b=50),
-            legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
-            hovermode="x unified",
-            yaxis_title="Getiri (%)"
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["ST"],
+            mode="lines",
+            name="SuperTrend",
+            line=dict(color="#00e5ff", width=1.6)
+        ),
+        row=1, col=1
+    )
+
+    if "IZ_STOP" in son_60.columns:
+        iz_son_deger = satir_bilgi.get("İz Süren Stop")
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["IZ_STOP"],
+                mode="lines",
+                name=f"İz Süren Stop ({iz_son_deger} ₺)",
+                line=dict(color="#e040fb", width=1.5, dash="dashdot")
+            ),
+            row=1, col=1
         )
-        fig.update_xaxes(type="category", nticks=6)
-        st.plotly_chart(fig, use_container_width=True, key="plotly_kiyas_grafik")
-        return
 
-    fig, ax = plt.subplots(figsize=(11, 5))
-    fig.patch.set_facecolor('#121212')
-    ax.set_facecolor('#1e1e1e')
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["PSAR"],
+            mode="markers",
+            name="Parabolic SAR",
+            marker=dict(color="#ffd740", size=5)
+        ),
+        row=1, col=1
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["SMA50"],
+            mode="lines",
+            name="SMA 50",
+            line=dict(color="#ffab00", width=1.2)
+        ),
+        row=1, col=1
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["SMA200"],
+            mode="lines",
+            name="SMA 200",
+            line=dict(color="#ff5252", width=1.2)
+        ),
+        row=1, col=1
+    )
+
+    h1 = satir_bilgi.get("Hedef 1")
+    h2 = satir_bilgi.get("Hedef 2")
+    sl = satir_bilgi.get("Stop-Loss")
+
+    fig.add_hline(
+        y=h1, line_dash="dash", line_color="#69f0ae",
+        annotation_text=f"Hedef 1: {h1} ₺",
+        annotation_position="top left", row=1, col=1
+    )
+    fig.add_hline(
+        y=h2, line_dash="dash", line_color="#00b0ff",
+        annotation_text=f"Hedef 2: {h2} ₺",
+        annotation_position="top left", row=1, col=1
+    )
+    fig.add_hline(
+        y=sl, line_dash="dot", line_color="#ff9800",
+        annotation_text=f"Stop-Loss: {sl} ₺",
+        annotation_position="bottom left", row=1, col=1
+    )
+
+    hacim_renkler = [
+        "#00e676" if c >= o else "#ff5252"
+        for c, o in zip(son_60["Close"], son_60["Open"])
+    ]
+    fig.add_trace(
+        go.Bar(
+            x=tarih_etiket,
+            y=son_60["Volume"],
+            name="Hacim",
+            marker_color=hacim_renkler,
+            opacity=0.8
+        ),
+        row=2, col=1
+    )
+
+    hisse_adi = satir_bilgi.get("Hisse")
+    sinyal_adi = satir_bilgi.get("Karar / Sinyal")
+    kalite_deger = satir_bilgi.get("Kalite Endeksi", "-")
+    skor_deger = satir_bilgi.get("Skor")
+    guven_deger = satir_bilgi.get("Güven Puanı", "-")
+    sp_durum = satir_bilgi.get("Sıkışma / Patlama", "")
+    ek_etiket = f" | {sp_durum}" if sp_durum != "Normal" else ""
+
+    fig.update_layout(
+        title=dict(
+            text=(
+                f"#{sira_no} - {hisse_adi} | {sinyal_adi}<br>"
+                f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
+                f"Güven: {guven_deger}{ek_etiket}</sup>"
+            ),
+            font=dict(color="white", size=14)
+        ),
+        template="plotly_dark",
+        paper_bgcolor="#121212",
+        plot_bgcolor="#1e1e1e",
+        height=560,
+        hovermode="x unified",
+        dragmode="pan",
+        xaxis_rangeslider_visible=False,
+        margin=dict(l=10, r=10, t=65, b=20),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0,
+            font=dict(size=10)
+        )
+    )
+    fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
+    fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
+    fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
+    return fig
+
+
+def kiyaslama_grafik_ciz(grafik_sozluk):
+    fig = go.Figure()
+    palet = (
+        "#00e5ff", "#00e676", "#ffab00",
+        "#bb86fc", "#ff5252", "#03dac6"
+    )
+
     for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
         son_60 = df.tail(60).copy()
-        ilk_fiyat = float(son_60.get('Close').iat[0])
+        ilk_fiyat = float(son_60["Close"].iat[0])
         if ilk_fiyat > 0:
-            yuzde_seri = ((son_60.get('Close') - ilk_fiyat) / ilk_fiyat) * 100
-            ax.plot(son_60.index, yuzde_seri, label=sembol.replace(".IS", ""), color=palet[idx % len(palet)], linewidth=2)
-    ax.axhline(0, color='#888888', linestyle='--', linewidth=0.9)
-    ax.set_title("Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)", color='white', fontsize=12)
-    ax.set_ylabel("Getiri (%)", color='white')
-    ax.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=9)
-    ax.tick_params(colors='white')
-    plt.tight_layout()
-    st.pyplot(fig)
+            yuzde_seri = ((son_60["Close"] - ilk_fiyat) / ilk_fiyat) * 100
+            tarih_etiket = (
+                son_60.index.strftime("%d.%m.%Y")
+                if isinstance(son_60.index, pd.DatetimeIndex)
+                else son_60.index.astype(str)
+            )
+            renk = palet[idx % len(palet)]
+            fig.add_trace(
+                go.Scatter(
+                    x=tarih_etiket,
+                    y=yuzde_seri.round(2),
+                    mode="lines",
+                    name=sembol.replace(".IS", ""),
+                    line=dict(color=renk, width=2.3)
+                )
+            )
+
+    fig.add_hline(y=0, line_dash="dash", line_color="#888888")
+    fig.update_layout(
+        title="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
+        template="plotly_dark",
+        paper_bgcolor="#121212",
+        plot_bgcolor="#1e1e1e",
+        height=440,
+        hovermode="x unified",
+        dragmode="pan",
+        margin=dict(l=10, r=10, t=50, b=20),
+        yaxis_title="Getiri (%)",
+        xaxis=dict(type="category", nticks=8, gridcolor="#2d3748"),
+        yaxis=dict(gridcolor="#2d3748")
+    )
+    return fig
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
@@ -2657,7 +2609,6 @@ def tablo_stil_uygula(df, yuzde_sutunlar=None):
         ).round(1)
 
     return df_temiz
-
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
@@ -2700,487 +2651,418 @@ def sutun_ayarlari_getir():
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 ====================
-if "toplam_sermaye_input" not in globals():
-    with st.sidebar:
-        st.header("💼 Sermaye & Risk Yönetimi")
-        toplam_sermaye_input = st.number_input(
-            "Toplam Portföy Sermayesi (₺)",
-            min_value=1000.0,
-            max_value=100000000.0,
-            value=100000.0,
-            step=5000.0,
-            key="sb_sermaye"
-        )
-        risk_yuzde_input = st.slider(
-            "İşlem Başına Maksimum Risk (%)",
-            min_value=0.5,
-            max_value=5.0,
-            value=2.0,
-            step=0.5,
-            key="sb_risk"
-        )
-        harici_api_url = st.text_input(
-            "Harici Canlı Fiyat API URL (Opsiyonel)",
-            value="",
-            key="sb_api_url"
-        ).strip()
+with st.sidebar:
+    st.header("🔌 Veri Kaynağı Ayarları")
+    st.caption(
+        "Sistem otomatik olarak borsapy, Bigpara ve İş Yatırım "
+        "kaynaklarından güncel veriyi çeker."
+    )
+    if st.button(
+        "🔄 Canlı Verileri Şimdi Yenile",
+        use_container_width=True,
+        key="sidebar_cache_temizle_btn"
+    ):
+        st.cache_data.clear()
+        st.rerun()
 
-if "hisse_secenekleri" not in globals():
-    tum_hisseler_listesi, _ = liste_getir()
-    hisse_secenekleri = sorted(
-        list({h.replace(".IS", "") for h in tum_hisseler_listesi} | BIST100_DERINLIKLI)
+    harici_api_url = st.text_input(
+        "Özel Aracı Kurum API URL (Opsiyonel)",
+        value="",
+        placeholder="https://kurum.com{SEMBOL}",
+        key="harici_api_url_input"
     )
 
-if "xu_degisim" not in globals():
-    xu_son, xu_degisim, _, xu_durum = endeks_durumu_getir(harici_api_url)
-    sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
+    st.divider()
+    st.header("💰 Sermaye & Risk Yönetimi")
+    toplam_sermaye_input = st.number_input(
+        "Toplam Sermaye (₺)",
+        min_value=1000.0,
+        max_value=100_000_000.0,
+        value=100000.0,
+        step=5000.0,
+        key="sidebar_sermaye_num"
+    )
+    risk_yuzde_input = st.slider(
+        "İşlem Başına Maksimum Risk (%)",
+        min_value=0.5,
+        max_value=5.0,
+        value=1.5,
+        step=0.25,
+        key="sidebar_risk_slider"
+    )
 
-sekme1, sekme2, sekme3, sekme4 = st.tabs([
-    "🔍 Piyasa Taraması",
-    "🎯 Tekil Hisse Analizi",
-    "⚖️ Çoklu Kıyaslama",
-    "💼 Portföy & Alarm"
-])
+tum_hisseler_raw, _ = liste_getir()
+hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
+
+xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
+sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
+xbank_deg = sektor_degisim_haritasi.get("XBANK", 0.0)
+xuhiz_deg = sektor_degisim_haritasi.get("XUHIZ", 0.0)
+xusin_deg = sektor_degisim_haritasi.get("XUSIN", 0.0)
+
+if xu_fiyat > 0:
+    sektor_bilgi_txt = (
+        f" | Banka (XBANK): %{xbank_deg:+.2f}"
+        f" | Hizmet (XUHIZ): %{xuhiz_deg:+.2f}"
+        f" | Sınai (XUSIN): %{xusin_deg:+.2f}"
+    )
+    if xu_degisim <= -1.5:
+        st.error(
+            f"🛡️ **ENDEKS KALKANI AKTİF — BIST100:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Durum: **{xu_durum}**{sektor_bilgi_txt} — "
+            "Piyasada sert satış baskısı var, robot puan kesintisi ve temkinli modu devreye aldı."
+        )
+    elif xu_degisim < -0.4:
+        st.warning(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**{sektor_bilgi_txt} — "
+            "Endeks ve sektöründen pozitif ayrışan hisselere odaklanın."
+        )
+    else:
+        isaret_xu = "+" if xu_degisim > 0 else ""
+        st.info(
+            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
+            f"({isaret_xu}%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**{sektor_bilgi_txt}"
+        )
+
+sekme1, sekme2, sekme3, sekme4 = st.tabs((
+    "🔍 Tarama",
+    "🎯 Tekil Analiz",
+    "⚖️ Kıyaslama",
+    "💼 Portföy"
+))
 
 with sekme1:
-    st.subheader("🔍 Elit Piyasa Taraması")
     with st.expander(
-        "⚙️ Vade Seçimi ve Elit Zırhlı Tarama Ayarları",
-        expanded=False
+        "⚙️ Vade Seçimi ve Elit Zırhlı Tarama Ayarları", expanded=True
     ):
-        col_v1, col_v2 = st.columns((1.5, 2.5))
-        with col_v1:
+        f1, f2, f3 = st.columns(3)
+        with f1:
             vade_secimi = st.selectbox(
-                "İşlem Vadesi",
-                ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
-                index=0,
-                key="tarama_vade"
+                "İşlem Vadesi Seçin",
+                options=[
+                    "Günlük Al-Sat", "Orta Vade", "Uzun Vade"
+                ],
+                index=1,
+                key="tarama_vade_sec"
             )
-        with col_v2:
-            if vade_secimi == "Günlük Al-Sat":
-                st.info(
-                    "⚡ **Günlük Al-Sat:** VWAP, Hacim, "
-                    "1S/15D Çoklu Onay ve Tavan Koruması devrede."
-                )
-            elif vade_secimi == "Orta Vade":
-                st.info(
-                    "📈 **Orta Vade:** Sıkışma/Patlama, "
-                    "Direnç Koruması ve Haftalık Onay devrede."
-                )
-            else:
-                st.info(
-                    "🏛️ **Uzun Vade:** SMA200 Trendi, F/K, "
-                    "PD/DD, ROE ve Nakit Akışı kontrolü devrede."
-                )
-
-        col_s1, col_s2, col_s3 = st.columns(3)
-        with col_s1:
-            min_hacim = st.slider(
-                "Minimum Hacim Artışı (x)",
-                0.5, 3.0, 0.8, 0.1,
-                key="min_hacim_slider"
-            )
-        with col_s2:
-            min_rsi = st.slider(
-                "Minimum RSI",
-                30, 60, 42, 1,
-                key="min_rsi_slider"
-            )
-        with col_s3:
-            max_rsi = st.slider(
-                "Maksimum RSI",
-                60, 85, 74, 1,
-                key="max_rsi_slider"
-            )
-
-        col_t1, col_t2 = st.columns(2)
-        with col_t1:
-            max_fk = st.slider(
-                "Maksimum F/K Oranı (150 = Sınırsız)",
-                5.0, 150.0, 25.0, 5.0,
-                key="max_fk_slider"
-            )
-        with col_t2:
-            max_pddd = st.slider(
-                "Maksimum PD/DD Oranı (30 = Sınırsız)",
-                1.0, 30.0, 5.0, 0.5,
-                key="max_pddd_slider"
-            )
-
-        col_f1, col_f2 = st.columns(2)
-        with col_f1:
             sadece_bist100 = st.checkbox(
-                "🛡️ Sadece BIST 100 Hisselerini Tara",
+                "🏛️ Sadece BIST 100 / Derinlikli Hisseler (Sığ Tahtaları Ele)",
                 value=True,
-                key="sadece_bist100_chk"
+                key="tarama_bist100_chk"
+            )
+            elit_secici_mod = st.checkbox(
+                "🎯 Elit Seçici Mod (Düşük R/Ö, Tuzak Kırılım & Direnç Yakınlığını Ele)",
+                value=True,
+                key="tarama_elit_mod_chk"
+            )
+            trend_sarti = st.checkbox(
+                "Yükseliş Trendi Şartını Uygula", value=True,
+                key="tarama_trend_chk"
             )
             sadece_al_bolgesi = st.checkbox(
-                "🎯 Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster",
+                "Sadece 'GÜÇLÜ AL' Sinyali Verenleri Göster",
                 value=False,
-                key="sadece_guclu_al_chk"
+                key="tarama_guclu_al_chk"
             )
-        with col_f2:
+        with f2:
+            rsi_aralik = st.slider(
+                "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
+                min_value=10,
+                max_value=95,
+                value=(35, 72),
+                key="tarama_rsi_slider"
+            )
+            fk_aktif = st.checkbox(
+                "F/K Oranı Filtresini Kullan", value=False,
+                key="tarama_fk_chk"
+            )
+            max_fk = st.number_input(
+                "Maksimum F/K Değeri (≤12 Ucuz, ≤20 Makul)",
+                min_value=1.0,
+                max_value=100.0,
+                value=20.0,
+                step=1.0,
+                disabled=not fk_aktif,
+                key="tarama_max_fk_num"
+            )
+            sadece_yuksek_karne = st.checkbox(
+                "🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
+                value=False,
+                key="tarama_yuksek_karne_chk"
+            )
+        with f3:
+            min_hacim = st.number_input(
+                "Minimum Hacim Artışı (x kat | ≥1.0 Ort. Üstü)",
+                min_value=0.1,
+                max_value=10.0,
+                value=0.80,
+                step=0.1,
+                key="tarama_min_hacim_num"
+            )
+            varsayilan_tl = 50.0 if vade_secimi == "Günlük Al-Sat" else 30.0
+            min_tl_milyon = st.number_input(
+                "Min. Günlük İşlem Hacmi (Milyon TL)",
+                min_value=0.0,
+                max_value=1000.0,
+                value=varsayilan_tl,
+                step=10.0,
+                key="tarama_min_tl_num"
+            )
             sadece_patlama = st.checkbox(
                 "🚀 Sadece Onaylı Patlama Başlayanları Göster",
                 value=False,
-                key="sadece_patlama_chk"
+                key="tarama_patlama_chk"
             )
             sadece_sikisma = st.checkbox(
                 "🔥 Sadece Pozitif Sıkışma / Patlama Adayları",
                 value=False,
-                key="sadece_sikisma_chk"
+                key="tarama_sikisma_chk"
             )
 
+    c_sl1, c_sl2 = st.columns(2)
+    with c_sl1:
         maks_aday_sayisi = st.slider(
-            "En Fazla Listelenecek Elit Aday Sayısı (Az & Öz)",
-            3, 25, 10, 1,
-            key="maks_aday_slider"
+            "En Fazla Listelenecek Elit Aday Sayısı (Az & Öz Seçim)",
+            min_value=3,
+            max_value=30,
+            value=10,
+            key="tarama_maks_aday"
         )
+    with c_sl2:
         grafik_sayisi = st.slider(
             "Çizilecek Grafik Sayısı (Min: 1 - Max: 15)",
-            1, 15, 3, 1,
-            key="grafik_sayisi_slider"
+            min_value=1,
+            max_value=15,
+            value=3,
+            key="tarama_grafik_sayisi"
         )
 
     ayarlar_sozluk = {
         'vade': vade_secimi,
+        'sadece_bist100': sadece_bist100,
+        'elit_secici_mod': elit_secici_mod,
+        'min_rsi': rsi_aralik[0],
+        'max_rsi': rsi_aralik[1],
         'min_hacim': min_hacim,
-        'min_rsi': min_rsi,
-        'max_rsi': max_rsi,
+        'min_tl_hacim': min_tl_milyon * 1_000_000,
+        'fk_aktif': fk_aktif,
         'max_fk': max_fk,
-        'max_pddd': max_pddd,
-        'sadece_patlama': sadece_patlama,
+        'trend_sarti': trend_sarti,
         'sadece_sikisma': sadece_sikisma,
+        'sadece_patlama': sadece_patlama,
+        'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }    
-# ==================== PARÇA 21 / 26 ====================
-    @st.cache_data(ttl=300, show_spinner=False)
-    def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
-        sonuc_sozluk = {}
-        liste = list(hisse_listesi_tuple)
-        for i in range(0, len(liste), 60):
-            paket = liste[i:i + 60]
-            try:
-                veri = yf.download(
-                    paket, period=periyot, group_by="ticker",
-                    auto_adjust=True, progress=False,
-                    threads=True, timeout=15
-                )
-                if veri is not None and not veri.empty:
-                    for s in paket:
-                        try:
-                            if len(paket) == 1:
-                                d = veri.copy()
-                            elif (
-                                isinstance(veri.columns, pd.MultiIndex)
-                                and s in veri.columns.get_level_values(0)
-                            ):
-                                d = veri[s].copy()
-                            else:
-                                d = None
-                            if (
-                                d is not None
-                                and not d.dropna(subset=["Close"]).empty
-                            ):
-                                sonuc_sozluk[s] = d
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-        return sonuc_sozluk
+    }
+    # ==================== PARÇA 17 / 26 (DOKUNMATİK PLOTLY GRAFİK) ====================
+def grafik_ciz(sembol, df, satir_bilgi, sira_no):
+    son_60 = df.tail(60).copy()
+    tarih_etiket = (
+        son_60.index.strftime("%d.%m.%Y")
+        if isinstance(son_60.index, pd.DatetimeIndex)
+        else son_60.index.astype(str)
+    )
 
-    favori_dosyasi = "favori_hisseler.csv"
-    varsayilan_fav = [
-        h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
-        if h in hisse_secenekleri
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.05,
+        row_heights=[0.76, 0.24]
+    )
+
+    # Dokunmatik Mum Grafiği (Fiyat üzerine dokununca Açılış/Yüksek/Düşük/Kapanış görünür)
+    fig.add_trace(
+        go.Candlestick(
+            x=tarih_etiket,
+            open=son_60["Open"],
+            high=son_60["High"],
+            low=son_60["Low"],
+            close=son_60["Close"],
+            name="Fiyat (Mum)",
+            increasing_line_color="#00e676",
+            decreasing_line_color="#ff5252"
+        ),
+        row=1, col=1
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["ST"],
+            mode="lines",
+            name="SuperTrend",
+            line=dict(color="#00e5ff", width=1.6)
+        ),
+        row=1, col=1
+    )
+
+    if "IZ_STOP" in son_60.columns:
+        iz_son_deger = satir_bilgi.get("İz Süren Stop")
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["IZ_STOP"],
+                mode="lines",
+                name=f"İz Süren Stop ({iz_son_deger} ₺)",
+                line=dict(color="#e040fb", width=1.5, dash="dashdot")
+            ),
+            row=1, col=1
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["PSAR"],
+            mode="markers",
+            name="Parabolic SAR",
+            marker=dict(color="#ffd740", size=5)
+        ),
+        row=1, col=1
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["SMA50"],
+            mode="lines",
+            name="SMA 50",
+            line=dict(color="#ffab00", width=1.2)
+        ),
+        row=1, col=1
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=tarih_etiket,
+            y=son_60["SMA200"],
+            mode="lines",
+            name="SMA 200",
+            line=dict(color="#ff5252", width=1.2)
+        ),
+        row=1, col=1
+    )
+
+    h1 = satir_bilgi.get("Hedef 1")
+    h2 = satir_bilgi.get("Hedef 2")
+    sl = satir_bilgi.get("Stop-Loss")
+
+    fig.add_hline(
+        y=h1, line_dash="dash", line_color="#69f0ae",
+        annotation_text=f"Hedef 1: {h1} ₺",
+        annotation_position="top left", row=1, col=1
+    )
+    fig.add_hline(
+        y=h2, line_dash="dash", line_color="#00b0ff",
+        annotation_text=f"Hedef 2: {h2} ₺",
+        annotation_position="top left", row=1, col=1
+    )
+    fig.add_hline(
+        y=sl, line_dash="dot", line_color="#ff9800",
+        annotation_text=f"Stop-Loss: {sl} ₺",
+        annotation_position="bottom left", row=1, col=1
+    )
+
+    hacim_renkler = [
+        "#00e676" if c >= o else "#ff5252"
+        for c, o in zip(son_60["Close"], son_60["Open"])
     ]
-    if "favori_listesi" not in st.session_state:
-        try:
-            fav_df = pd.read_csv(favori_dosyasi, dtype=str)
-            kayitli_fav = [
-                str(x).strip().upper()
-                for x in fav_df.get("Hisse", [])
-                if str(x).strip().upper() in hisse_secenekleri
-            ]
-            st.session_state.favori_listesi = (
-                kayitli_fav if kayitli_fav else varsayilan_fav
-            )
-        except Exception:
-            st.session_state.favori_listesi = varsayilan_fav
+    fig.add_trace(
+        go.Bar(
+            x=tarih_etiket,
+            y=son_60["Volume"],
+            name="Hacim",
+            marker_color=hacim_renkler,
+            opacity=0.8
+        ),
+        row=2, col=1
+    )
 
-    with st.expander(
-        "⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)",
-        expanded=False
-    ):
-        fav_col1, fav_col2 = st.columns((3, 1))
-        with fav_col1:
-            secilen_favoriler = st.multiselect(
-                "Favori İzleme Listeniz (En fazla 15 hisse)",
-                options=hisse_secenekleri,
-                default=st.session_state.favori_listesi,
-                max_selections=15,
-                key="favori_multiselect"
-            )
-        with fav_col2:
-            st.write("")
-            st.write("")
-            if st.button(
-                "💾 Favorileri Kaydet",
-                use_container_width=True,
-                key="favori_kaydet_btn"
-            ):
-                st.session_state.favori_listesi = secilen_favoriler
-                pd.DataFrame({"Hisse": secilen_favoriler}).to_csv(
-                    favori_dosyasi, index=False
-                )
-                st.toast("✅ Favori listeniz kaydedildi!")
+    hisse_adi = satir_bilgi.get("Hisse")
+    sinyal_adi = satir_bilgi.get("Karar / Sinyal")
+    kalite_deger = satir_bilgi.get("Kalite Endeksi", "-")
+    skor_deger = satir_bilgi.get("Skor")
+    guven_deger = satir_bilgi.get("Güven Puanı", "-")
+    sp_durum = satir_bilgi.get("Sıkışma / Patlama", "")
+    ek_etiket = f" | {sp_durum}" if sp_durum != "Normal" else ""
 
-    btn_col1, btn_col2 = st.columns(2)
-    with btn_col1:
-        favori_tara_btn = st.button(
-            "⭐ Sadece Favorilerimi Tara (~2 sn)",
-            type="primary",
-            use_container_width=True,
-            key="favori_tarama_baslat_btn"
+    fig.update_layout(
+        title=dict(
+            text=(
+                f"#{sira_no} - {hisse_adi} | {sinyal_adi}<br>"
+                f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
+                f"Güven: {guven_deger}{ek_etiket}</sup>"
+            ),
+            font=dict(color="white", size=14)
+        ),
+        template="plotly_dark",
+        paper_bgcolor="#121212",
+        plot_bgcolor="#1e1e1e",
+        height=560,
+        hovermode="x unified",
+        dragmode="pan",
+        xaxis_rangeslider_visible=False,
+        margin=dict(l=10, r=10, t=65, b=20),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0,
+            font=dict(size=10)
         )
-    with btn_col2:
-        genel_tara_btn = st.button(
-            "🚀 Elit Piyasa Taramasını Başlat",
-            use_container_width=True,
-            key="tarama_baslat_btn"
-        )
-    if favori_tara_btn or genel_tara_btn:
-        favori_modu = bool(favori_tara_btn)
-        if favori_modu and not secilen_favoriler:
-            st.warning("Lütfen en az 1 favori hisse seçin.")
-            st.stop()
+    )
+    fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
+    fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
+    fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
+    return fig
 
-        bekleme_mesaji = (
-            f"{len(secilen_favoriler)} favori hisse taranıyor (~2 sn)..."
-            if favori_modu
-            else "Piyasa verileri taranıyor (~6-10 sn)..."
-        )
-        with st.spinner(bekleme_mesaji):
-            hisseler_tum, temel_veriler = liste_getir()
-            if favori_modu:
-                hisseler = sorted([f"{k}.IS" for k in secilen_favoriler])
-            else:
-                hisseler = (
-                    sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
-                    if sadece_bist100 else hisseler_tum
-                )
-            tarama_periyot = (
-                "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
+
+def kiyaslama_grafik_ciz(grafik_sozluk):
+    fig = go.Figure()
+    palet = (
+        "#00e5ff", "#00e676", "#ffab00",
+        "#bb86fc", "#ff5252", "#03dac6"
+    )
+
+    for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
+        son_60 = df.tail(60).copy()
+        ilk_fiyat = float(son_60["Close"].iat[0])
+        if ilk_fiyat > 0:
+            yuzde_seri = ((son_60["Close"] - ilk_fiyat) / ilk_fiyat) * 100
+            tarih_etiket = (
+                son_60.index.strftime("%d.%m.%Y")
+                if isinstance(son_60.index, pd.DatetimeIndex)
+                else son_60.index.astype(str)
             )
-            toplu_veri = _piyasa_verisi_cek_önbellekli(
-                tuple(hisseler), tarama_periyot
+            renk = palet[idx % len(palet)]
+            fig.add_trace(
+                go.Scatter(
+                    x=tarih_etiket,
+                    y=yuzde_seri.round(2),
+                    mode="lines",
+                    name=sembol.replace(".IS", ""),
+                    line=dict(color=renk, width=2.3)
+                )
             )
 
-            if not toplu_veri:
-                st.error(
-                    "⚠️ Veri sağlayıcı yanıt vermiyor. "
-                    "Sayfayı yenileyip tekrar deneyin."
-                )
-                st.stop()
-
-            sonuclar, grafikler = [], {}
-            for sembol in hisseler:
-                if sembol not in toplu_veri:
-                    continue
-                try:
-                    satir_bilgi, islenmis_df = hisse_analiz_et(
-                        sembol, toplu_veri[sembol], temel_veriler,
-                        filtre_uygula=(not favori_modu),
-                        ayarlar=ayarlar_sozluk,
-                        tekil_mod=False,
-                        endeks_degisim=xu_degisim,
-                        sektor_degisimleri=sektor_degisim_haritasi,
-                        api_url=harici_api_url
-                    )
-                    if satir_bilgi is not None:
-                        sinyal_txt = satir_bilgi.get("Karar / Sinyal", "")
-                        if (
-                            (not favori_modu)
-                            and sadece_al_bolgesi
-                            and "GÜÇLÜ AL" not in sinyal_txt
-                        ):
-                            continue
-                        sonuclar.append(satir_bilgi)
-                        grafikler[sembol] = islenmis_df
-                except Exception:
-                    pass
-
-            if sonuclar:
-                limit_adet = (
-                    len(sonuclar) if favori_modu else maks_aday_sayisi
-                )
-                df_on_eleme = pd.DataFrame(sonuclar).sort_values(
-                    by=["Kalite Endeksi", "Güven Puanı", "Skor"],
-                    ascending=[False, False, False]
-                ).head(limit_adet).reset_index(drop=True)
-
-                def _hizli_canli_fiyat_guncelle(satir_dict):
-                    kod_h = satir_dict["Hisse"]
-                    tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(
-                        kod_h, harici_api_url
-                    )
-                    if tr_son and tr_son > 0:
-                        satir_dict["Güncel Fiyat"] = round(float(tr_son), 2)
-                        if tr_onc and tr_onc > 0:
-                            satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
-                            satir_dict["Günlük (%)"] = round(
-                                ((tr_son - tr_onc) / tr_onc) * 100.0, 2
-                            )
-
-                    if vade_secimi == "Günlük Al-Sat":
-                        (
-                            gun_ici_onay, veri_tam, onay_1h, veri_1h_var,
-                            onay_15m, veri_15m_var, rsi_1h, rsi_15m, svwap_son
-                        ) = gun_ici_coklu_onay_kontrol_et(kod_h)
-
-                        zd_onay = satir_dict.get("Zaman Dilimi Onay", "")
-                        h_kisim = zd_onay.split("1H:")[-1].split(" ")[0]
-                        e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
-                        e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
-                        satir_dict["Zaman Dilimi Onay"] = (
-                            f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
-                        )
-
-                        if veri_tam and not gun_ici_onay:
-                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY BEKLİYOR"
-                            satir_dict["Kalite Endeksi"] = max(
-                                0, int(satir_dict["Kalite Endeksi"] * 0.85)
-                            )
-                            satir_dict["Robot Özeti"] += (
-                                f" | ⏳ 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
-                                f"veya Seans VWAP ({svwap_son} ₺) onayı bekleniyor."
-                            )
-                    return satir_dict
-
-                aday_listesi = df_on_eleme.to_dict("records")
-                with ThreadPoolExecutor(max_workers=4) as havuz:
-                    guncel_sonuclar = list(
-                        havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
-                    )
-
-                if (not favori_modu) and sadece_al_bolgesi:
-                    guncel_sonuclar = [
-                        s for s in guncel_sonuclar
-                        if "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", ""))
-                    ]
-
-                if guncel_sonuclar:
-                    df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
-                        by=["Kalite Endeksi", "Güven Puanı", "Skor"],
-                        ascending=[False, False, False]
-                    ).reset_index(drop=True)
-
-                    baslik_ozet = (
-                        f"⭐ Favori Taraması tamamlandı! Seçili **{len(df_sonuc)}** "
-                        f"hisse (**{vade_secimi}**) listelendi."
-                        if favori_modu else
-                        f"Tarama tamamlandı! ({len(toplu_veri)} hisse) "
-                        f"**{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi."
-                    )
-                    st.success(baslik_ozet)
-                    st.dataframe(
-                        tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]),
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config=sutun_ayarlari_getir()
-                    )
-                    robot_yorumlari_genis_goster(
-                        df_sonuc,
-                        baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu"
-                    )
-
-                    buffer = io.BytesIO()
-                    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                        tablo_sutun_sirala(df_sonuc).to_excel(
-                            writer, index=False, sheet_name='BIST_Elit_Tarama'
-                        )
-                    st.download_button(
-                        "📥 Excel Olarak İndir",
-                        data=buffer.getvalue(),
-                        file_name="unalin_bist_robotu_pro_v4_tarama.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key="tarama_excel_btn"
-                    )
-
-                    adet = min(grafik_sayisi, len(df_sonuc))
-                    st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
-                    for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-                        sembol_tam = f"{satir.get('Hisse')}.IS"
-                        grafik_goster(
-                            sembol_tam, grafikler.get(sembol_tam), satir, idx + 1
-                        )
-                else:
-                    st.warning(
-                        "15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an yok."
-                    )
-            else:
-                st.warning(
-                    f"İndirilen {len(toplu_veri)} hisseden kriterlere uyan aday çıkmadı. "
-                    "Ayarları esnetip tekrar deneyin."
-                )
+    fig.add_hline(y=0, line_dash="dash", line_color="#888888")
+    fig.update_layout(
+        title="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
+        template="plotly_dark",
+        paper_bgcolor="#121212",
+        plot_bgcolor="#1e1e1e",
+        height=440,
+        hovermode="x unified",
+        dragmode="pan",
+        margin=dict(l=10, r=10, t=50, b=20),
+        yaxis_title="Getiri (%)",
+        xaxis=dict(type="category", nticks=8, gridcolor="#2d3748"),
+        yaxis=dict(gridcolor="#2d3748")
+    )
+    return fig
 # ==================== PARÇA 22 / 26 ====================
-@st.cache_data(ttl=600, show_spinner=False)
-def kap_ve_temettu_ozet_getir(temiz_kod):
-    """Hissenin son KAP bildirimlerini ve temettü bilgisini getirir."""
-    haberler = []
-    temettu_bilgi = None
-    try:
-        t = bp.Ticker(temiz_kod)
-        kap_df = getattr(t, "news", None)
-        if callable(kap_df):
-            kap_df = kap_df()
-        if (
-            kap_df is not None
-            and isinstance(kap_df, pd.DataFrame)
-            and not kap_df.empty
-        ):
-            for _, row in kap_df.head(5).iterrows():
-                baslik = str(
-                    row.get("title")
-                    or row.get("Baslik")
-                    or row.get("subject")
-                    or ""
-                ).strip()
-                tarih = str(
-                    row.get("date")
-                    or row.get("Tarih")
-                    or row.get("published")
-                    or ""
-                ).strip()
-                if baslik:
-                    haberler.append(
-                        f"• **{tarih}**: {baslik}" if tarih else f"• {baslik}"
-                    )
-    except Exception:
-        pass
-
-    try:
-        yt = yf.Ticker(f"{temiz_kod}.IS")
-        cal = yt.calendar
-        if isinstance(cal, dict) and cal.get("Ex-Dividend Date"):
-            ex_dt = cal.get("Ex-Dividend Date")
-            temettu_bilgi = f"Yaklaşan Temettü Hak Kullanım Tarihi: **{ex_dt}**"
-        else:
-            divs = yt.dividends
-            if divs is not None and not divs.empty:
-                son_tarih = divs.index[-1].strftime("%d.%m.%Y")
-                son_tutar = round(float(divs.iloc[-1]), 2)
-                temettu_bilgi = (
-                    f"Son Temettü Ödemesi: **{son_tarih}** "
-                    f"(Hisse Başı **{son_tutar} ₺**)"
-                )
-    except Exception:
-        pass
-
-    return haberler, temettu_bilgi
-
-
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -3205,11 +3087,7 @@ with sekme2:
             placeholder="Örn: ALTNY, IZENR, CATES",
             key="tekil_hisse_manuel"
         )
-        tek_kod = (
-            manuel_kod.strip().upper()
-            if manuel_kod.strip()
-            else secili_kod
-        )
+        tek_kod = manuel_kod.strip().upper() if manuel_kod.strip() else secili_kod
     with col_t2:
         tek_vade = st.selectbox(
             "Analiz Vadesi",
@@ -3247,13 +3125,10 @@ with sekme2:
             banka_fiyat = 0.0
 
         with st.spinner(
-            f"{temiz_tek} verileri güncel kaynaklar ve çoklu grafiklerle analiz ediliyor..."
+            f"{temiz_tek} verileri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
-            tek_periyot = (
-                "5y" if tek_vade == "Uzun Vade"
-                else ("3y" if tek_vade == "Orta Vade" else "2y")
-            )
+            tek_periyot = "5y" if tek_vade == "Uzun Vade" else ("3y" if tek_vade == "Orta Vade" else "2y")
             tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
@@ -3272,151 +3147,95 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-            st.session_state["son_tekil_sonuc"] = (
-                temiz_tek, tek_vade, sembol_tek, bilgi, islenmis_df
-            )
-    if "son_tekil_sonuc" in st.session_state:
-        temiz_tek, tek_vade, sembol_tek, bilgi, islenmis_df = (
-            st.session_state["son_tekil_sonuc"]
-        )
-        if bilgi is not None:
-            ozet_txt = bilgi.get('Robot Özeti')
-            st.success(f"**{temiz_tek}** ({tek_vade}) — {ozet_txt}")
-            m1, m2, m3, m4, m5, m6 = st.columns(6)
-            with m1:
-                fiyat_karti_goster(
-                    "Güncel Fiyat",
-                    bilgi.get('Güncel Fiyat'),
-                    bilgi.get('Günlük (%)'),
-                    bilgi.get('Önceki Fiyat')
+
+            if bilgi is not None:
+                ozet_txt = bilgi.get('Robot Özeti')
+                st.success(
+                    f"**{temiz_tek}** ({tek_vade}) — "
+                    f"{ozet_txt}"
                 )
-            m2.metric("Karar / Sinyal", bilgi.get('Karar / Sinyal'))
-            m3.metric(
-                "🏆 Kalite / Önerilen Lot",
-                f"{bilgi.get('Kalite Endeksi')}/100 | {bilgi.get('Önerilen Lot')} Lot"
-            )
-            m4.metric(
-                "Skor / Güven",
-                f"{bilgi.get('Skor')} / {bilgi.get('Güven Puanı')}"
-            )
-            m5.metric("Stop-Loss", f"{bilgi.get('Stop-Loss')} ₺")
-            m6.metric(
-                "İz Süren Stop (Mevcut Poz.)",
-                bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺")
-            )
-
-            c1, c2, c3, c4 = st.columns(4)
-            al_bolge_deger = bilgi.get('Al Bölgesi', '')
-            sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
-
-            if al_bolge_deger == "Alım Uygun Değil":
-                c1.error(f"🔴 **Al Bölgesi:** {al_bolge_deger}")
-            elif "GÜÇLÜ AL" in sinyal_durum:
-                c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
-            else:
-                c1.warning(f"🟡 **Al Bölgesi (İzle):** {al_bolge_deger} ₺")
-
-            c2.warning(
-                "🎯 **Hedef 1:** "
-                f"{bilgi.get('Hedef 1')} ₺ | "
-                f"R/Ö: {bilgi.get('Risk/Ödül')}"
-            )
-            c3.error(f"🚀 **Hedef 2:** {bilgi.get('Hedef 2')} ₺")
-            c4.success(
-                "📊 **Sektör & Uyumsuzluk:** "
-                f"{bilgi.get('Sektör Gücü (%)')} | "
-                f"{bilgi.get('Uyumsuzluk')}"
-            )
-
-            onerilen_toplam_lot = int(bilgi.get("Önerilen Lot") or 0)
-            if onerilen_toplam_lot > 0 and al_bolge_deger != "Alım Uygun Değil":
-                lot_1 = max(1, onerilen_toplam_lot // 2)
-                lot_2 = max(0, onerilen_toplam_lot - lot_1)
-                al_alt_fiyat = (
-                    al_bolge_deger.split("-")[0].strip()
-                    if "-" in al_bolge_deger
-                    else str(bilgi.get("Güncel Fiyat"))
-                )
-                with st.expander(
-                    f"📐 {temiz_tek} — Kademeli Alım & Kâr Al Planı ({onerilen_toplam_lot} Lot)",
-                    expanded=False
-                ):
-                    p_col1, p_col2 = st.columns(2)
-                    with p_col1:
-                        st.markdown(
-                            f"**📥 Kademeli Alım Planı:**\n"
-                            f"- **1. Kademe (%50):** **{lot_1} Lot** — Güncel Bölge (**{bilgi.get('Güncel Fiyat')} ₺**)\n"
-                            f"- **2. Kademe (%50):** **{lot_2} Lot** — Destek Çekilmesi (**{al_alt_fiyat} ₺**)\n"
-                            f"- **Ana Zarar Kes (Stop-Loss):** **{bilgi.get('Stop-Loss')} ₺** altı kapanış"
-                        )
-                    with p_col2:
-                        st.markdown(
-                            f"**📤 Kademeli Satış & Kâr Koruma Planı:**\n"
-                            f"- **1. Hedef Satış (%50):** **{lot_1} Lot** — **{bilgi.get('Hedef 1')} ₺** seviyesinde kâr al\n"
-                            f"- **2. Hedef / Trend Takibi (%50):** **{lot_2} Lot** — **{bilgi.get('Hedef 2')} ₺** veya **İz Süren Stop ({bilgi.get('İz Süren Stop')} ₺)** ile sür"
-                        )
-
-            kap_haberler, temettu_bilgi = kap_ve_temettu_ozet_getir(temiz_tek)
-            with st.expander(
-                f"📰 {temiz_tek} — KAP Bildirimleri & Temettü Kontrolü",
-                expanded=False
-            ):
-                if temettu_bilgi:
-                    st.info(f"💰 {temettu_bilgi}")
-                else:
-                    st.caption("Yaklaşan veya kayıtlı güncel temettü tarihi bulunamadı.")
-                if kap_haberler:
-                    for hbr in kap_haberler:
-                        st.markdown(hbr)
-                else:
-                    st.caption("Son dönem KAP başlıkları veri sağlayıcıdan alınamadı.")
-
-            if st.button(
-                f"➕ {temiz_tek} Hissesini Portföy Takip Listesine Aktar",
-                key="tekil_portfoye_ekle_btn"
-            ):
-                yeni_satir = pd.DataFrame([{
-                    "Hisse": temiz_tek,
-                    "Lot": str(max(1, int(bilgi.get("Önerilen Lot") or 1))),
-                    "Maliyet": str(bilgi.get("Güncel Fiyat")),
-                    "Hedef_Satis": str(bilgi.get("Hedef 1")),
-                    "Ozel_Stop": str(bilgi.get("Stop-Loss"))
-                }])
-                mevcut_p = st.session_state.get(
-                    "portfoy_df",
-                    pd.DataFrame(
-                        columns=["Hisse", "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"]
+                m1, m2, m3, m4, m5, m6 = st.columns(6)
+                with m1:
+                    fiyat_karti_goster(
+                        "Güncel Fiyat",
+                        bilgi.get('Güncel Fiyat'),
+                        bilgi.get('Günlük (%)'),
+                        bilgi.get('Önceki Fiyat')
                     )
+                m2.metric(
+                    "Karar / Sinyal",
+                    bilgi.get('Karar / Sinyal')
                 )
-                guncel_p = pd.concat([mevcut_p, yeni_satir], ignore_index=True)
-                guncel_p.to_csv("portfoy_kayit.csv", index=False)
-                st.session_state.portfoy_df = guncel_p
-                st.session_state.editor_sayac = (
-                    st.session_state.get("editor_sayac", 0) + 1
+                m3.metric(
+                    "🏆 Kalite / Önerilen Lot",
+                    f"{bilgi.get('Kalite Endeksi')}/100 | {bilgi.get('Önerilen Lot')} Lot"
                 )
-                st.toast(f"✅ {temiz_tek} Portföy sekmesine eklendi!")
+                m4.metric(
+                    "Skor / Güven",
+                    f"{bilgi.get('Skor')} / {bilgi.get('Güven Puanı')}"
+                )
+                m5.metric(
+                    "Stop-Loss",
+                    f"{bilgi.get('Stop-Loss')} ₺"
+                )
+                m6.metric(
+                    "İz Süren Stop",
+                    bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺")
+                )
 
-            df_tek_tablo = tablo_stil_uygula(
-                pd.DataFrame([bilgi]),
-                ["Günlük (%)", "Rölatif Güç (%)"]
-            ).drop(columns=["Sıra"], errors="ignore")
-            st.dataframe(
-                df_tek_tablo,
-                use_container_width=True,
-                hide_index=True,
-                column_config=sutun_ayarlari_getir()
-            )
-            robot_yorumlari_genis_goster(
-                df_tek_tablo,
-                baslik=f"🤖 {temiz_tek} — Genişletilmiş Robot Yorumu ve Kontrol Zekâsı Raporu"
-            )
-            grafik_goster(sembol_tek, islenmis_df, bilgi, 1)
-        else:
-            st.error(
-                f"'{temiz_tek}' için analiz verisi alınamadı veya "
-                "seçilen vade için yeterli geçmiş bulunamadı."
-            )
-# ==================== PARÇA 23 / 26 ====================
+                c1, c2, c3, c4 = st.columns(4)
+                al_bolge_deger = bilgi.get('Al Bölgesi', '')
+                sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
+
+                if al_bolge_deger == "Alım Uygun Değil":
+                    c1.error(f"🔴 **Al Bölgesi:** {al_bolge_deger}")
+                elif "GÜÇLÜ AL" in sinyal_durum:
+                    c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
+                else:
+                    c1.warning(f"🟡 **Al Bölgesi (İzle):** {al_bolge_deger} ₺")
+
+                c2.warning(
+                    "🎯 **Hedef 1:** "
+                    f"{bilgi.get('Hedef 1')} ₺ | "
+                    f"R/Ö: {bilgi.get('Risk/Ödül')}"
+                )
+                c3.error(
+                    "🚀 **Hedef 2:** "
+                    f"{bilgi.get('Hedef 2')} ₺"
+                )
+                c4.success(
+                    "📊 **Sektör & Uyumsuzluk:** "
+                    f"{bilgi.get('Sektör Gücü (%)')} | "
+                    f"{bilgi.get('Uyumsuzluk')}"
+                )
+
+                df_tek_tablo = tablo_stil_uygula(
+                    pd.DataFrame([bilgi]),
+                    ["Günlük (%)", "Rölatif Güç (%)"]
+                ).drop(columns=["Sıra"], errors="ignore")
+                st.dataframe(
+                    df_tek_tablo,
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config=sutun_ayarlari_getir()
+                )
+                robot_yorumlari_genis_goster(
+                    df_tek_tablo,
+                    baslik=f"🤖 {temiz_tek} — Genişletilmiş Robot Yorumu ve Kontrol Zekâsı Raporu"
+                )
+                st.plotly_chart(
+                    grafik_ciz(sembol_tek, islenmis_df, bilgi, 1),
+                    use_container_width=True,
+                    config={"scrollZoom": True, "displayModeBar": True}
+                )
+            else:
+                st.error(
+                    f"'{temiz_tek}' için analiz verisi alınamadı veya "
+                    "seçilen vade için yeterli geçmiş bulunamadı. "
+                    "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
+                    "hisselerde 200 günlük veri henüz oluşmamış olabilir."
+                )
+# ==================== PARÇA 23 / 26 (GÜNCEL) ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
     col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
@@ -3505,7 +3324,12 @@ with sekme3:
                         baslik="🤖 Kıyaslanan Hisseler — Genişletilmiş Robot Yorumu ve Kontrol Notları"
                     )
                     if kiyas_grafikler:
-                        kiyaslama_grafik_goster(kiyas_grafikler)
+                        st.plotly_chart(
+                            kiyaslama_grafik_ciz(kiyas_grafikler),
+                            use_container_width=True,
+                            config={"scrollZoom": True, "displayModeBar": True},
+                            key="kiyaslama_dokunmatik_grafik"
+                        )
                 else:
                     st.error("Seçilen hisseler için veri alınamadı.")
 # ==================== PARÇA 24 / 26 ====================
@@ -3756,8 +3580,6 @@ with sekme4:
                     havuz.map(_tek_portfoy_satir_analiz, satir_listesi)
                 )
 
-            komisyon_orani = 0.002
-
             for sonuc_ikili in analiz_sonuclari:
                 if sonuc_ikili is None:
                     continue
@@ -3779,17 +3601,14 @@ with sekme4:
 
                     maliyet_tutar = lot * maliyet
                     guncel_tutar = lot * fiyat
-                    komisyon_tutar = (
-                        (maliyet_tutar + guncel_tutar) * komisyon_orani
-                    )
-                    kz_tl = (guncel_tutar - maliyet_tutar) - komisyon_tutar
+                    kz_tl = guncel_tutar - maliyet_tutar
                     kz_yuzde = (
-                        ((kz_tl / maliyet_tutar) * 100)
-                        if maliyet_tutar > 0 else 0.0
+                        ((fiyat - maliyet) / maliyet * 100)
+                        if maliyet > 0 else 0.0
                     )
 
                     toplam_maliyet_tl += maliyet_tutar
-                    toplam_guncel_tl += (guncel_tutar - komisyon_tutar)
+                    toplam_guncel_tl += guncel_tutar
                     alarm_durumu = "✅ Normal Seyir"
                     if ozel_stop > 0 and fiyat <= ozel_stop:
                         alarm_durumu = "🚨 ÖZEL STOP KIRILDI!"
@@ -3955,4 +3774,3 @@ with sekme4:
                     df_portfoy_sonuc,
                     baslik="🤖 Portföy Hisseleri — Robot Yorumu"
                 )
-                
