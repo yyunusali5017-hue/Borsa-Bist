@@ -2346,11 +2346,9 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     kalite_deger = satir_bilgi.get('Kalite Endeksi', '-')
     skor_deger = satir_bilgi.get('Skor')
     guven_deger = satir_bilgi.get('Güven Puanı', '-')
-    sp_durum = satir_bilgi.get('Sıkışma / Patlama', '')
-    ek_etiket = f" | {sp_durum}" if sp_durum != "Normal" else ""
     baslik_txt = (
-        f"#{sira_no} - {hisse_adi} | {sinyal_adi} | "
-        f"Kalite: {kalite_deger}/100 | Skor: {skor_deger} | Güven: {guven_deger}{ek_etiket}"
+        f"#{sira_no} {hisse_adi} | {sinyal_adi}<br>"
+        f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | Güven: {guven_deger}</sup>"
     )
 
     h1 = satir_bilgi.get('Hedef 1')
@@ -2361,9 +2359,13 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     if PLOTLY_AKTIF:
         fig = make_subplots(
             rows=2, cols=1, shared_xaxes=True,
-            vertical_spacing=0.05, row_heights=[0.76, 0.24]
+            vertical_spacing=0.04, row_heights=[0.76, 0.24]
         )
-        tarihler = son_60.index.strftime("%d.%m.%Y") if isinstance(son_60.index, pd.DatetimeIndex) else son_60.index
+        tarihler = (
+            son_60.index.strftime("%d.%m.%Y")
+            if isinstance(son_60.index, pd.DatetimeIndex)
+            else son_60.index
+        )
 
         fig.add_trace(
             go.Candlestick(
@@ -2390,7 +2392,7 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
             fig.add_trace(
                 go.Scatter(
                     x=tarihler, y=son_60['IZ_STOP'],
-                    mode='lines', name=f'İz Süren Stop ({iz_son_deger} ₺)',
+                    mode='lines', name=f'İz Stop ({iz_son_deger} ₺)',
                     line=dict(color='#e040fb', width=1.4, dash='dashdot')
                 ),
                 row=1, col=1
@@ -2415,19 +2417,22 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
         if h1:
             fig.add_hline(
                 y=float(h1), line_dash="dash", line_color="#69f0ae",
-                annotation_text=f"Hedef 1: {h1} ₺", annotation_position="top left",
+                annotation_text=f"Hedef 1: {h1} ₺",
+                annotation_position="top left",
                 row=1, col=1
             )
         if h2:
             fig.add_hline(
                 y=float(h2), line_dash="dash", line_color="#ff5252",
-                annotation_text=f"Hedef 2: {h2} ₺", annotation_position="top left",
+                annotation_text=f"Hedef 2: {h2} ₺",
+                annotation_position="top left",
                 row=1, col=1
             )
         if sl:
             fig.add_hline(
                 y=float(sl), line_dash="dot", line_color="#ff9800",
-                annotation_text=f"Stop: {sl} ₺", annotation_position="bottom left",
+                annotation_text=f"Stop: {sl} ₺",
+                annotation_position="bottom left",
                 row=1, col=1
             )
 
@@ -2444,18 +2449,31 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
         )
 
         fig.update_layout(
-            title=dict(text=baslik_txt, font=dict(size=13, color="white")),
+            title=dict(
+                text=baslik_txt,
+                font=dict(size=13, color="white"),
+                x=0.02, y=0.97
+            ),
             template="plotly_dark",
             paper_bgcolor="#121212",
             plot_bgcolor="#1e1e1e",
-            height=520,
-            margin=dict(l=10, r=10, t=55, b=10),
+            height=560,
+            margin=dict(l=8, r=8, t=75, b=55),
             xaxis_rangeslider_visible=False,
-            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=10)),
+            legend=dict(
+                orientation="h",
+                yanchor="top", y=-0.12,
+                xanchor="center", x=0.5,
+                font=dict(size=10)
+            ),
             hovermode="x unified"
         )
-        fig.update_xaxes(type="category", nticks=8)
-        st.plotly_chart(fig, use_container_width=True, key=f"plotly_grafik_{hisse_adi}_{sira_no}")
+        fig.update_xaxes(type="category", nticks=6)
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            key=f"plotly_grafik_{hisse_adi}_{sira_no}"
+        )
         return
 
     fig, (ax1, ax2) = plt.subplots(
@@ -2472,7 +2490,7 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     ax1.axhline(h1, color='#69f0ae', linestyle='--', linewidth=1.1, label=f"Hedef 1: {h1}")
     ax1.axhline(h2, color='#ff4444', linestyle='--', linewidth=1.1, label=f"Hedef 2: {h2}")
     ax1.axhline(sl, color='#ff9800', linestyle=':', linewidth=1.3, label=f"Stop-Loss: {sl}")
-    ax1.set_title(baslik_txt, color='white', fontsize=10.5)
+    ax1.set_title(f"#{sira_no} - {hisse_adi} | {sinyal_adi}", color='white', fontsize=10.5)
     ax1.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=8.5, ncol=2)
     ax1.tick_params(colors='white')
 
@@ -2483,7 +2501,6 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     ax2.tick_params(colors='white')
     plt.tight_layout()
     st.pyplot(fig)
-
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
