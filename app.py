@@ -2957,6 +2957,16 @@ with sekme1:
                 pass
         return sonuc_sozluk
 
+    def _sinyal_oncelik_puani(sinyal_metin):
+        metin = str(sinyal_metin or "")
+        if "GÜÇLÜ AL" in metin:
+            return 4
+        if "TEMKİNLİ AL" in metin:
+            return 3
+        if "TUT" in metin or "ONAY BEKLİYOR" in metin:
+            return 2
+        return 1
+
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
         with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
             hisseler_tum, temel_veriler = liste_getir()
@@ -2988,9 +2998,17 @@ with sekme1:
                     pass
 
             if sonuclar:
-                df_on_eleme = pd.DataFrame(sonuclar).sort_values(
-                    by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
-                ).head(maks_aday_sayisi).reset_index(drop=True)
+                df_on_eleme = pd.DataFrame(sonuclar)
+                df_on_eleme["_oncelik"] = df_on_eleme["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
+                df_on_eleme = (
+                    df_on_eleme.sort_values(
+                        by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
+                        ascending=[False, False, False, False]
+                    )
+                    .drop(columns=["_oncelik"])
+                    .head(maks_aday_sayisi)
+                    .reset_index(drop=True)
+                )
 
                 def _hizli_canli_fiyat_guncelle(satir_dict):
                     kod_h = satir_dict["Hisse"]
@@ -2998,8 +3016,20 @@ with sekme1:
                     if tr_son and tr_son > 0:
                         satir_dict["Güncel Fiyat"] = round(float(tr_son), 2)
                         if tr_onc and tr_onc > 0:
+                            canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
-                            satir_dict["Günlük (%)"] = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
+                            satir_dict["Günlük (%)"] = canli_getiri
+
+                            # Canlı fiyatta sert satışa dönen veya tavana yapışan hisseleri ele
+                            if vade_secimi == "Günlük Al-Sat" and (canli_getiri < -1.2 or canli_getiri >= 8.5):
+                                return None
+                            if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
+                                return None
+
+                        # Güncel fiyat stop-loss veya iz süren stopun altına indiyse listeden çıkar
+                        stop_deger = float(satir_dict.get("Stop-Loss", 0))
+                        if stop_deger > 0 and float(tr_son) <= stop_deger:
+                            return None
 
                     if vade_secimi == "Günlük Al-Sat":
                         (
@@ -3030,7 +3060,9 @@ with sekme1:
 
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
-                    guncel_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
+                    ham_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
+
+                guncel_sonuclar = [s for s in ham_sonuclar if s is not None]
 
                 if sadece_al_bolgesi:
                     guncel_sonuclar = [
@@ -3039,9 +3071,16 @@ with sekme1:
                     ]
 
                 if guncel_sonuclar:
-                    df_sonuc = pd.DataFrame(guncel_sonuclar).sort_values(
-                        by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
-                    ).reset_index(drop=True)
+                    df_sonuc = pd.DataFrame(guncel_sonuclar)
+                    df_sonuc["_oncelik"] = df_sonuc["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
+                    df_sonuc = (
+                        df_sonuc.sort_values(
+                            by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
+                            ascending=[False, False, False, False]
+                        )
+                        .drop(columns=["_oncelik"])
+                        .reset_index(drop=True)
+                    )
 
                     st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
                     st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
@@ -3063,7 +3102,7 @@ with sekme1:
                             key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                         )
                 else:
-                    st.warning("Günlük grafikte aday bulunsa da 15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an bulunmuyor.")
+                    st.warning("Günlük grafikte aday bulunsa da canlı fiyat ve gün içi onay şartlarını tam sağlayan hisse şu an bulunmuyor.")
             else:
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
 # ==================== PARÇA 22 / 26 ====================
