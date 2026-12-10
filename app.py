@@ -2028,7 +2028,7 @@ def hisse_analiz_et(
     ):
         karar = "🛑 STOP / SAT"
         ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
-    elif kapanis < iz_suren_stop and st_son_yon == 1:
+    elif kapanis < iz_suren_stop:
         karar = "🟠 İZ SÜREN STOP KIRILDI"
         ozet = (
             f"Fiyat iz süren stop ({iz_suren_stop} ₺) altına sarktı; "
@@ -2104,9 +2104,9 @@ def hisse_analiz_et(
     elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
         ozet = f"Trend ve para girişi onaylı. (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
-    elif st_son_yon == 1 or kapanis > ema21:
+    elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TUT / TREND POZİTİF"
-        ozet = "Ana trend yukarı yönlü, pozisyon korunabilir."
+        ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
     else:
         karar = "⚪ İZLE / NÖTR"
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
@@ -2313,7 +2313,7 @@ def hisse_analiz_et(
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 (DOKUNMATİK PLOTLY GRAFİK) ====================
+# ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     son_60 = df.tail(60).copy()
     tarih_etiket = (
@@ -2330,7 +2330,6 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
         row_heights=[0.76, 0.24]
     )
 
-    # Dokunmatik Mum Grafiği (Fiyat üzerine dokununca Açılış/Yüksek/Düşük/Kapanış görünür)
     fig.add_trace(
         go.Candlestick(
             x=tarih_etiket,
@@ -2452,23 +2451,25 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
                 f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
                 f"Güven: {guven_deger}{ek_etiket}</sup>"
             ),
-            font=dict(color="white", size=14)
+            y=0.97,
+            x=0.01,
+            font=dict(color="white", size=13)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=560,
+        height=600,
         hovermode="x unified",
         dragmode="pan",
         xaxis_rangeslider_visible=False,
-        margin=dict(l=10, r=10, t=65, b=20),
+        margin=dict(l=10, r=10, t=115, b=20),
         legend=dict(
             orientation="h",
             yanchor="bottom",
             y=1.01,
             xanchor="left",
             x=0,
-            font=dict(size=10)
+            font=dict(size=9)
         )
     )
     fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
@@ -2507,17 +2508,30 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
 
     fig.add_hline(y=0, line_dash="dash", line_color="#888888")
     fig.update_layout(
-        title="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
+        title=dict(
+            text="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
+            y=0.96,
+            x=0.01,
+            font=dict(color="white", size=13)
+        ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=440,
+        height=460,
         hovermode="x unified",
         dragmode="pan",
-        margin=dict(l=10, r=10, t=50, b=20),
+        margin=dict(l=10, r=10, t=85, b=20),
         yaxis_title="Getiri (%)",
         xaxis=dict(type="category", nticks=8, gridcolor="#2d3748"),
-        yaxis=dict(gridcolor="#2d3748")
+        yaxis=dict(gridcolor="#2d3748"),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0,
+            font=dict(size=9)
+        )
     )
     return fig
 # ==================== PARÇA 18 / 26 ====================
