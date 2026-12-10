@@ -618,28 +618,43 @@ def hesapla_iz_suren_stop(
     yuksek, dusuk, kapanis, st_cizgi, st_yon, vade="Orta Vade"
 ):
     if vade == "Günlük Al-Sat":
-        periyot, atr_carpan = 8, 1.50
+        atr_carpan = 1.50
     elif vade == "Orta Vade":
-        periyot, atr_carpan = 20, 2.10
+        atr_carpan = 2.10
     else:
-        periyot, atr_carpan = 35, 3.00
+        atr_carpan = 3.00
 
     atr = hesapla_atr(yuksek, dusuk, kapanis, 14)
-    zirve_seri = yuksek.rolling(window=periyot, min_periods=1).max()
-    ham_stop = (zirve_seri - (atr * atr_carpan)).to_numpy(copy=True)
     kap_arr = kapanis.to_numpy()
+    yuk_arr = yuksek.to_numpy()
+    atr_arr = atr.to_numpy()
     st_arr = st_cizgi.to_numpy()
     yon_arr = st_yon.to_numpy()
 
     n = len(kap_arr)
-    iz_stop = np.copy(ham_stop)
+    iz_stop = np.full(n, np.nan)
+    aktif_zirve = kap_arr[0]
 
-    for i in range(1, n):
-        if np.isnan(iz_stop[i]):
-            iz_stop[i] = iz_stop[i - 1]
+    for i in range(n):
+        if np.isnan(atr_arr[i]) or atr_arr[i] <= 0:
+            if i > 0:
+                iz_stop[i] = iz_stop[i - 1]
             continue
-        if kap_arr[i] >= iz_stop[i - 1] and not np.isnan(iz_stop[i - 1]):
-            iz_stop[i] = max(iz_stop[i], iz_stop[i - 1])
+
+        if i == 0 or np.isnan(iz_stop[i - 1]):
+            aktif_zirve = max(kap_arr[i], yuk_arr[i])
+            iz_stop[i] = aktif_zirve - (atr_arr[i] * atr_carpan)
+        else:
+            # Fiyat önceki iz süren stopun altına indiyse eski zirveyi sıfırla
+            # ve güncel kapanış fiyatının altından yeni bir iz süren stop başlat
+            if kap_arr[i] < iz_stop[i - 1]:
+                aktif_zirve = kap_arr[i]
+                iz_stop[i] = kap_arr[i] - (atr_arr[i] * atr_carpan)
+            else:
+                aktif_zirve = max(aktif_zirve, yuk_arr[i])
+                yeni_seviye = aktif_zirve - (atr_arr[i] * atr_carpan)
+                iz_stop[i] = max(yeni_seviye, iz_stop[i - 1])
+
         if yon_arr[i] == 1 and not np.isnan(st_arr[i]) and st_arr[i] < kap_arr[i]:
             iz_stop[i] = max(iz_stop[i], st_arr[i])
 
