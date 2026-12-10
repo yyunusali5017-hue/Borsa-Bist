@@ -2050,6 +2050,17 @@ def hisse_analiz_et(
         and (cmf_son > 0.02)
     )
 
+    para_akisi_ifade = (
+        "Trend ve para girişi onaylı."
+        if cmf_son > 0
+        else "Teknik trend onaylı (Para girişi zayıf)."
+    )
+    guven_ifade = (
+        f"Geçmiş: {karne_ozet} | Güven: {guven_puani}/100"
+        if gecmis_adet >= 3
+        else f"Sınırlı Geçmiş (Örnek: {gecmis_adet})"
+    )
+
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ UYARISI"
         ozet = (
@@ -2107,7 +2118,7 @@ def hisse_analiz_et(
             karar = "🟢 GÜÇLÜ AL (Günlük Onaylı)"
             ozet = (
                 f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
-                f"(Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
+                f"({guven_ifade})"
             )
         else:
             karar = "🟡 TUT / TREND POZİTİF"
@@ -2128,17 +2139,17 @@ def hisse_analiz_et(
         karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
         ozet = (
             f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı düşük "
-            f"({karne_ozet} | Güven: {guven_puani}/100); kademeli yaklaşılmalı."
+            f"({guven_ifade}); kademeli yaklaşılmalı."
         )
     elif patlama_var and al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
-        ozet = f"Onaylı kırılım başladı! (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
+        ozet = f"Onaylı kırılım başladı! ({guven_ifade})"
     elif al_onay >= 5 and taze_kirilim:
         karar = "🟢 GÜÇLÜ AL (TAZE KIRILIM)"
-        ozet = f"Yeni trend başlangıcı ve para girişi onaylı. (Güven: {guven_puani}/100)"
+        ozet = f"Yeni trend başlangıcı onaylı. ({guven_ifade})"
     elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
-        ozet = f"Trend ve para girişi onaylı. (Geçmiş: {karne_ozet} | Güven: {guven_puani}/100)"
+        ozet = f"{para_akisi_ifade} ({guven_ifade})"
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
