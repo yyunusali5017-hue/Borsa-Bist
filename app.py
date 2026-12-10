@@ -2501,45 +2501,64 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     st.pyplot(fig)
 
 
-def kiyaslama_grafik_ciz(grafik_sozluk):
+def kiyaslama_grafik_goster(grafik_sozluk):
+    """Kıyaslama sekmesi için interaktif Plotly yüzdesel getiri grafiği çizer."""
+    if not grafik_sozluk:
+        return
+    palet = ('#00e5ff', '#00cc66', '#ffab00', '#bb86fc', '#ff5252', '#03dac6')
+    if PLOTLY_AKTIF:
+        st.markdown("**📊 Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)**")
+        fig = go.Figure()
+        for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
+            son_60 = df.tail(60).copy()
+            ilk_fiyat = float(son_60.get('Close').iat[0])
+            if ilk_fiyat > 0:
+                yuzde_seri = ((son_60.get('Close') - ilk_fiyat) / ilk_fiyat) * 100
+                tarihler = (
+                    son_60.index.strftime("%d.%m.%Y")
+                    if isinstance(son_60.index, pd.DatetimeIndex)
+                    else son_60.index
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=tarihler,
+                        y=yuzde_seri.round(2),
+                        mode='lines',
+                        name=sembol.replace(".IS", ""),
+                        line=dict(color=palet[idx % len(palet)], width=2.2)
+                    )
+                )
+        fig.add_hline(y=0, line_dash="dash", line_color="#888888")
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#121212",
+            plot_bgcolor="#1e1e1e",
+            height=430,
+            margin=dict(l=8, r=8, t=25, b=50),
+            legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
+            hovermode="x unified",
+            yaxis_title="Getiri (%)"
+        )
+        fig.update_xaxes(type="category", nticks=6)
+        st.plotly_chart(fig, use_container_width=True, key="plotly_kiyas_grafik")
+        return
+
     fig, ax = plt.subplots(figsize=(11, 5))
     fig.patch.set_facecolor('#121212')
     ax.set_facecolor('#1e1e1e')
-    palet = (
-        '#00e5ff', '#00cc66', '#ffab00',
-        '#bb86fc', '#ff5252', '#03dac6'
-    )
-
     for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
         son_60 = df.tail(60).copy()
         ilk_fiyat = float(son_60.get('Close').iat[0])
         if ilk_fiyat > 0:
-            yuzde_seri = (
-                (son_60.get('Close') - ilk_fiyat) / ilk_fiyat
-            ) * 100
-            renk = palet[idx % len(palet)]
-            ax.plot(
-                son_60.index,
-                yuzde_seri,
-                label=sembol.replace(".IS", ""),
-                color=renk,
-                linewidth=2
-            )
-
+            yuzde_seri = ((son_60.get('Close') - ilk_fiyat) / ilk_fiyat) * 100
+            ax.plot(son_60.index, yuzde_seri, label=sembol.replace(".IS", ""), color=palet[idx % len(palet)], linewidth=2)
     ax.axhline(0, color='#888888', linestyle='--', linewidth=0.9)
-    ax.set_title(
-        "Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
-        color='white',
-        fontsize=12
-    )
+    ax.set_title("Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)", color='white', fontsize=12)
     ax.set_ylabel("Getiri (%)", color='white')
-    ax.legend(
-        loc='upper left', facecolor='#1e1e1e',
-        labelcolor='white', fontsize=9
-    )
+    ax.legend(loc='upper left', facecolor='#1e1e1e', labelcolor='white', fontsize=9)
     ax.tick_params(colors='white')
     plt.tight_layout()
-    return fig
+    st.pyplot(fig)
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
@@ -2905,16 +2924,82 @@ with sekme1:
                 pass
         return sonuc_sozluk
 
-    if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
-        with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
-            hisseler_tum, temel_veriler = liste_getir()
-            hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
-            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
+    favori_dosyasi = "favori_hisseler.csv"
+    if "favori_listesi" not in st.session_state:
+        try:
+            fav_df = pd.read_csv(favori_dosyasi, dtype=str)
+            kayitli_fav = [
+                str(x).strip().upper()
+                for x in fav_df.get("Hisse", [])
+                if str(x).strip().upper() in hisse_secenekleri
+            ]
+            st.session_state.favori_listesi = kayitli_fav if kayitli_fav else [
+                h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
+                if h in hisse_secenekleri
+            ]
+        except Exception:
+            st.session_state.favori_listesi = [
+                h for h in ("THYAO", "TUPRS", "ASELS", "BIMAS", "AKBNK")
+                if h in hisse_secenekleri
+            ]
 
+    with st.expander("⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)", expanded=True):
+        fav_col1, fav_col2 = st.columns((3, 1))
+        with fav_col1:
+            secilen_favoriler = st.multiselect(
+                "Favori İzleme Listeniz (En fazla 15 hisse)",
+                options=hisse_secenekleri,
+                default=st.session_state.favori_listesi,
+                max_selections=15,
+                key="favori_multiselect"
+            )
+        with fav_col2:
+            st.write("")
+            st.write("")
+            if st.button("💾 Favorileri Kaydet", use_container_width=True, key="favori_kaydet_btn"):
+                st.session_state.favori_listesi = secilen_favoriler
+                pd.DataFrame({"Hisse": secilen_favoriler}).to_csv(favori_dosyasi, index=False)
+                st.toast("✅ Favori listeniz kaydedildi!")
+
+    btn_col1, btn_col2 = st.columns(2)
+    with btn_col1:
+        favori_tara_btn = st.button(
+            "⭐ Sadece Favorilerimi Tara (~2 sn)",
+            type="primary",
+            use_container_width=True,
+            key="favori_tarama_baslat_btn"
+        )
+    with btn_col2:
+        genel_tara_btn = st.button(
+            "🚀 Elit Piyasa Taramasını Başlat",
+            use_container_width=True,
+            key="tarama_baslat_btn"
+        )
+    if favori_tara_btn or genel_tara_btn:
+        favori_modu = bool(favori_tara_btn)
+        if favori_modu and not secilen_favoriler:
+            st.warning("Lütfen en az 1 favori hisse seçin.")
+            st.stop()
+
+        bekleme_mesaji = (
+            f"{len(secilen_favoriler)} favori hisseniz taranıyor (~2 sn)..."
+            if favori_modu
+            else "Piyasa verileri taranıyor (~6-10 sn)..."
+        )
+        with st.spinner(bekleme_mesaji):
+            hisseler_tum, temel_veriler = liste_getir()
+            if favori_modu:
+                hisseler = sorted([f"{k}.IS" for k in secilen_favoriler])
+            else:
+                hisseler = (
+                    sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
+                    if sadece_bist100 else hisseler_tum
+                )
+            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
             toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), tarama_periyot)
 
             if not toplu_veri:
-                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sağ üst menüden (⋮ -> Reboot app) uygulamayı yenileyip tekrar deneyin.")
+                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sayfayı yenileyip tekrar deneyin.")
                 st.stop()
 
             sonuclar, grafikler = [], {}
@@ -2924,11 +3009,15 @@ with sekme1:
                 try:
                     satir_bilgi, islenmis_df = hisse_analiz_et(
                         sembol, toplu_veri[sembol], temel_veriler,
-                        filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False,
-                        endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
+                        filtre_uygula=(not favori_modu),
+                        ayarlar=ayarlar_sozluk,
+                        tekil_mod=False,
+                        endeks_degisim=xu_degisim,
+                        sektor_degisimleri=sektor_degisim_haritasi,
+                        api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
-                        if sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Karar / Sinyal", ""):
+                        if (not favori_modu) and sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Karar / Sinyal", ""):
                             continue
                         sonuclar.append(satir_bilgi)
                         grafikler[sembol] = islenmis_df
@@ -2936,9 +3025,10 @@ with sekme1:
                     pass
 
             if sonuclar:
+                limit_adet = len(sonuclar) if favori_modu else maks_aday_sayisi
                 df_on_eleme = pd.DataFrame(sonuclar).sort_values(
                     by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
-                ).head(maks_aday_sayisi).reset_index(drop=True)
+                ).head(limit_adet).reset_index(drop=True)
 
                 def _hizli_canli_fiyat_guncelle(satir_dict):
                     kod_h = satir_dict["Hisse"]
@@ -2951,15 +3041,8 @@ with sekme1:
 
                     if vade_secimi == "Günlük Al-Sat":
                         (
-                            gun_ici_onay,
-                            veri_tam,
-                            onay_1h,
-                            veri_1h_var,
-                            onay_15m,
-                            veri_15m_var,
-                            rsi_1h,
-                            rsi_15m,
-                            svwap_son
+                            gun_ici_onay, veri_tam, onay_1h, veri_1h_var,
+                            onay_15m, veri_15m_var, rsi_1h, rsi_15m, svwap_son
                         ) = gun_ici_coklu_onay_kontrol_et(kod_h)
 
                         h_kisim = satir_dict.get("Zaman Dilimi Onay", "").split("1H:")[-1].split(" ")[0]
@@ -2980,7 +3063,7 @@ with sekme1:
                 with ThreadPoolExecutor(max_workers=4) as havuz:
                     guncel_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
 
-                if sadece_al_bolgesi:
+                if (not favori_modu) and sadece_al_bolgesi:
                     guncel_sonuclar = [
                         s for s in guncel_sonuclar
                         if "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", ""))
@@ -2991,7 +3074,12 @@ with sekme1:
                         by=["Kalite Endeksi", "Güven Puanı", "Skor"], ascending=[False, False, False]
                     ).reset_index(drop=True)
 
-                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
+                    baslik_ozet = (
+                        f"⭐ Favori Taraması tamamlandı! Seçili **{len(df_sonuc)}** hisse (**{vade_secimi}**) listelendi."
+                        if favori_modu else
+                        f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi."
+                    )
+                    st.success(baslik_ozet)
                     st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
                     robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
 
@@ -3008,7 +3096,7 @@ with sekme1:
                 else:
                     st.warning("Günlük grafikte aday bulunsa da 15D / 1S gün içi onayını tam sağlayan 'GÜÇLÜ AL' hissesi şu an bulunmuyor.")
             else:
-                st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
+                st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Kriterleri esnetip tekrar deneyin.")
 # ==================== PARÇA 22 / 26 ====================
 @st.cache_data(ttl=600, show_spinner=False)
 def kap_ve_temettu_ozet_getir(temiz_kod):
@@ -3390,7 +3478,7 @@ with sekme3:
                         baslik="🤖 Kıyaslanan Hisseler — Genişletilmiş Robot Yorumu ve Kontrol Notları"
                     )
                     if kiyas_grafikler:
-                        st.pyplot(kiyaslama_grafik_ciz(kiyas_grafikler))
+                        kiyaslama_grafik_goster(kiyas_grafikler)
                 else:
                     st.error("Seçilen hisseler için veri alınamadı.")
 # ==================== PARÇA 24 / 26 ====================
