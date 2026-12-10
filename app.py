@@ -2943,7 +2943,7 @@ with sekme1:
                 if h in hisse_secenekleri
             ]
 
-    with st.expander("⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)", expanded=True):
+    with st.expander("⭐ Hızlı Favori Hisselerim (~2 Saniyede Tarama)", expanded=False):
         fav_col1, fav_col2 = st.columns((3, 1))
         with fav_col1:
             secilen_favoriler = st.multiselect(
