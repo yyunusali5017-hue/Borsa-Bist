@@ -3348,7 +3348,7 @@ with sekme3:
                         )
                 else:
                     st.error("Seçilen hisseler için veri alınamadı.")
- # ==================== PARÇA 24 / 26 ====================
+# ==================== PARÇA 24 / 26 ====================
 with sekme4:
     st.subheader("💼 Portföy Takip Listesi & CSV Yedekleme")
     st.caption("💡 Değişikliklerden sonra CSV yedeğinizi indirin.")
