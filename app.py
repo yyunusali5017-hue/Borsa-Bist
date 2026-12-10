@@ -2044,7 +2044,7 @@ def hisse_analiz_et(
         karar = "🛑 STOP / SAT"
         ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
     elif kapanis < iz_suren_stop:
-        karar = "🟠 İZ SÜREN STOP KIRILDI"
+        karar = "🟠 İz.Sü.Kırıldı"
         ozet = (
             f"Fiyat iz süren stop ({iz_suren_stop} ₺) altına sarktı; "
             "kâr koruma / pozisyon azaltma değerlendirilmeli."
@@ -2123,12 +2123,12 @@ def hisse_analiz_et(
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
     else:
-        karar = "⚪ İZLE / NÖTR"
-        ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
+        karar = "🔴 ALIM UYGUN DEĞİL"
+        ozet = "Net alım sinyali için trend onayı, para girişi ve direnç kırılımı beklenmeli."
 
     alim_uygun_degil_etiketleri = (
-        "STOP / SAT", "İZ SÜREN STOP KIRILDI", "SERT DÜŞÜŞ",
-        "KAR AL", "İZLE / NÖTR", "ZAYIF KIRILIM", "DİRENÇTE"
+        "STOP / SAT", "İz.Sü.Kırıldı", "SERT DÜŞÜŞ",
+        "KAR AL", "ALIM UYGUN DEĞİL", "ZAYIF KIRILIM", "DİRENÇTE"
     )
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -2152,10 +2152,11 @@ def hisse_analiz_et(
     if filtre_uygula:
         olumsuz_etiketler = (
             "STOP / SAT",
-            "İZ SÜREN STOP KIRILDI",
+            "İz.Sü.Kırıldı",
             "SERT DÜŞÜŞ",
             "TAVAN / GERİ ÇEKİLME BEKLE",
-            "KAR AL"
+            "KAR AL",
+            "ALIM UYGUN DEĞİL"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
@@ -2341,7 +2342,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
         rows=2,
         cols=1,
         shared_xaxes=True,
-        vertical_spacing=0.05,
+        vertical_spacing=0.04,
         row_heights=[0.76, 0.24]
     )
 
@@ -2352,7 +2353,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
             high=son_60["High"],
             low=son_60["Low"],
             close=son_60["Close"],
-            name="Fiyat (Mum)",
+            name="Fiyat",
             increasing_line_color="#00e676",
             decreasing_line_color="#ff5252"
         ),
@@ -2377,7 +2378,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
                 x=tarih_etiket,
                 y=son_60["IZ_STOP"],
                 mode="lines",
-                name=f"İz Süren Stop ({iz_son_deger} ₺)",
+                name=f"İz Süren ({iz_son_deger}₺)",
                 line=dict(color="#e040fb", width=1.5, dash="dashdot")
             ),
             row=1, col=1
@@ -2388,7 +2389,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
             x=tarih_etiket,
             y=son_60["PSAR"],
             mode="markers",
-            name="Parabolic SAR",
+            name="PSAR",
             marker=dict(color="#ffd740", size=5)
         ),
         row=1, col=1
@@ -2468,20 +2469,20 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
             ),
             y=0.97,
             x=0.01,
-            font=dict(color="white", size=13)
+            font=dict(color="white", size=12)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=600,
+        height=640,
         hovermode="x unified",
         dragmode="pan",
         xaxis_rangeslider_visible=False,
-        margin=dict(l=10, r=10, t=115, b=20),
+        margin=dict(l=10, r=10, t=70, b=105),
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=1.01,
+            yanchor="top",
+            y=-0.16,
             xanchor="left",
             x=0,
             font=dict(size=9)
@@ -2489,9 +2490,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     )
     fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
-    fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
+    fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
     return fig
-
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig = go.Figure()
@@ -2527,22 +2527,22 @@ def kiyaslama_grafik_ciz(grafik_sozluk):
             text="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
             y=0.96,
             x=0.01,
-            font=dict(color="white", size=13)
+            font=dict(color="white", size=12)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=460,
+        height=470,
         hovermode="x unified",
         dragmode="pan",
-        margin=dict(l=10, r=10, t=85, b=20),
+        margin=dict(l=10, r=10, t=55, b=85),
         yaxis_title="Getiri (%)",
-        xaxis=dict(type="category", nticks=8, gridcolor="#2d3748"),
+        xaxis=dict(type="category", nticks=6, gridcolor="#2d3748"),
         yaxis=dict(gridcolor="#2d3748"),
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=1.01,
+            yanchor="top",
+            y=-0.18,
             xanchor="left",
             x=0,
             font=dict(size=9)
