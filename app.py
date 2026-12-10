@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v4.1",
+    page_title="Ünalın BIST Robotu Pro v4.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v4.1 (Gelişmiş Zırhlı Sürüm)")
+st.title("📈 Ünalın BIST Robotu Pro v4.2 (Gelişmiş Zırhlı Sürüm)")
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -161,11 +161,26 @@ BANKA_HISSELERI = {
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
 }
 
+TEKNOLOJI_HISSELERI = {
+    "ASELS", "MIATK", "REEDR", "ARDYZ", "LOGO", "FONET", "VBTYZ",
+    "INDES", "NETAS", "KAREL", "KRONT", "LINK", "OBASE", "PENTA",
+    "EDATA", "HTTBT", "INGRM", "MTRKS", "PAPIL", "PKART", "SMART",
+    "ATATP", "DGATE", "DESPC", "ARENA", "ESCOM", "KFEIN", "AZTEK"
+}
+
+GYO_SIGORTA_HISSELERI = {
+    "EKGYO", "ISGYO", "TRGYO", "RGYAS", "AVPGY", "OZKGY", "ALGYO",
+    "AKFGY", "AKSGY", "HLGYO", "KLGYO", "KZBGY", "NUGYO", "PEKGY",
+    "RYGYO", "SNGYO", "SRVGY", "VKGYO", "YGGYO", "ZRGYO", "TURSG",
+    "ANSGR", "ANHYT", "AKGRT", "AGESA", "RAYSG", "ISMEN", "INFO",
+    "GEDIK", "UNLU", "OSMEN", "TERA", "INVEO", "GLBMD", "ISYAT"
+}
+
 HIZMET_HOLDING_HISSELERI = {
     "THYAO", "PGSUS", "TAVHL", "CLEBI", "BIMAS", "MGROS", "SOKM",
     "TCELL", "TTKOM", "KCHOL", "SAHOL", "DOHOL", "AGHOL", "TKFEN",
-    "ALARK", "ENKAI", "EKGYO", "ISGYO", "TRGYO", "MPARK", "LKMNH",
-    "TABGD", "MAVI", "VAKKO", "DESA", "RGYAS", "AVPGY", "OZKGY"
+    "ALARK", "ENKAI", "MPARK", "LKMNH", "TABGD", "MAVI", "VAKKO",
+    "DESA", "DOAS", "GSDHO", "GLYHO", "NTHOL", "TUKAS", "BIMAS"
 }
 
 BIST100_YEDEK_LISTE = {
@@ -218,9 +233,13 @@ BIST100_DERINLIKLI = guncel_bist100_getir()
 
 
 def sektor_endeks_kodu_bul(temiz_kod):
-    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUHIZ veya XUSIN)."""
+    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUTEK, XUMAL, XUHIZ veya XUSIN)."""
     if temiz_kod in BANKA_HISSELERI:
         return "XBANK"
+    if temiz_kod in TEKNOLOJI_HISSELERI:
+        return "XUTEK"
+    if temiz_kod in GYO_SIGORTA_HISSELERI:
+        return "XUMAL"
     if temiz_kod in HIZMET_HOLDING_HISSELERI:
         return "XUHIZ"
     return "XUSIN"
@@ -228,7 +247,7 @@ def sektor_endeks_kodu_bul(temiz_kod):
 
 @st.cache_data(ttl=120, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Belirtilen endeksin (XU100, XBANK, XUHIZ, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
+    """Belirtilen endeksin (XU100, XBANK, XUTEK, XUMAL, XUHIZ, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
     try:
         df_endeks = None
         try:
@@ -290,11 +309,19 @@ def endeks_durumu_getir(api_url=""):
 
 @st.cache_data(ttl=120, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """XBANK, XUHIZ ve XUSIN sektör endekslerinin günlük değişim oranlarını önbellekli getirir."""
+    """XBANK, XUTEK, XUMAL, XUHIZ ve XUSIN sektör endekslerinin günlük değişim oranlarını getirir."""
     _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
+    _, xutek_deg, _ = tek_endeks_degisim_getir("XUTEK", api_url)
+    _, xumal_deg, _ = tek_endeks_degisim_getir("XUMAL", api_url)
     _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
     _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
-    return {"XBANK": xbank_deg, "XUHIZ": xuhiz_deg, "XUSIN": xusin_deg}
+    return {
+        "XBANK": xbank_deg,
+        "XUTEK": xutek_deg,
+        "XUMAL": xumal_deg,
+        "XUHIZ": xuhiz_deg,
+        "XUSIN": xusin_deg
+    }
 
 
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
@@ -1146,6 +1173,7 @@ def sembol_verisi_indir(sembol, period="2y"):
         except Exception:
             pass
     return None
+
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1166,7 +1194,7 @@ def haftalik_mumlara_donustur(df_gunluk):
 
 def tamamlanmis_haftalik_mum_al(df_haftalik):
     """
-    BIST haftalık mumu Cuma 18:00 kapanışı sonrası tamamlanmış kabul edilir.
+    BIST haftalık mumu Cuma 18:15 kapanış seansı sonrası tamamlanmış kabul edilir.
     Haftalık EMA21 ve SuperTrend(10) ısınma süresi (warm-up) için en az 35 hafta kontrolü uygular.
     """
     if df_haftalik is None or len(df_haftalik) < 35:
@@ -1174,7 +1202,7 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
     tz = pytz.timezone("Europe/Istanbul")
     simdi = datetime.now(tz)
     hafta_bitti = (simdi.weekday() > 4) or (
-        simdi.weekday() == 4 and simdi.hour >= 18
+        simdi.weekday() == 4 and (simdi.hour > 18 or (simdi.hour == 18 and simdi.minute >= 15))
     )
     if not hafta_bitti:
         return df_haftalik.iloc[:-1]
@@ -1987,13 +2015,19 @@ def hisse_analiz_et(
         hedef_2 = round(max(h2_orta, hedef_1 + (atr * 1.0)), 2)
 
     else:
-        stop_loss = round(kapanis - (atr * 2.2), 2)
+        atr_stop_u = kapanis - (atr * 2.20)
+        sma200_stop = sma200 * 0.975 if (not np.isnan(sma200) and sma200 < kapanis) else atr_stop_u
+        dip60_stop = yapi["dip"] * 0.98 if yapi["dip"] < kapanis else atr_stop_u
+        stop_loss = round(max(atr_stop_u, min(sma200_stop, dip60_stop)), 2)
+        if (kapanis - stop_loss) < (atr * 1.50):
+            stop_loss = round(kapanis - (atr * 1.80), 2)
+
         al_alt = round(max(sma50 * 0.98, sma200, stop_loss + (atr * 0.70)), 2)
         al_ust = round(max(al_alt + (atr * 0.50), kapanis + (atr * 0.6)), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.01, 2)
-        hedef_1 = round(kapanis + (atr * 3.6), 2)
-        hedef_2 = round(max(bbu * 1.05, kapanis + (atr * 5.2)), 2)
+        hedef_1 = round(max(fib_ext_1272, kapanis + (atr * 3.6)), 2)
+        hedef_2 = round(max(fib_ext_1618, bbu * 1.05, hedef_1 + (atr * 1.5)), 2)
 
     if kapanis > stop_loss:
         iz_suren_stop = round(max(iz_suren_stop, stop_loss + (atr * 0.25)), 2)
@@ -2368,8 +2402,20 @@ def hisse_analiz_et(
 
     return sonuc_dict, df        
 # ==================== PARÇA 17 / 26 ====================
-def grafik_ciz(sembol, df, satir_bilgi, sira_no):
-    son_60 = df.tail(60).copy()
+def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
+    if haftalik_mod and df is not None and len(df) >= 35:
+        df_plot = haftalik_mumlara_donustur(df).tail(60).copy()
+        st_h, _ = hesapla_supertrend(df_plot["High"], df_plot["Low"], df_plot["Close"])
+        df_plot["ST"] = st_h
+        df_plot["PSAR"] = hesapla_psar(df_plot["High"], df_plot["Low"], df_plot["Close"])
+        df_plot["SMA50"] = df_plot["Close"].rolling(window=50).mean()
+        df_plot["SMA200"] = np.nan
+        periyot_etiket = "Haftalık (1W)"
+    else:
+        df_plot = df.tail(60).copy()
+        periyot_etiket = "Günlük (1G)"
+
+    son_60 = df_plot
     tarih_etiket = (
         son_60.index.strftime("%d.%m.%Y")
         if isinstance(son_60.index, pd.DatetimeIndex)
@@ -2409,7 +2455,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
         row=1, col=1
     )
 
-    if "IZ_STOP" in son_60.columns:
+    if not haftalik_mod and "IZ_STOP" in son_60.columns:
         iz_son_deger = satir_bilgi.get("İz Süren Stop")
         fig.add_trace(
             go.Scatter(
@@ -2444,16 +2490,17 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
         row=1, col=1
     )
 
-    fig.add_trace(
-        go.Scatter(
-            x=tarih_etiket,
-            y=son_60["SMA200"],
-            mode="lines",
-            name="SMA 200",
-            line=dict(color="#ff5252", width=1.2)
-        ),
-        row=1, col=1
-    )
+    if not haftalik_mod and "SMA200" in son_60.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["SMA200"],
+                mode="lines",
+                name="SMA 200",
+                line=dict(color="#ff5252", width=1.2)
+            ),
+            row=1, col=1
+        )
 
     h1 = satir_bilgi.get("Hedef 1")
     h2 = satir_bilgi.get("Hedef 2")
@@ -2501,7 +2548,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     fig.update_layout(
         title=dict(
             text=(
-                f"#{sira_no} - {hisse_adi} | {sinyal_adi}<br>"
+                f"#{sira_no} - {hisse_adi} [{periyot_etiket}] | {sinyal_adi}<br>"
                 f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
                 f"Güven: {guven_deger}{ek_etiket}</sup>"
             ),
@@ -2530,6 +2577,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no):
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
     return fig
+
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig = go.Figure()
@@ -2781,12 +2829,16 @@ hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
 sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
 xbank_deg = sektor_degisim_haritasi.get("XBANK", 0.0)
+xutek_deg = sektor_degisim_haritasi.get("XUTEK", 0.0)
+xumal_deg = sektor_degisim_haritasi.get("XUMAL", 0.0)
 xuhiz_deg = sektor_degisim_haritasi.get("XUHIZ", 0.0)
 xusin_deg = sektor_degisim_haritasi.get("XUSIN", 0.0)
 
 if xu_fiyat > 0:
     sektor_bilgi_txt = (
         f" | Banka (XBANK): %{xbank_deg:+.2f}"
+        f" | Tekno (XUTEK): %{xutek_deg:+.2f}"
+        f" | Mali/GYO (XUMAL): %{xumal_deg:+.2f}"
         f" | Hizmet (XUHIZ): %{xuhiz_deg:+.2f}"
         f" | Sınai (XUSIN): %{xusin_deg:+.2f}"
     )
@@ -2939,7 +2991,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 ====================
+ # ==================== PARÇA 21 / 26 ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -3009,6 +3061,7 @@ with sekme1:
                     pass
 
             if sonuclar:
+                on_eleme_limiti = max(maks_aday_sayisi * 2, 25)
                 df_on_eleme = pd.DataFrame(sonuclar)
                 df_on_eleme["_oncelik"] = df_on_eleme["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
                 df_on_eleme = (
@@ -3017,7 +3070,7 @@ with sekme1:
                         ascending=[False, False, False, False]
                     )
                     .drop(columns=["_oncelik"])
-                    .head(maks_aday_sayisi)
+                    .head(on_eleme_limiti)
                     .reset_index(drop=True)
                 )
 
@@ -3031,13 +3084,11 @@ with sekme1:
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
                             satir_dict["Günlük (%)"] = canli_getiri
 
-                            # Canlı fiyatta sert satışa dönen veya tavana yapışan hisseleri ele
                             if vade_secimi == "Günlük Al-Sat" and (canli_getiri < -1.2 or canli_getiri >= 8.5):
                                 return None
                             if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
                                 return None
 
-                        # Güncel fiyat stop-loss veya iz süren stopun altına indiyse listeden çıkar
                         stop_deger = float(satir_dict.get("Stop-Loss", 0))
                         if stop_deger > 0 and float(tr_son) <= stop_deger:
                             return None
@@ -3090,6 +3141,7 @@ with sekme1:
                             ascending=[False, False, False, False]
                         )
                         .drop(columns=["_oncelik"])
+                        .head(maks_aday_sayisi)
                         .reset_index(drop=True)
                     )
 
@@ -3102,12 +3154,19 @@ with sekme1:
                         tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
                     st.download_button("📥 Excel Olarak İndir", data=buffer.getvalue(), file_name="unalin_bist_robotu_pro_v4_tarama.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="tarama_excel_btn")
 
+                    haftalik_grafik_aktif = vade_secimi in ("Orta Vade", "Uzun Vade")
                     adet = min(grafik_sayisi, len(df_sonuc))
                     st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
                     for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
                         sembol_tam = f"{satir.get('Hisse')}.IS"
                         st.plotly_chart(
-                            grafik_ciz(sembol_tam, grafikler.get(sembol_tam), satir, idx + 1),
+                            grafik_ciz(
+                                sembol_tam,
+                                grafikler.get(sembol_tam),
+                                satir,
+                                idx + 1,
+                                haftalik_mod=haftalik_grafik_aktif
+                            ),
                             use_container_width=True,
                             config={"scrollZoom": True, "displayModeBar": True},
                             key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
@@ -3143,10 +3202,15 @@ with sekme2:
         )
         tek_kod = manuel_kod.strip().upper() if manuel_kod.strip() else secili_kod
     with col_t2:
+        vade_opsiyonlar = ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"]
+        varsayilan_vade_idx = (
+            vade_opsiyonlar.index(vade_secimi)
+            if vade_secimi in vade_opsiyonlar else 0
+        )
         tek_vade = st.selectbox(
             "Analiz Vadesi",
-            ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
-            index=0,
+            vade_opsiyonlar,
+            index=varsayilan_vade_idx,
             key="tek_vade"
         )
     with col_t3:
@@ -3289,8 +3353,19 @@ with sekme2:
                     df_tek_tablo,
                     baslik=f"🤖 {temiz_tek} — Genişletilmiş Robot Yorumu ve Kontrol Zekâsı Raporu"
                 )
+                tek_haftalik_grafik = st.toggle(
+                    "📅 Grafiği Haftalık Mum (1W) Olarak Göster",
+                    value=(tek_vade in ("Orta Vade", "Uzun Vade")),
+                    key="tekil_haftalik_grafik_toggle"
+                )
                 st.plotly_chart(
-                    grafik_ciz(sembol_tek, islenmis_df, bilgi, 1),
+                    grafik_ciz(
+                        sembol_tek,
+                        islenmis_df,
+                        bilgi,
+                        1,
+                        haftalik_mod=tek_haftalik_grafik
+                    ),
                     use_container_width=True,
                     config={"scrollZoom": True, "displayModeBar": True}
                 )
@@ -3398,7 +3473,7 @@ with sekme3:
                         )
                 else:
                     st.error("Seçilen hisseler için veri alınamadı.")
-# ==================== PARÇA 24 / 26 ====================
+# ==================== PARÇA 24 / 26 (KISIM 1) ====================
 with sekme4:
     st.subheader("💼 Portföy Takip Listesi & CSV Yedekleme")
     st.caption("💡 Değişikliklerden sonra CSV yedeğinizi indirin.")
@@ -3443,7 +3518,7 @@ with sekme4:
             st.session_state.portfoy_df = portfoy_df_temizle(okunan_df)
         except Exception:
             st.session_state.portfoy_df = pd.DataFrame(
-                [],
+                list(),
                 columns=[
                     "Hisse", "Lot", "Maliyet",
                     "Hedef_Satis", "Ozel_Stop"
@@ -3455,7 +3530,7 @@ with sekme4:
             st.session_state.gecmis_df = pd.read_csv(gecmis_dosyasi, dtype=str)
         except Exception:
             st.session_state.gecmis_df = pd.DataFrame(
-                [],
+                list(),
                 columns=[
                     "Tarih", "Hisse", "Lot", "Alış Maliyeti",
                     "Satış Fiyatı", "Net K/Z (₺)", "Net K/Z (%)"
@@ -3477,7 +3552,7 @@ with sekme4:
     with ust_c2:
         mevcut_kodlar = [
             str(h).strip().upper()
-            for h in st.session_state.portfoy_df.get("Hisse", [])
+            for h in st.session_state.portfoy_df.get("Hisse", list())
             if pd.notna(h) and str(h).strip() != ""
         ]
         silinecek_hisse = st.selectbox(
@@ -3529,29 +3604,42 @@ with sekme4:
         st.session_state.editor_sayac += 1
         st.success("✅ Portföyünüz güncellendi!")
         st.rerun()
-
-    # Pozisyon Kapatma ve İşlem Günlüğüne Aktarma Kutusu
+# ==================== PARÇA 24 / 26 (KISIM 2) ====================
     if mevcut_kodlar:
-        with st.expander("📒 Pozisyon Kapat & İşlem Günlüğüne Kaydet", expanded=False):
-            pk1, pk2, pk3 = st.columns((1.5, 1.5, 1.2))
+        with st.expander("📒 Pozisyon Kapat (Tam / Kısmi Satış) & İşlem Günlüğüne Kaydet", expanded=False):
+            pk1, pk2, pk3, pk4 = st.columns((1.3, 1.1, 1.3, 1.3))
             with pk1:
                 kapatilacak_hisse = st.selectbox(
-                    "Satılan / Kapatılan Hisse",
+                    "Satılan Hisse",
                     options=mevcut_kodlar,
                     key="kapat_hisse_sec"
                 )
+            aktif_onizleme = portfoy_df_temizle(duzenlenen_portfoy)
+            secili_satir_on = aktif_onizleme[aktif_onizleme["Hisse"] == kapatilacak_hisse]
+            mevcut_lot_sayi = int(guvenli_sayi(secili_satir_on.iloc[0].get("Lot"))) if not secili_satir_on.empty else 1
+            mevcut_lot_sayi = max(1, mevcut_lot_sayi)
+
             with pk2:
+                satilan_lot_input = st.number_input(
+                    "Satılan Lot",
+                    min_value=1,
+                    max_value=mevcut_lot_sayi,
+                    value=mevcut_lot_sayi,
+                    step=1,
+                    key=f"kapat_lot_{kapatilacak_hisse}_{mevcut_lot_sayi}"
+                )
+            with pk3:
                 satis_fiyat_str = st.text_input(
                     "Gerçekleşen Satış Fiyatı (₺)",
                     value="",
                     placeholder="Örn: 185.40",
                     key="kapat_satis_fiyat"
                 )
-            with pk3:
+            with pk4:
                 st.write("")
                 st.write("")
                 pozisyon_kapat_btn = st.button(
-                    "✅ İşlemi Kapat & Günlüğe Yaz",
+                    "✅ Satışı İşle & Günlüğe Yaz",
                     use_container_width=True,
                     key="pozisyon_kapat_btn"
                 )
@@ -3565,9 +3653,11 @@ with sekme4:
                     eslesen = aktif_p[aktif_p["Hisse"] == kapatilacak_hisse]
                     if not eslesen.empty:
                         satir_p = eslesen.iloc[0]
-                        p_lot = guvenli_sayi(satir_p.get("Lot"))
+                        p_lot = int(guvenli_sayi(satir_p.get("Lot")))
+                        sat_lot = min(int(satilan_lot_input), p_lot)
+                        kalan_lot = max(0, p_lot - sat_lot)
                         p_mal = guvenli_sayi(satir_p.get("Maliyet"))
-                        net_kz_tl = (satis_f - p_mal) * p_lot
+                        net_kz_tl = (satis_f - p_mal) * sat_lot
                         net_kz_yuzde = (
                             ((satis_f - p_mal) / p_mal) * 100.0
                             if p_mal > 0 else 0.0
@@ -3578,7 +3668,7 @@ with sekme4:
                         yeni_kayit = pd.DataFrame([{
                             "Tarih": tarih_str,
                             "Hisse": kapatilacak_hisse,
-                            "Lot": str(int(p_lot)),
+                            "Lot": str(sat_lot),
                             "Alış Maliyeti": f"{p_mal:.2f}",
                             "Satış Fiyatı": f"{satis_f:.2f}",
                             "Net K/Z (₺)": f"{net_kz_tl:+.2f}",
@@ -3590,13 +3680,20 @@ with sekme4:
                         )
                         st.session_state.gecmis_df.to_csv(gecmis_dosyasi, index=False)
 
-                        kalan_p = aktif_p[aktif_p["Hisse"] != kapatilacak_hisse].reset_index(drop=True)
+                        if kalan_lot > 0:
+                            aktif_p.loc[aktif_p["Hisse"] == kapatilacak_hisse, "Lot"] = str(kalan_lot)
+                            kalan_p = aktif_p.reset_index(drop=True)
+                            bilgi_ek = f"Portföyde **{kalan_lot} Lot** kaldı."
+                        else:
+                            kalan_p = aktif_p[aktif_p["Hisse"] != kapatilacak_hisse].reset_index(drop=True)
+                            bilgi_ek = "Pozisyon tamamen kapatıldı."
+
                         kalan_p.to_csv(kayit_dosyasi, index=False)
                         st.session_state.portfoy_df = kalan_p
                         st.session_state.editor_sayac += 1
                         st.success(
-                            f"✅ **{kapatilacak_hisse}** ({int(p_lot)} Lot) {satis_f:.2f} ₺ fiyatla kapatıldı "
-                            f"ve İşlem Günlüğüne işlendi! (Net K/Z: {net_kz_tl:+.2f} ₺)"
+                            f"✅ **{kapatilacak_hisse}** ({sat_lot} Lot) {satis_f:.2f} ₺ fiyatla satıldı "
+                            f"ve İşlem Günlüğüne işlendi! (Net K/Z: {net_kz_tl:+.2f} ₺) — {bilgi_ek}"
                         )
                         st.rerun()
 
@@ -3668,11 +3765,11 @@ with sekme4:
         st.session_state.portfoy_df = temiz_kayit
 
         with st.spinner(
-            f"{len(temiz_kayit)} portföy hissesi analiz ediliyor..."
+            f"{len(temiz_kayit)} portföy hissesi bilanço ve gün içi verilerle analiz ediliyor..."
         ):
             _, temel_veriler = liste_getir()
-            takip_listesi = []
-            alarmlar = []
+            takip_listesi = list()
+            alarmlar = list()
             toplam_maliyet_tl = 0.0
             toplam_guncel_tl = 0.0
             portfoy_periyot = (
@@ -3704,7 +3801,7 @@ with sekme4:
                         'toplam_sermaye': toplam_sermaye_input,
                         'risk_yuzde': risk_yuzde_input
                     },
-                    tekil_mod=False,
+                    tekil_mod=True,
                     endeks_degisim=xu_degisim,
                     sektor_degisimleri=sektor_degisim_haritasi,
                     api_url=harici_api_url
@@ -3835,6 +3932,9 @@ with sekme4:
                         "Dirence Uzaklık (%)": bilgi.get("Dirence Uzaklık (%)"),
                         "Hacim Oranı": bilgi.get("Hacim Oranı"),
                         "Sektör Gücü (%)": bilgi.get("Sektör Gücü (%)"),
+                        "Bilanço Durumu": bilgi.get("Bilanço Durumu"),
+                        "ROE (%)": bilgi.get("ROE (%)"),
+                        "Borç/Özsermaye (%)": bilgi.get("Borç/Özsermaye (%)"),
                         "Uyumsuzluk": bilgi.get("Uyumsuzluk"),
                         "Zaman Dilimi Onay": bilgi.get("Zaman Dilimi Onay"),
                         "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
@@ -3857,10 +3957,10 @@ with sekme4:
                     else 0.0
                 )
 
-                yogunlasma_uyarilari = []
+                yogunlasma_uyarilari = list()
                 if toplam_guncel_tl > 0:
                     sektor_toplamlari = {
-                        "XBANK": 0.0, "XUHIZ": 0.0, "XUSIN": 0.0
+                        "XBANK": 0.0, "XUTEK": 0.0, "XUMAL": 0.0, "XUHIZ": 0.0, "XUSIN": 0.0
                     }
                     for item in takip_listesi:
                         h_kod = item["Hisse"]
@@ -3874,7 +3974,7 @@ with sekme4:
                                 f"Portföy ağırlığı **%{pay_yuzde:.1f}**."
                             )
                         s_kod = sektor_endeks_kodu_bul(h_kod)
-                        sektor_toplamlari[s_kod] += h_deger
+                        sektor_toplamlari[s_kod] = sektor_toplamlari.get(s_kod, 0.0) + h_deger
 
                     for s_kod, s_deger in sektor_toplamlari.items():
                         s_pay = (s_deger / toplam_guncel_tl) * 100.0
@@ -3931,13 +4031,12 @@ with sekme4:
                     baslik="🤖 Portföy Hisseleri — Robot Yorumu"
                 )
 
-    # Kapatılan İşlemler / İşlem Günlüğü Raporu
     if "gecmis_df" in st.session_state and not st.session_state.gecmis_df.empty:
         st.divider()
         with st.expander("📜 Kapatılan İşlemler / İşlem Günlüğü", expanded=True):
             df_g = st.session_state.gecmis_df.copy()
-            kz_sayilar = []
-            for v in df_g.get("Net K/Z (₺)", []):
+            kz_sayilar = list()
+            for v in df_g.get("Net K/Z (₺)", list()):
                 try:
                     kz_sayilar.append(float(str(v).replace("+", "").replace("₺", "").strip()))
                 except Exception:
@@ -3969,7 +4068,7 @@ with sekme4:
             with g_btn2:
                 if st.button("🧹 İşlem Günlüğünü Temizle", use_container_width=True, key="islem_gunlugu_sil_btn"):
                     bos_gecmis = pd.DataFrame(
-                        [],
+                        list(),
                         columns=[
                             "Tarih", "Hisse", "Lot", "Alış Maliyeti",
                             "Satış Fiyatı", "Net K/Z (₺)", "Net K/Z (%)"
@@ -3979,11 +4078,13 @@ with sekme4:
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
 
-# Canlı Seans Modu Otomatik Yenileme Döngüsü (60 Saniye)
 if canli_seans_modu:
     tz_canli = pytz.timezone("Europe/Istanbul")
     saat_bilgi = datetime.now(tz_canli).strftime("%H:%M:%S")
     st.toast(f"⏱️ Canlı Seans Modu Aktif (Son Güncelleme: {saat_bilgi}) — 60 sn sonra yenilenecek.")
     time.sleep(60)
-    st.cache_data.clear()
+    turk_kaynak_fiyat_getir.clear()
+    endeks_durumu_getir.clear()
+    sektor_endeksleri_ozet_getir.clear()
+    intraday_veri_getir.clear()
     st.rerun()
