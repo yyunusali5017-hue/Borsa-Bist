@@ -1832,14 +1832,14 @@ def hisse_analiz_et(
         ):
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
+        min_tl_esik = ayarlar.get('min_tl_hacim', 5_000_000)
         if vade == "Günlük Al-Sat":
             if gap_veya_tavan_riski:
                 return None, None
-            if getiri < -1.0:
+            if getiri < -1.5:
                 return None, None
         elif vade == "Orta Vade":
-            if getiri <= -3.5:
+            if getiri <= -4.0:
                 return None, None
 
         etkin_hacim_lot = max(bugun_h, ort_h20)
@@ -1847,12 +1847,16 @@ def hisse_analiz_et(
             if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
                 return None, None
 
-        if hacim_x < ayarlar.get('min_hacim', 0.75):
+        if hacim_x < ayarlar.get('min_hacim', 0.70):
             return None, None
 
         min_r = ayarlar.get('min_rsi', 35)
         max_r = ayarlar.get('max_rsi', 75)
-        aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
+        aktif_rsi = (
+            haftalik_rsi
+            if (vade == "Uzun Vade" and haftalik_veri_var)
+            else rsi
+        )
         if pd.isna(aktif_rsi) or aktif_rsi < min_r or aktif_rsi > max_r:
             return None, None
 
@@ -1876,20 +1880,18 @@ def hisse_analiz_et(
                 ):
                     return None, None
 
-        if ayarlar.get('fk_aktif', False):
-            max_fk = ayarlar.get('max_fk', 20.0)
-            if fk is None or fk > max_fk:
+        max_fk_limit = float(ayarlar.get('max_fk', 9999.0))
+        if max_fk_limit < 9000.0:
+            if fk is None or fk <= 0 or fk > max_fk_limit:
                 return None, None
 
-        if ayarlar.get('sadece_yuksek_karne', False):
-            _, g_oran_on, _, _, g_puan_on = gecmis_sinyal_karnesi_hesapla(
-                df, vade=vade
-            )
-            if g_oran_on < 55.0 or g_puan_on < 55:
+        max_pddd_limit = float(ayarlar.get('max_pddd', 9999.0))
+        if max_pddd_limit < 9000.0:
+            if pddd is None or pddd <= 0 or pddd > max_pddd_limit:
                 return None, None
 
         if ayarlar.get('elit_secici_mod', True):
-            if yanlis_kirilim_riski or ortalamadan_uzak_riski:
+            if ortalamadan_uzak_riski:
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
                 return None, None
@@ -1919,7 +1921,10 @@ def hisse_analiz_et(
 
         destek_taban = min(ema9, aktif_vwap)
         al_alt = round(max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2)
-        al_ust = round(min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))), 2)
+        al_ust = round(
+            min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))),
+            2
+        )
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.005, 2)
 
@@ -1959,7 +1964,10 @@ def hisse_analiz_et(
             else min(ema21, sma50)
         )
         al_alt = round(max(ort_destek * 0.985, stop_loss + (atr * 0.50)), 2)
-        al_ust = round(min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))), 2)
+        al_ust = round(
+            min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))),
+            2
+        )
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.008, 2)
 
@@ -2008,11 +2016,14 @@ def hisse_analiz_et(
     toplam_sermaye = float(ayarlar.get('toplam_sermaye', 100000.0))
     risk_yuzde = float(ayarlar.get('risk_yuzde', 1.5))
     risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
-    onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if kapanis > stop_loss else 0
+    onerilen_lot = (
+        int(max(1, np.floor(risk_tutari_tl / risk)))
+        if kapanis > stop_loss else 0
+    )
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
         onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
 
-    min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
+    min_rr_esik = 1.05 if vade == "Günlük Al-Sat" else 1.15
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None
@@ -3747,7 +3758,7 @@ with sekme4:
                     havuz.map(_tek_portfoy_satir_analiz, satir_listesi)
                 )
 
-            komisyon_orani = 0.002  # Binde 2 alış + satış toplam komisyon payı
+            komisyon_orani = 0.002
 
             for sonuc_ikili in analiz_sonuclari:
                 if sonuc_ikili is None:
@@ -3770,7 +3781,9 @@ with sekme4:
 
                     maliyet_tutar = lot * maliyet
                     guncel_tutar = lot * fiyat
-                    komisyon_tutar = (maliyet_tutar + guncel_tutar) * komisyon_orani
+                    komisyon_tutar = (
+                        (maliyet_tutar + guncel_tutar) * komisyon_orani
+                    )
                     kz_tl = (guncel_tutar - maliyet_tutar) - komisyon_tutar
                     kz_yuzde = (
                         ((kz_tl / maliyet_tutar) * 100)
@@ -3805,63 +3818,63 @@ with sekme4:
                             f"(Stop: {teknik_stop} ₺)."
                         )
 # ==================== PARÇA 26 / 26 ====================
-                elif hedef_sat > 0 and fiyat >= hedef_sat:
-                    alarm_durumu = "🎯 HEDEF SATIŞ FİYATINA ULAŞTI!"
-                    alarmlar.append(
-                        f"**{kod}**: Güncel fiyat ({fiyat} ₺), "
-                        f"satış hedefine ({hedef_sat} ₺) ulaştı!"
-                    )
-                elif "KAR AL" in sinyal or fiyat >= teknik_hedef1:
-                    alarm_durumu = "💰 KÂR AL / İZ SÜREN STOP"
-                    alarmlar.append(
-                        f"**{kod}**: Güncel fiyat ({fiyat} ₺), "
-                        f"ilk hedefe ({teknik_hedef1} ₺) ulaştı. "
-                        f"İz süren stop ({iz_stop} ₺) ile kârı koruyun."
-                    )
-                elif (
-                    maliyet > 0
-                    and kz_yuzde >= 5.0
-                    and ozel_stop < iz_stop
-                ):
-                    alarm_durumu = "🛡️ İZ SÜREN STOP GÜNCELLE"
-                    alarmlar.append(
-                        f"**{kod}**: Kârınız **+%{kz_yuzde:.2f}** oldu. "
-                        f"Stopu ({iz_stop} ₺) seviyesine çekebilirsiniz."
-                    )
-                elif "GÜÇLÜ AL" in sinyal:
-                    alarm_durumu = "🟢 EKLEME / ALIM FIRSATI"
-                    alarmlar.append(
-                        f"**{kod}**: Göstergeler yeniden "
-                        "'GÜÇLÜ AL' sinyali üretiyor."
-                    )
+                    elif hedef_sat > 0 and fiyat >= hedef_sat:
+                        alarm_durumu = "🎯 HEDEF SATIŞ FİYATINA ULAŞTI!"
+                        alarmlar.append(
+                            f"**{kod}**: Güncel fiyat ({fiyat} ₺), "
+                            f"satış hedefine ({hedef_sat} ₺) ulaştı!"
+                        )
+                    elif "KAR AL" in sinyal or fiyat >= teknik_hedef1:
+                        alarm_durumu = "💰 KÂR AL / İZ SÜREN STOP"
+                        alarmlar.append(
+                            f"**{kod}**: Güncel fiyat ({fiyat} ₺), "
+                            f"ilk hedefe ({teknik_hedef1} ₺) ulaştı. "
+                            f"İz süren stop ({iz_stop} ₺) ile kârı koruyun."
+                        )
+                    elif (
+                        maliyet > 0
+                        and kz_yuzde >= 5.0
+                        and ozel_stop < iz_stop
+                    ):
+                        alarm_durumu = "🛡️ İZ SÜREN STOP GÜNCELLE"
+                        alarmlar.append(
+                            f"**{kod}**: Kârınız **+%{kz_yuzde:.2f}** oldu. "
+                            f"Stopu ({iz_stop} ₺) seviyesine çekebilirsiniz."
+                        )
+                    elif "GÜÇLÜ AL" in sinyal:
+                        alarm_durumu = "🟢 EKLEME / ALIM FIRSATI"
+                        alarmlar.append(
+                            f"**{kod}**: Göstergeler yeniden "
+                            "'GÜÇLÜ AL' sinyali üretiyor."
+                        )
 
-                takip_listesi.append({
-                    "Hisse": kod,
-                    "Karar / Sinyal": sinyal,
-                    "Güncel Fiyat": fiyat,
-                    "Önceki Fiyat": onceki_f,
-                    "Günlük (%)": gunluk_yuzde,
-                    "Alarm Durumu": alarm_durumu,
-                    "Kalite Endeksi": bilgi.get("Kalite Endeksi"),
-                    "Güven Puanı": bilgi.get("Güven Puanı"),
-                    "Kontrol Zekâsı": bilgi.get("Kontrol Zekası Puanı"),
-                    "Kontrol Kararı": bilgi.get("Kontrol Kararı"),
-                    "Dirence Uzaklık (%)": bilgi.get("Dirence Uzaklık (%)"),
-                    "Hacim Oranı": bilgi.get("Hacim Oranı"),
-                    "Sektör Gücü (%)": bilgi.get("Sektör Gücü (%)"),
-                    "Uyumsuzluk": bilgi.get("Uyumsuzluk"),
-                    "Zaman Dilimi Onay": bilgi.get("Zaman Dilimi Onay"),
-                    "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
-                    "Lot": int(lot),
-                    "Maliyet": round(maliyet, 2),
-                    "Kâr/Zarar (₺)": round(kz_tl, 2),
-                    "Kâr/Zarar (%)": round(kz_yuzde, 2),
-                    "Stop-Loss": teknik_stop,
-                    "İz Süren Stop": iz_stop,
-                    "Hedef 1": teknik_hedef1,
-                    "Robot Özeti": bilgi.get("Robot Özeti"),
-                    "Kontrol Notları": bilgi.get("Kontrol Notları")
-                })
+                    takip_listesi.append({
+                        "Hisse": kod,
+                        "Karar / Sinyal": sinyal,
+                        "Güncel Fiyat": fiyat,
+                        "Önceki Fiyat": onceki_f,
+                        "Günlük (%)": gunluk_yuzde,
+                        "Alarm Durumu": alarm_durumu,
+                        "Kalite Endeksi": bilgi.get("Kalite Endeksi"),
+                        "Güven Puanı": bilgi.get("Güven Puanı"),
+                        "Kontrol Zekâsı": bilgi.get("Kontrol Zekası Puanı"),
+                        "Kontrol Kararı": bilgi.get("Kontrol Kararı"),
+                        "Dirence Uzaklık (%)": bilgi.get("Dirence Uzaklık (%)"),
+                        "Hacim Oranı": bilgi.get("Hacim Oranı"),
+                        "Sektör Gücü (%)": bilgi.get("Sektör Gücü (%)"),
+                        "Uyumsuzluk": bilgi.get("Uyumsuzluk"),
+                        "Zaman Dilimi Onay": bilgi.get("Zaman Dilimi Onay"),
+                        "Geçmiş Başarı": bilgi.get("Geçmiş Başarı"),
+                        "Lot": int(lot),
+                        "Maliyet": round(maliyet, 2),
+                        "Kâr/Zarar (₺)": round(kz_tl, 2),
+                        "Kâr/Zarar (%)": round(kz_yuzde, 2),
+                        "Stop-Loss": teknik_stop,
+                        "İz Süren Stop": iz_stop,
+                        "Hedef 1": teknik_hedef1,
+                        "Robot Özeti": bilgi.get("Robot Özeti"),
+                        "Kontrol Notları": bilgi.get("Kontrol Notları")
+                    })
 
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
@@ -3944,6 +3957,4 @@ with sekme4:
                     df_portfoy_sonuc,
                     baslik="🤖 Portföy Hisseleri — Robot Yorumu"
                 )
-
-
-            
+                
