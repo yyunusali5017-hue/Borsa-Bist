@@ -2346,10 +2346,6 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     kalite_deger = satir_bilgi.get('Kalite Endeksi', '-')
     skor_deger = satir_bilgi.get('Skor')
     guven_deger = satir_bilgi.get('Güven Puanı', '-')
-    baslik_txt = (
-        f"#{sira_no} {hisse_adi} | {sinyal_adi}<br>"
-        f"<sup>Kalite: {kalite_deger}/100 | Skor: {skor_deger} | Güven: {guven_deger}</sup>"
-    )
 
     h1 = satir_bilgi.get('Hedef 1')
     h2 = satir_bilgi.get('Hedef 2')
@@ -2357,6 +2353,13 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     iz_son_deger = satir_bilgi.get('İz Süren Stop')
 
     if PLOTLY_AKTIF:
+        st.markdown(
+            f"**#{sira_no} {hisse_adi}** | {sinyal_adi}  \n"
+            f"<span style='color:#a0aec0;font-size:0.85rem;'>"
+            f"Kalite: <b>{kalite_deger}/100</b> | Skor: <b>{skor_deger}</b> | Güven: <b>{guven_deger}</b>"
+            f"</span>",
+            unsafe_allow_html=True
+        )
         fig = make_subplots(
             rows=2, cols=1, shared_xaxes=True,
             vertical_spacing=0.04, row_heights=[0.76, 0.24]
@@ -2449,16 +2452,11 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
         )
 
         fig.update_layout(
-            title=dict(
-                text=baslik_txt,
-                font=dict(size=13, color="white"),
-                x=0.02, y=0.97
-            ),
             template="plotly_dark",
             paper_bgcolor="#121212",
             plot_bgcolor="#1e1e1e",
-            height=560,
-            margin=dict(l=8, r=8, t=75, b=55),
+            height=530,
+            margin=dict(l=8, r=8, t=35, b=55),
             xaxis_rangeslider_visible=False,
             legend=dict(
                 orientation="h",
@@ -2501,6 +2499,7 @@ def grafik_goster(sembol, df, satir_bilgi, sira_no):
     ax2.tick_params(colors='white')
     plt.tight_layout()
     st.pyplot(fig)
+
 
 def kiyaslama_grafik_ciz(grafik_sozluk):
     fig, ax = plt.subplots(figsize=(11, 5))
