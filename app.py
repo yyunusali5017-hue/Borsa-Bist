@@ -2043,7 +2043,7 @@ def hisse_analiz_et(
         karar = "🛑 STOP / SAT"
         ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
     elif kapanis < iz_suren_stop:
-        karar = "🟠 İZ SÜREN STOP KIRILDI"
+        karar = "🟠 İZ STOP KIRILDI"
         ozet = (
             f"Fiyat iz süren stop ({iz_suren_stop} ₺) altına sarktı; "
             "mevcut pozisyonda kâr koruma / azaltma değerlendirilmeli."
@@ -2126,7 +2126,7 @@ def hisse_analiz_et(
         ozet = "Net alım sinyali için hacim ve direnç kırılımı beklenmeli."
 
     alim_uygun_degil_etiketleri = (
-        "STOP / SAT", "İZ SÜREN STOP KIRILDI", "SERT DÜŞÜŞ",
+        "STOP / SAT", "İZ STOP KIRILDI", "SERT DÜŞÜŞ",
         "KAR AL", "İZLE / NÖTR", "ZAYIF KIRILIM", "DİRENÇTE"
     )
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
@@ -2151,7 +2151,7 @@ def hisse_analiz_et(
     if filtre_uygula:
         olumsuz_etiketler = (
             "STOP / SAT",
-            "İZ SÜREN STOP KIRILDI",
+            "İZ STOP KIRILDI",
             "SERT DÜŞÜŞ",
             "TAVAN / GEVŞEME BEKLE",
             "KAR AL"
