@@ -1908,6 +1908,9 @@ def hisse_analiz_et(
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
         bilanco_eksik = detay_temel.get("bilanco_eksik", True)
 
+    if fk is not None and (abs(fk - kapanis) < 0.05 or fk > 250):
+        fk = None
+
     if bilanco_eksik:
         bilanco_durum = "⚠️ Veri Eksik"
     elif (
@@ -3334,7 +3337,30 @@ with sekme1:
                     kod_h = satir_dict["Hisse"]
                     tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
                     if tr_son and tr_son > 0:
-                        satir_dict["Güncel Fiyat"] = round(float(tr_son), 2)
+                        canli_f = round(float(tr_son), 2)
+                        satir_dict["Güncel Fiyat"] = canli_f
+
+                        # F/K yerine yanlışlıkla canlı fiyat geldiyse temizle
+                        fk_mevcut = satir_dict.get("F/K")
+                        if fk_mevcut is not None and abs(float(fk_mevcut) - canli_f) < 0.05:
+                            satir_dict["F/K"] = None
+
+                        # Canlı fiyat eski hedeflerin üzerine çıktıysa hedefleri güncel fiyata göre revize et
+                        h1_eski = float(satir_dict.get("Hedef 1", 0))
+                        h2_eski = float(satir_dict.get("Hedef 2", 0))
+                        if h1_eski > 0 and canli_f >= h1_eski:
+                            yeni_h1 = round(canli_f * 1.035, 2)
+                            yeni_h2 = round(max(h2_eski, canli_f * 1.065), 2)
+                            satir_dict["Hedef 1"] = yeni_h1
+                            satir_dict["Hedef 2"] = yeni_h2
+                            lot_m = int(satir_dict.get("Önerilen Lot", 0))
+                            if lot_m >= 2:
+                                l1 = lot_m // 2
+                                l2 = lot_m - l1
+                                satir_dict["Kademeli Satış Planı"] = (
+                                    f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
+                                )
+
                         if tr_onc and tr_onc > 0:
                             canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
@@ -3369,10 +3395,12 @@ with sekme1:
                         satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
 
                         if veri_tam and not gun_ici_onay:
-                            satir_dict["Karar / Sinyal"] = "🟡 BEKLE (Gün İçi Onay Bekliyor)"
+                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
                             satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.85))
-                            satir_dict["Robot Özeti"] += (
-                                " | ⏳ Saatlik ve 15 dakikalık grafiklerde teyit bekleniyor."
+                            al_b = satir_dict.get("Al Bölgesi", "-")
+                            satir_dict["Robot Özeti"] = (
+                                f"Günlük görünüm pozitif ancak saatlik ve 15 dakikalık grafiklerde teyit henüz gelmedi, bekle. "
+                                f"Fiyat {al_b} ₺ desteğine gevşediğinde tekrar kontrol et."
                             )
                     return satir_dict
 
@@ -3385,7 +3413,7 @@ with sekme1:
                 if sadece_al_bolgesi:
                     guncel_sonuclar = [
                         s for s in guncel_sonuclar
-                        if ("DİREKT AL" in str(s.get("Karar / Sinyal", "")) or "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", "")))
+                        if ("ALINABİLİR" in str(s.get("Karar / Sinyal", "")) or "DİREKT AL" in str(s.get("Karar / Sinyal", "")))
                     ]
 
                 if guncel_sonuclar:
