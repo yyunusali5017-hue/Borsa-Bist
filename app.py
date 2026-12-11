@@ -476,6 +476,39 @@ def hesapla_seans_vwap(df_intra):
     return hesapla_vwap(
         df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
     )
+
+
+def hesapla_choppiness(yuksek, dusuk, kapanis, periyot=14):
+    """Choppiness Index (CHOP): >61.8 yatay/testere piyasa, <38.2 güçlü trend."""
+    tr1 = yuksek - dusuk
+    tr2 = (yuksek - kapanis.shift(1)).abs()
+    tr3 = (dusuk - kapanis.shift(1)).abs()
+    tr = pd.concat((tr1, tr2, tr3), axis=1).max(axis=1)
+    tr_toplam = tr.rolling(window=periyot).sum()
+    en_yuksek = yuksek.rolling(window=periyot).max()
+    en_dusuk = dusuk.rolling(window=periyot).min()
+    aralik = (en_yuksek - en_dusuk).replace(0, 1e-9)
+    oran = (tr_toplam / aralik).clip(lower=1e-9)
+    return 100.0 * np.log10(oran) / np.log10(periyot)
+
+
+def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
+    """Williams %R: -80 altı aşırı satım / erken dip bölgesi, -20 üstü aşırı alım."""
+    en_yuksek = yuksek.rolling(window=periyot).max()
+    en_dusuk = dusuk.rolling(window=periyot).min()
+    payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
+    return -100.0 * ((en_yuksek - kapanis) / payda)
+
+
+def hesapla_aroon(yuksek, dusuk, periyot=25):
+    """Aroon Up & Down: Yeni trend başlangıcını ve trend tazeliğini ölçer."""
+    aroon_up = yuksek.rolling(window=periyot + 1).apply(
+        lambda x: float(np.argmax(x)) / periyot * 100.0, raw=True
+    )
+    aroon_down = dusuk.rolling(window=periyot + 1).apply(
+        lambda x: float(np.argmin(x)) / periyot * 100.0, raw=True
+    )
+    return aroon_up, aroon_down        
 # ==================== PARÇA 5 / 26 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -1608,6 +1641,15 @@ def hisse_analiz_et(
     psar_seri = hesapla_psar(
         df.get("High"), df.get("Low"), df.get("Close")
     )
+    chop_seri = hesapla_choppiness(
+        df.get("High"), df.get("Low"), df.get("Close"), 14
+    )
+    willr_seri = hesapla_williams_r(
+        df.get("High"), df.get("Low"), df.get("Close"), 14
+    )
+    aroon_up_seri, aroon_down_seri = hesapla_aroon(
+        df.get("High"), df.get("Low"), 25
+    )
 
     iz_stop_seri = hesapla_iz_suren_stop(
         df.get("High"),
@@ -1657,6 +1699,10 @@ def hisse_analiz_et(
         SIKISMA=sikisma_seri,
         SQZ_MOM=sqz_mom,
         PSAR=psar_seri,
+        CHOP=chop_seri,
+        WILLR=willr_seri,
+        AROON_UP=aroon_up_seri,
+        AROON_DOWN=aroon_down_seri,
         IZ_STOP=iz_stop_seri
     )
 # ==================== PARÇA 12 / 26 ====================
@@ -1673,6 +1719,16 @@ def hisse_analiz_et(
     vwap = float(df.get("VWAP").iat[-1])
     st_son_yon = int(df.get("ST_YON").iat[-1])
     iz_suren_stop = round(float(df.get("IZ_STOP").iat[-1]), 2)
+
+    chop_son = float(df.get("CHOP").iat[-1]) if pd.notna(df.get("CHOP").iat[-1]) else 50.0
+    willr_son = float(df.get("WILLR").iat[-1]) if pd.notna(df.get("WILLR").iat[-1]) else -50.0
+    willr_onceki = float(df.get("WILLR").iat[-2]) if pd.notna(df.get("WILLR").iat[-2]) else willr_son
+    aroon_up = float(df.get("AROON_UP").iat[-1]) if pd.notna(df.get("AROON_UP").iat[-1]) else 50.0
+    aroon_down = float(df.get("AROON_DOWN").iat[-1]) if pd.notna(df.get("AROON_DOWN").iat[-1]) else 50.0
+
+    testere_piyasa_riski = bool(chop_son >= 61.8 and adx_son < 22)
+    willr_erken_dip = bool(willr_onceki <= -80.0 and willr_son > -80.0 and kapanis > acilis)
+    aroon_taze_trend = bool(aroon_up >= 70.0 and aroon_down <= 35.0)
 
     ichi_a_seri = df.get("ICHI_A").dropna()
     ichi_b_seri = df.get("ICHI_B").dropna()
@@ -1696,7 +1752,12 @@ def hisse_analiz_et(
 
     st_yeni_al = (st_son_yon == 1) and (int(df["ST_YON"].iloc[-4:-1].min()) == -1)
     zirve_20_kirilim = kapanis > float(df["Close"].iloc[-21:-1].max())
-    taze_kirilim = st_yeni_al or zirve_20_kirilim or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+    taze_kirilim = (
+        st_yeni_al
+        or zirve_20_kirilim
+        or aroon_taze_trend
+        or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+    )
 
     # Tamamlanmış Haftalık Mum (1W) Onayı — Hız optimizasyonu: sadece Orta/Uzun vade veya Tekil modda çalışır
     haftalik_veri_var = False
@@ -2115,7 +2176,9 @@ def hisse_analiz_et(
         cmf_son > 0.05,
         psar_pozitif,
         adx_son >= 20,
-        haftalik_onay
+        haftalik_onay,
+        aroon_taze_trend,
+        chop_son < 58.0
     ])
 
     endeks_baskili = endeks_degisim <= -1.5
@@ -2172,7 +2235,7 @@ def hisse_analiz_et(
             f"Hisse güne boşluklu (+%{acilis_gap_yuzde:.1f}) başladı veya "
             f"tavana yakın (+%{getiri:.2f}); tepeden yakalanmamak için Al Bölgesine gevşeme beklenmeli."
         )
-    elif rsi >= 75 or mfi >= 82:
+    elif rsi >= 75 or mfi >= 82 or willr_son >= -8.0:
         karar = "🔴 KAR AL / AŞIRI ALIM"
         ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
     elif yanlis_kirilim_riski and al_onay >= 5:
@@ -2180,6 +2243,12 @@ def hisse_analiz_et(
         ozet = (
             "20 günlük zirve aşılıyor ancak hacim veya kapanış mumu zayıf; "
             "tuzak kırılıma karşı teyit beklenmeli."
+        )
+    elif testere_piyasa_riski and al_onay >= 5 and not patlama_var:
+        karar = "🟡 TEMKİNLİ AL (Yatay / Testere Piyasa)"
+        ozet = (
+            f"Choppiness ({chop_son:.1f}) yüksek olduğu için hisse yatay bantta; "
+            "sahte kırılımlara karşı düşük lot ve sıkı stop uygulanmalı."
         )
     elif vade == "Orta Vade" and direnc_yakin_riski and al_onay >= 5:
         karar = "🟠 DİRENÇTE / KIRILIM BEKLE"
@@ -2226,10 +2295,16 @@ def hisse_analiz_et(
         ozet = f"Onaylı kırılım başladı! ({guven_ifade})"
     elif al_onay >= 5 and taze_kirilim:
         karar = "🟢 GÜÇLÜ AL (TAZE KIRILIM)"
-        ozet = f"Yeni trend başlangıcı onaylı. ({guven_ifade})"
+        ozet = f"Yeni trend başlangıcı onaylı (Aroon Up:{aroon_up:.0f}). ({guven_ifade})"
     elif al_onay >= 5:
         karar = "🟢 GÜÇLÜ AL"
         ozet = f"{para_akisi_ifade} ({guven_ifade})"
+    elif willr_erken_dip and cmf_son > 0:
+        karar = "🟡 İZLE / TEYİT BEKLE (Erken Dip Dönüşü)"
+        ozet = (
+            f"Williams %R ({willr_son:.1f}) aşırı satım bölgesinden yukarı döndü; "
+            "ana trend onayı için EMA21 üzeri kapanış izlenmeli."
+        )
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TUT / TREND POZİTİF"
         ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
@@ -2360,6 +2435,22 @@ def hisse_analiz_et(
         if not haftalik_onay and not erken_uzun_vade_aday:
             skor = max(skor - 8, 0)
 
+    # Yeni Eklenen 3 İndikatör Puanlaması (CHOP, Williams %R, Aroon)
+    if chop_son < 45.0:
+        skor += 4
+    elif testere_piyasa_riski:
+        skor = max(skor - 7, 0)
+
+    if willr_erken_dip:
+        skor += 5
+    elif -55.0 <= willr_son <= -15.0:
+        skor += 2
+
+    if aroon_taze_trend:
+        skor += 4
+    elif aroon_down >= 75.0 and aroon_up <= 30.0:
+        skor = max(skor - 5, 0)
+
     if sektor_degisim != 0.0:
         if sektor_rolatif_guc >= 1.0:
             skor += 4
@@ -2449,6 +2540,9 @@ def hisse_analiz_et(
         "Rölatif Güç (%)": round(rolatif_guc, 2),
         "Oynaklık (%)": round(oynaklik_yuzde, 2),
         "Trend Gücü (ADX)": round(adx_son, 1),
+        "Choppiness (CHOP)": round(chop_son, 1),
+        "Williams %R": round(willr_son, 1),
+        "Aroon (Up/Down)": f"{aroon_up:.0f} / {aroon_down:.0f}",
         "CMF Para Girişi": round(cmf_son, 2),
         "Robot Özeti": ozet
     }
@@ -2467,7 +2561,7 @@ def hisse_analiz_et(
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
-    return sonuc_dict, df
+    return sonuc_dict, df       
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
@@ -2722,7 +2816,8 @@ def tablo_sutun_sirala(df):
         "Mum Formasyonu", "Sıkışma / Patlama", "Bilanço Durumu",
         "Geçmiş Başarı", "Ort. Sinyal Getiri (%)", "F/K", "PD/DD",
         "ROE (%)", "Borç/Özsermaye (%)", "Rölatif Güç (%)",
-        "Oynaklık (%)", "Trend Gücü (ADX)", "CMF Para Girişi",
+        "Oynaklık (%)", "Trend Gücü (ADX)", "Choppiness (CHOP)",
+        "Williams %R", "Aroon (Up/Down)", "CMF Para Girişi",
         "Robot Özeti", "Kontrol Notları"
     ]
     mevcut = [c for c in oncelikli if c in df_kopya.columns]
@@ -2749,6 +2844,9 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
             uyum = str(satir.get("Uyumsuzluk", "Yok")).replace(" Uyumsuzluk", "")
             formasyon = satir.get("Mum Formasyonu", "Standart")
             sektor = satir.get("Sektör Gücü (%)", "-")
+            chop_val = satir.get("Choppiness (CHOP)", "-")
+            willr_val = satir.get("Williams %R", "-")
+            aroon_val = satir.get("Aroon (Up/Down)", "-")
             try:
                 g_val = float(gunluk)
                 g_str = f"+%{g_val:.2f}" if g_val > 0 else f"%{g_val:.2f}"
@@ -2772,6 +2870,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
                 f"{plan_html}"
                 f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:5px;line-height:1.4;'>"
                 f"<b>Kontrol ({k_karar}):</b> {k_not} • <b>Sektör:</b> {sektor} • "
+                f"<b>CHOP:</b> {chop_val} | <b>W%R:</b> {willr_val} | <b>Aroon:</b> {aroon_val} • "
                 f"<b>Mum:</b> {formasyon} • <b>Uyum:</b> {uyum}</div>"
                 f"</div>"
             )
@@ -2793,10 +2892,11 @@ def tablo_stil_uygula(df, *args, **kwargs):
         if col in df_temiz.columns:
             df_temiz[col] = pd.to_numeric(df_temiz[col], errors="coerce").round(2)
 
-    if "Trend Gücü (ADX)" in df_temiz.columns:
-        df_temiz["Trend Gücü (ADX)"] = pd.to_numeric(
-            df_temiz["Trend Gücü (ADX)"], errors="coerce"
-        ).round(1)
+    for tek_hane in ("Trend Gücü (ADX)", "Choppiness (CHOP)", "Williams %R"):
+        if tek_hane in df_temiz.columns:
+            df_temiz[tek_hane] = pd.to_numeric(
+                df_temiz[tek_hane], errors="coerce"
+            ).round(1)
 
     return df_temiz
 # ==================== PARÇA 19 / 26 ====================
@@ -2830,6 +2930,9 @@ def sutun_ayarlari_getir():
         "Oynaklık (%)": st.column_config.NumberColumn("Oynaklık (%)", format="%.2f%%"),
         "Risk/Ödül": st.column_config.TextColumn("Risk/Ödül", width="small"),
         "Trend Gücü (ADX)": st.column_config.NumberColumn("Trend Gücü (ADX)", format="%.1f"),
+        "Choppiness (CHOP)": st.column_config.NumberColumn("Choppiness (CHOP)", format="%.1f"),
+        "Williams %R": st.column_config.NumberColumn("Williams %R", format="%.1f"),
+        "Aroon (Up/Down)": st.column_config.TextColumn("Aroon (Up/Down)", width="small"),
         "CMF Para Girişi": st.column_config.NumberColumn("CMF Para Girişi", format="%.2f"),
         "Kâr/Zarar (%)": st.column_config.NumberColumn("Kâr/Zarar (%)", format="%.2f%%"),
         "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
