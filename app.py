@@ -357,6 +357,7 @@ def sektor_endeksleri_ozet_getir(api_url=""):
     }
 
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
+    """Sabah ilk 60 dakikada (10:00-11:00) yoğun hacim ivmesini 1.25x erken momentum çarpanı ile ölçer."""
     if ort_h20 <= 0:
         return 1.0
     tz = pytz.timezone("Europe/Istanbul")
@@ -364,7 +365,10 @@ def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
     if simdi.weekday() < 5 and 10 <= simdi.hour < 18:
         gecen_dk = max((simdi.hour - 10) * 60 + simdi.minute, 15)
         tahmini_gun_sonu_h = bugun_h * (480.0 / gecen_dk)
-        return tahmini_gun_sonu_h / ort_h20
+        baz_carpan = tahmini_gun_sonu_h / ort_h20
+        if gecen_dk <= 60 and baz_carpan >= 1.20:
+            return baz_carpan * 1.25
+        return baz_carpan
     return bugun_h / ort_h20
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -389,7 +393,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
                 return df_intra
     except Exception:
         pass
-    return None
+    return None    
 # ==================== PARÇA 4 / 26 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1572,8 +1576,9 @@ def hisse_analiz_et(
         sektor_degisim = float(sektor_degisimleri.get(sektor_kodu, 0.0))
     sektor_rolatif_guc = getiri - sektor_degisim
 
+    # Erken yakalama için açılış gap sınırı %4.0'dan %5.5'e esnetildi
     gap_veya_tavan_riski = bool(
-        (acilis_gap_yuzde >= 4.0) or (getiri >= 7.5)
+        (acilis_gap_yuzde >= 5.5) or (getiri >= 8.0)
     )
 
     bugun_h = float(df.get("Volume").iat[-1])
@@ -1582,10 +1587,12 @@ def hisse_analiz_et(
         onceki_h = float(df.get("Volume").iat[-2])
         hacim_x = seans_hacim_carpani_hesapla(max(bugun_h, onceki_h * 0.8), ort_h20)
     else:
-        hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
+        hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)    
 # ==================== PARÇA 11 / 26 ====================
+    st_carpan = 2.2 if vade == "Orta Vade" else 3.0
     st_cizgi, st_yon = hesapla_supertrend(
-        df.get("High"), df.get("Low"), df.get("Close")
+        df.get("High"), df.get("Low"), df.get("Close"),
+        periyot=10, carpan=st_carpan
     )
     senkou_a, senkou_b = hesapla_ichimoku(
         df.get("High"), df.get("Low")
@@ -1620,6 +1627,7 @@ def hisse_analiz_et(
 
     df = df.assign(
         RSI=hesapla_rsi(df.get("Close"), 14),
+        EMA5=df.get("Close").ewm(span=5, adjust=False).mean(),
         EMA9=df.get("Close").ewm(span=9, adjust=False).mean(),
         EMA21=df.get("Close").ewm(span=21, adjust=False).mean(),
         SMA50=df.get("Close").rolling(window=50).mean(),
@@ -1871,6 +1879,18 @@ def hisse_analiz_et(
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
 # ==================== PARÇA 14 / 26 ====================
+    ema5 = float(df.get("EMA5").iat[-1])
+    erken_dip_donusu = bool(
+        ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+        and (cmf_son > 0)
+        and (kapanis > ema9 or kapanis > ema5)
+    )
+    erken_uzun_vade_aday = bool(
+        (kapanis > sma50)
+        and (ema21 > sma50 * 0.98)
+        and (cmf_son > 0)
+    )
+
     if filtre_uygula:
         if bolunme_temettu_suphesi:
             return None, None
@@ -1907,27 +1927,28 @@ def hisse_analiz_et(
 
         min_r = ayarlar.get('min_rsi', 35)
         max_r = ayarlar.get('max_rsi', 75)
+        etkin_min_r = min(min_r, 28) if erken_dip_donusu else min_r
         aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
-        if pd.isna(aktif_rsi) or aktif_rsi < min_r or aktif_rsi > max_r:
+        if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r or aktif_rsi > max_r:
             return None, None
 
         if ayarlar.get('trend_sarti', True):
             if vade == "Günlük Al-Sat":
                 if not (
-                    kapanis > ema9
+                    (kapanis > ema5 or kapanis > ema9)
                     and (kapanis > vwap or psar_pozitif or st_son_yon == 1)
                 ):
                     return None, None
             elif vade == "Orta Vade":
                 if not (
-                    kapanis > ema21
-                    and (st_son_yon == 1 or haftalik_onay or haftalik_st_pozitif)
+                    (kapanis > ema21 and (st_son_yon == 1 or haftalik_onay or haftalik_st_pozitif))
+                    or erken_dip_donusu
                 ):
                     return None, None
             elif vade == "Uzun Vade":
                 if not (
-                    kapanis > sma200
-                    and (kapanis > ichi_ust or kapanis > sma50)
+                    (kapanis > sma200 and (kapanis > ichi_ust or kapanis > sma50))
+                    or erken_uzun_vade_aday
                 ):
                     return None, None
 
@@ -1972,7 +1993,7 @@ def hisse_analiz_et(
         if (kapanis - stop_loss) < (atr * 0.85):
             stop_loss = round(kapanis - (atr * 0.95), 2)
 
-        destek_taban = min(ema9, aktif_vwap)
+        destek_taban = min(ema5, ema9, aktif_vwap)
         al_alt = round(max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2)
         al_ust = round(min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))), 2)
         if al_ust <= al_alt:
@@ -2052,7 +2073,7 @@ def hisse_analiz_et(
         if (kapanis - stop_loss) < (atr * 1.50):
             stop_loss = round(kapanis - (atr * 1.80), 2)
 
-        al_alt = round(max(sma50 * 0.98, sma200, stop_loss + (atr * 0.70)), 2)
+        al_alt = round(max(sma50 * 0.98, stop_loss + (atr * 0.70)), 2)
         al_ust = round(max(al_alt + (atr * 0.50), kapanis + (atr * 0.6)), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.01, 2)
@@ -2086,7 +2107,7 @@ def hisse_analiz_et(
     min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
-            return None, None
+            return None, None        
 # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
@@ -2288,6 +2309,8 @@ def hisse_analiz_et(
         skor += 10 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 6
+        if kapanis > ema5 and kapanis <= ema9 * 1.01 and hacim_x >= 1.2:
+            skor += 5
         if tekil_mod and not gun_ici_veri_tam:
             skor = max(skor - 5, 0)
         elif tekil_mod and not gun_ici_onay:
@@ -2311,7 +2334,9 @@ def hisse_analiz_et(
             skor += 4
         if taze_kirilim and not yanlis_kirilim_riski:
             skor += 5
-        if not haftalik_onay:
+        if erken_dip_donusu:
+            skor += 6
+        if not haftalik_onay and not erken_dip_donusu:
             skor = max(skor - 8, 0)
         if direnc_yakin_riski:
             skor = max(skor - 8, 0)
@@ -2321,11 +2346,11 @@ def hisse_analiz_et(
             skor = max(skor - 6, 0)
 
     else:
-        skor += 16 if (kapanis > sma50 > sma200 and kapanis > ichi_ust) else (8 if kapanis > sma200 else 0)
-        skor += 10 if (st_son_yon == 1 and adx_son >= 20 and haftalik_st_pozitif) else 0
+        skor += 16 if (kapanis > sma50 > sma200 and kapanis > ichi_ust) else (10 if (kapanis > sma200 or erken_uzun_vade_aday) else 0)
+        skor += 10 if (st_son_yon == 1 and adx_son >= 20 and haftalik_st_pozitif) else (5 if st_son_yon == 1 else 0)
         skor += 8 if cmf_son > 0.03 else 0
-        skor += 12 if (fk is not None and 0 < fk <= 14.0) else (6 if (fk is not None and fk <= 22.0) else 0)
-        skor += 12 if (pddd is not None and 0 < pddd <= 2.2) else (6 if (pddd is not None and pddd <= 3.5) else 0)
+        skor += 14 if (fk is not None and 0 < fk <= 14.0) else (7 if (fk is not None and fk <= 22.0) else 0)
+        skor += 14 if (pddd is not None and 0 < pddd <= 2.2) else (7 if (pddd is not None and pddd <= 3.5) else 0)
         if roe is not None:
             skor += 14 if roe >= 25.0 else (7 if roe >= 15.0 else 0)
         if borc_ozsermaye is not None:
@@ -2335,9 +2360,11 @@ def hisse_analiz_et(
         if nakit_akisi_pozitif is True:
             skor += 6
         skor += 6 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
+        if erken_uzun_vade_aday:
+            skor += 6
         if bilanco_eksik and tekil_mod:
             skor = max(skor - 8, 0)
-        if not haftalik_onay:
+        if not haftalik_onay and not erken_uzun_vade_aday:
             skor = max(skor - 8, 0)
 
     if sektor_degisim != 0.0:
@@ -3037,7 +3064,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
- # ==================== PARÇA 21 / 26 ====================
+# ==================== PARÇA 21 / 26 (KISIM 1) ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -3076,6 +3103,17 @@ with sekme1:
             return 2
         return 1
 
+    def _erken_asama_adayi_mi(satir):
+        sp = str(satir.get("Sıkışma / Patlama", ""))
+        uyum = str(satir.get("Uyumsuzluk", ""))
+        mum = str(satir.get("Mum Formasyonu", ""))
+        return (
+            ("PATLAMA" in sp)
+            or ("POZİTİF SIKIŞMA" in sp)
+            or ("Pozitif Uyumsuzluk" in uyum)
+            or (mum != "Standart")
+        )
+
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
         with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
             hisseler_tum, temel_veriler = liste_getir()
@@ -3105,18 +3143,34 @@ with sekme1:
                         grafikler[sembol] = islenmis_df
                 except Exception:
                     pass
-
+# ==================== PARÇA 21 / 26 (KISIM 2) ====================
             if sonuclar:
-                on_eleme_limiti = max(maks_aday_sayisi * 2, 25)
-                df_on_eleme = pd.DataFrame(sonuclar)
-                df_on_eleme["_oncelik"] = df_on_eleme["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
-                df_on_eleme = (
-                    df_on_eleme.sort_values(
-                        by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
-                        ascending=[False, False, False, False]
+                on_eleme_limiti = max(maks_aday_sayisi * 2, 30)
+                yarim_kota = max(15, on_eleme_limiti // 2)
+
+                df_tum_adaylar = pd.DataFrame(sonuclar)
+                df_tum_adaylar["_oncelik"] = df_tum_adaylar["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
+                df_tum_adaylar["_erken"] = df_tum_adaylar.apply(_erken_asama_adayi_mi, axis=1)
+
+                df_kalite_havuz = df_tum_adaylar.sort_values(
+                    by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
+                    ascending=[False, False, False, False]
+                ).head(yarim_kota)
+
+                df_erken_havuz = (
+                    df_tum_adaylar[df_tum_adaylar["_erken"]]
+                    .sort_values(
+                        by=["_oncelik", "CMF Para Girişi", "Kalite Endeksi"],
+                        ascending=[False, False, False]
                     )
-                    .drop(columns=["_oncelik"])
+                    .head(yarim_kota)
+                )
+
+                df_on_eleme = (
+                    pd.concat([df_kalite_havuz, df_erken_havuz], ignore_index=True)
+                    .drop_duplicates(subset=["Hisse"], keep="first")
                     .head(on_eleme_limiti)
+                    .drop(columns=["_oncelik", "_erken"], errors="ignore")
                     .reset_index(drop=True)
                 )
 
