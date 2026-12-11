@@ -2831,7 +2831,7 @@ def tablo_sutun_sirala(df):
 
 
 def tablo_sade_gorunum_al(df):
-    """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve sade yorum sütunlarını bırakır."""
+    """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve kısa yorum sütunlarını bırakır."""
     if df is None or df.empty:
         return df
     sade_liste = [
@@ -2842,7 +2842,12 @@ def tablo_sade_gorunum_al(df):
         "Robot Özeti"
     ]
     mevcut = [c for c in sade_liste if c in df.columns]
-    return df[mevcut]
+    df_sade = df[mevcut].copy()
+    if "Robot Özeti" in df_sade.columns:
+        df_sade["Robot Özeti"] = df_sade["Robot Özeti"].apply(
+            lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
+        )
+    return df_sade
 
 
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
