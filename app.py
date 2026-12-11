@@ -501,14 +501,14 @@ def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
 
 
 def hesapla_aroon(yuksek, dusuk, periyot=25):
-    """Aroon Up & Down: Yeni trend başlangıcını ve trend tazeliğini ölçer."""
+    """Aroon Up & Down: En yeni tepe/dip 100, eski tepe/dip 0 olacak şekilde hesaplanır."""
     aroon_up = yuksek.rolling(window=periyot + 1).apply(
-        lambda x: float(np.argmax(x)) / periyot * 100.0, raw=True
+        lambda x: float(np.argmax(x[::-1])) / periyot * 100.0, raw=True
     )
     aroon_down = dusuk.rolling(window=periyot + 1).apply(
-        lambda x: float(np.argmin(x)) / periyot * 100.0, raw=True
+        lambda x: float(np.argmin(x[::-1])) / periyot * 100.0, raw=True
     )
-    return aroon_up, aroon_down        
+    return (100.0 - aroon_up), (100.0 - aroon_down)               
 # ==================== PARÇA 5 / 26 ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -2566,9 +2566,13 @@ def hisse_analiz_et(
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
         df_plot = haftalik_mumlara_donustur(df).tail(60).copy()
-        st_h, _ = hesapla_supertrend(df_plot["High"], df_plot["Low"], df_plot["Close"])
+        st_h, _ = hesapla_supertrend(
+            df_plot["High"], df_plot["Low"], df_plot["Close"],
+            periyot=10, carpan=2.2
+        )
         df_plot["ST"] = st_h
         df_plot["PSAR"] = hesapla_psar(df_plot["High"], df_plot["Low"], df_plot["Close"])
+        df_plot["EMA21"] = df_plot["Close"].ewm(span=21, adjust=False).mean()
         df_plot["SMA50"] = df_plot["Close"].rolling(window=50).mean()
         df_plot["SMA200"] = np.nan
         periyot_etiket = "Haftalık (1W)"
@@ -2615,6 +2619,18 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         ),
         row=1, col=1
     )
+
+    if "EMA21" in son_60.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["EMA21"],
+                mode="lines",
+                name="EMA 21",
+                line=dict(color="#69f0ae", width=1.2, dash="dot")
+            ),
+            row=1, col=1
+        )
 
     if not haftalik_mod and "IZ_STOP" in son_60.columns:
         iz_son_deger = satir_bilgi.get("İz Süren Stop")
@@ -2715,7 +2731,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             ),
             y=0.93,
             x=0.01,
-            font=dict(color="white", size=12)
+            font=dict(color="white", size=11)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
@@ -2737,64 +2753,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
-    return fig
-
-def kiyaslama_grafik_ciz(grafik_sozluk):
-    fig = go.Figure()
-    palet = (
-        "#00e5ff", "#00e676", "#ffab00",
-        "#bb86fc", "#ff5252", "#03dac6"
-    )
-
-    for idx, (sembol, df) in enumerate(grafik_sozluk.items()):
-        son_60 = df.tail(60).copy()
-        ilk_fiyat = float(son_60["Close"].iat[0])
-        if ilk_fiyat > 0:
-            yuzde_seri = ((son_60["Close"] - ilk_fiyat) / ilk_fiyat) * 100
-            tarih_etiket = (
-                son_60.index.strftime("%d.%m.%Y")
-                if isinstance(son_60.index, pd.DatetimeIndex)
-                else son_60.index.astype(str)
-            )
-            renk = palet[idx % len(palet)]
-            fig.add_trace(
-                go.Scatter(
-                    x=tarih_etiket,
-                    y=yuzde_seri.round(2),
-                    mode="lines",
-                    name=sembol.replace(".IS", ""),
-                    line=dict(color=renk, width=2.3)
-                )
-            )
-
-    fig.add_hline(y=0, line_dash="dash", line_color="#888888")
-    fig.update_layout(
-        title=dict(
-            text="Son 60 İşlem Günü Yüzdesel Getiri Kıyaslaması (%)",
-            y=0.92,
-            x=0.01,
-            font=dict(color="white", size=12)
-        ),
-        template="plotly_dark",
-        paper_bgcolor="#121212",
-        plot_bgcolor="#1e1e1e",
-        height=490,
-        hovermode="x unified",
-        dragmode="pan",
-        margin=dict(l=10, r=10, t=80, b=85),
-        yaxis_title="Getiri (%)",
-        xaxis=dict(type="category", nticks=6, gridcolor="#2d3748"),
-        yaxis=dict(gridcolor="#2d3748"),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.18,
-            xanchor="left",
-            x=0,
-            font=dict(size=9)
-        )
-    )
-    return fig
+    return fig   
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
