@@ -1945,8 +1945,10 @@ def hisse_analiz_et(
         and (cmf_son > 0)
     )
 
+    rontgen_aktif = bool(ayarlar.get('piyasa_rontgeni', False))
+
     if filtre_uygula:
-        if bolunme_temettu_suphesi:
+        if bolunme_temettu_suphesi and not rontgen_aktif:
             return None, None
 
         if ayarlar.get('sadece_bist100', True):
@@ -1962,31 +1964,33 @@ def hisse_analiz_et(
             return None, None
 
         min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
-        if vade == "Günlük Al-Sat":
-            if gap_veya_tavan_riski:
-                return None, None
-            if getiri < -1.0:
-                return None, None
-        elif vade == "Orta Vade":
-            if getiri <= -3.5:
-                return None, None
+        if not rontgen_aktif:
+            if vade == "Günlük Al-Sat":
+                if gap_veya_tavan_riski:
+                    return None, None
+                if getiri < -1.0:
+                    return None, None
+            elif vade == "Orta Vade":
+                if getiri <= -3.5:
+                    return None, None
 
         etkin_hacim_lot = max(bugun_h, ort_h20)
         if not ayarlar.get('sadece_bist100', True) and min_tl_esik > 0:
             if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
                 return None, None
 
-        if hacim_x < ayarlar.get('min_hacim', 0.75):
+        if not rontgen_aktif and hacim_x < ayarlar.get('min_hacim', 0.75):
             return None, None
 
         min_r = ayarlar.get('min_rsi', 35)
         max_r = ayarlar.get('max_rsi', 75)
         etkin_min_r = min(min_r, 28) if erken_dip_donusu else min_r
         aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
-        if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r or aktif_rsi > max_r:
-            return None, None
+        if not rontgen_aktif:
+            if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r or aktif_rsi > max_r:
+                return None, None
 
-        if ayarlar.get('trend_sarti', True):
+        if ayarlar.get('trend_sarti', True) and not rontgen_aktif:
             if vade == "Günlük Al-Sat":
                 if not (
                     (kapanis > ema5 or kapanis > ema9)
@@ -2018,7 +2022,7 @@ def hisse_analiz_et(
             if g_oran_on < 55.0 or g_puan_on < 55:
                 return None, None
 
-        if ayarlar.get('elit_secici_mod', True):
+        if ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
             if yanlis_kirilim_riski or ortalamadan_uzak_riski:
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
@@ -2159,9 +2163,9 @@ def hisse_analiz_et(
         satis_plani_metin = "Pozisyon Önerilmiyor (R/Ö Düşük veya Onay Bekleniyor)"
 
     min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
-    if filtre_uygula and ayarlar.get('elit_secici_mod', True):
+    if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
-            return None, None        
+            return None, None
 # ==================== PARÇA 15 / 26 (KISIM 1) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
@@ -2220,10 +2224,12 @@ def hisse_analiz_et(
     if roe is not None and roe >= 25.0:
         temel_notlar.append("özsermaye kârlılığı güçlü")
 
-    temel_cumle = (
-        (" • " + ", ".join(temel_notlar).capitalize() + ".")
-        if temel_notlar else ""
-    )
+    if temel_notlar:
+        birlesik_temel = ", ".join(temel_notlar)
+        birlesik_temel = birlesik_temel[0].upper() + birlesik_temel[1:]
+        temel_cumle = f" • {birlesik_temel}."
+    else:
+        temel_cumle = ""
 
     para_cumle = (
         "Kurumsal para girişi ve hacim yükselişi destekliyor"
@@ -2392,7 +2398,7 @@ def hisse_analiz_et(
             "Para Girişi Zayıf"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
-            return None, None              
+            return None, None    
 # ==================== PARÇA 16 / 26 ====================
     skor = 0
 
