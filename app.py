@@ -1347,6 +1347,9 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         if sma200 is not None and close > sma200:
             puan += 12
             notlar.append("SMA200 üzerinde")
+        elif sma50 is not None and close > sma50:
+            puan += 8
+            notlar.append("SMA50 üzerinde (Erken Trend)")
     elif sma50 is not None and close > sma50:
         puan += 12
         notlar.append("SMA50 üzerinde")
@@ -1413,23 +1416,29 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         pass
 
     uyum_txt = str(analiz_bilgisi.get("Uyumsuzluk", "Yok"))
+    negatif_uyum_var = "Negatif Uyumsuzluk" in uyum_txt
     if "Pozitif Uyumsuzluk" in uyum_txt:
         puan += 6
         notlar.append("Pozitif Uyumsuzluk")
-    elif "Negatif Uyumsuzluk" in uyum_txt:
+    elif negatif_uyum_var:
         puan = max(0, puan - 6)
         notlar.append("Negatif Uyumsuzluk uyarısı")
 
     ozet_txt = str(analiz_bilgisi.get("Robot Özeti", ""))
+    tedbir_riski_var = "VBTS" in ozet_txt
     if "Bölünme / Temettü" in ozet_txt:
         notlar.append("Bölünme/Temettü gap uyarısı")
-    if "VBTS" in ozet_txt:
+    if tedbir_riski_var:
         notlar.append("Olağandışı oynaklık/tedbir ihtimali")
 
     puan = int(np.clip(puan, 0, 100))
     ana_karar = str(analiz_bilgisi.get("Karar / Sinyal", ""))
-    if puan >= 72 and "AL" in ana_karar:
+    risk_uyarisi_var = negatif_uyum_var or tedbir_riski_var
+
+    if puan >= 72 and "GÜÇLÜ AL" in ana_karar and not risk_uyarisi_var:
         karar = "İKİNCİ ONAY: GÜÇLÜ ADAY"
+    elif puan >= 55 and risk_uyarisi_var:
+        karar = "ONAYLI / TEMKİNLİ İZLE"
     elif puan >= 55:
         karar = "ONAYLI / İZLE"
     elif puan >= 42:
@@ -1444,7 +1453,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Dirence Uzaklık (%)": round(diren_uzaklik, 2) if diren_uzaklik is not None else None,
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
-    return sonuc
+    return sonuc    
 # ==================== PARÇA 10 / 26 ====================
 def hisse_analiz_et(
     sembol,
