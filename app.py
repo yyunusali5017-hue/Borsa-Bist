@@ -2162,7 +2162,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
         if rr_oran < min_rr_esik:
             return None, None        
-# ==================== PARÇA 15 / 26 ====================
+ # ==================== PARÇA 15 / 26 ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2193,136 +2193,151 @@ def hisse_analiz_et(
         and (cmf_son > 0.02)
     )
 
-    para_akisi_ifade = (
-        "Trend ve para girişi onaylı."
-        if cmf_son > 0
-        else "Teknik trend onaylı (Para girişi zayıf)."
+    # 27 İndikatör + Temel Veri (F/K, PD/DD, ROE) Sadeleştirilmiş Türkçe Yorum Oluşturucu
+    temel_notlar = []
+    if fk is not None and fk > 0:
+        if fk <= 10.0:
+            temel_notlar.append(f"Şirket F/K ({fk:.1f}) çarpanıyla oldukça ucuz")
+        elif fk <= 18.0:
+            temel_notlar.append(f"F/K ({fk:.1f}) makul seviyede")
+        elif fk >= 35.0:
+            temel_notlar.append(f"F/K ({fk:.1f}) biraz pahalı")
+    if pddd is not None and 0 < pddd <= 1.8:
+        temel_notlar.append("defter değerine göre iskontolu")
+    if roe is not None and roe >= 25.0:
+        temel_notlar.append("özsermaye kârlılığı güçlü")
+
+    temel_cumle = (
+        (" • " + ", ".join(temel_notlar).capitalize() + ".")
+        if temel_notlar else ""
     )
-    guven_ifade = (
-        f"Geçmiş: {karne_ozet} | Güven: {guven_puani}/100"
-        if gecmis_adet >= 3
-        else f"Sınırlı Geçmiş (Örnek: {gecmis_adet})"
+
+    para_cumle = (
+        "Kurumsal para girişi ve hacim yükselişi destekliyor"
+        if cmf_son > 0.03
+        else ("Para girişi pozitif ama henüz tam hızlanmadı" if cmf_son > 0 else "Para girişi zayıf seyrediyor")
     )
 
     if bolunme_temettu_suphesi:
-        karar = "⚠️ BÖLÜNME / TEMETTÜ UYARISI"
+        karar = "⚠️ BEKLE (Bölünme / Temettü Düzeltmesi)"
         ozet = (
             f"Fiyatta -%{abs(getiri):.1f} oranında olağandışı boşluk var. "
-            "Bedelsiz sermaye artırımı veya temettü düzeltmesi tamamlanmamış olabilir; "
-            "gerçek stop kararı öncesi KAP bildirimini kontrol edin."
+            "Bedelsiz veya temettü düzeltmesi tamamlanmamış olabilir; işlem öncesi KAP bildirimi kontrol edilmeli."
         )
-    elif (
-        kapanis < stop_loss
-        or (st_son_yon == -1 and macd_son < sig_son)
-    ):
-        karar = "🛑 STOP / SAT"
-        ozet = "Trend bozuldu, stop seviyesine dikkat edilmeli."
-    elif kapanis < iz_suren_stop:
-        karar = "🟠 İz.Sü.Kırıldı"
+    elif kapanis < stop_loss or (st_son_yon == -1 and macd_son < sig_son):
+        karar = "🛑 AŞAĞI KIRILIM BAŞLADI (SAT / STOP)"
         ozet = (
-            f"Fiyat iz süren stop ({iz_suren_stop} ₺) altına sarktı; "
-            "kâr koruma / pozisyon azaltma değerlendirilmeli."
+            f"Ana destekler ve trend aşağı kırıldı (Stop: {stop_loss} ₺). "
+            "Düşüş baskısı sürdüğü için alım uygun değil, mevcut pozisyonlarda stop uygulanmalı."
+        )
+    elif kapanis < iz_suren_stop:
+        karar = "🟠 AŞAĞI KIRILIM UYARISI (İz Süren Stop Kırıldı)"
+        ozet = (
+            f"Fiyat iz süren kâr koruma seviyesinin ({iz_suren_stop} ₺) altına sarktı. "
+            "Geri çekilme derinleşebileceği için kâr koruma veya bekleme tercih edilmeli."
         )
     elif getiri <= -3.0 and vade != "Uzun Vade":
-        karar = "⚠️ SERT DÜŞÜŞ / BEKLE"
+        karar = "🔴 UYGUN DEĞİL (Sert Satış Baskısı)"
         ozet = (
-            "Hissede bugün sert satış var; taban oluşumu ve "
-            "stop seviyesi yakından izlenmeli."
+            "Hissede bugün sert satış dalgası var. Taban oluşumu görülmeden ve satış durmadan alım yapılmamalı."
         )
     elif gap_veya_tavan_riski or getiri >= 8.5:
-        karar = "⚠️ TAVAN / GERİ ÇEKİLME BEKLE"
+        karar = "🟡 BEKLE (Tavan / Geri Çekilme Bekle)"
         ozet = (
-            f"Hisse güne boşluklu (+%{acilis_gap_yuzde:.1f}) başladı veya "
-            f"tavana yakın (+%{getiri:.2f}); tepeden yakalanmamak için Al Bölgesine gevşeme beklenmeli."
+            f"Hisse güne boşluklu veya çok hızlı (+%{getiri:.1f}) yükseldi. "
+            f"Tepeden yakalanmamak için Al Bölgesine ({al_alt}-{al_ust} ₺) gevşeme beklenmeli."
         )
     elif rsi >= 75 or mfi >= 82 or willr_son >= -8.0:
-        karar = "🔴 KAR AL / AŞIRI ALIM"
-        ozet = "Fiyat aşırı alım bölgesinde, kâr realizasyonu düşünülebilir."
-    elif yanlis_kirilim_riski and al_onay >= 5:
-        karar = "🟠 ZAYIF KIRILIM / TEYİT BEKLE"
+        karar = "🔴 KAR AL / BEKLE (Aşırı Şişti)"
         ozet = (
-            "20 günlük zirve aşılıyor ancak hacim veya kapanış mumu zayıf; "
-            "tuzak kırılıma karşı teyit beklenmeli."
+            "Tüm momentum göstergeleri aşırı alım bölgesine ulaştı. "
+            "Yeni alım için riskli, elinde tutanlar için kâr realizasyonu zamanı."
+        )
+    elif yanlis_kirilim_riski and al_onay >= 5:
+        karar = "🟡 BEKLE (Tuzak Kırılım Riski)"
+        ozet = (
+            "Fiyat direnci zorluyor ancak hacim ve kapanış mumu zayıf kaldı. "
+            "Sahte kırılıma yakalanmamak için hacimli kapanış teyidi beklenmeli."
         )
     elif testere_piyasa_riski and al_onay >= 5 and not patlama_var:
-        karar = "🟡 TEMKİNLİ AL (Yatay / Testere Piyasa)"
+        karar = "🟡 BEKLE (Yatay / Testere Piyasa)"
         ozet = (
-            f"Choppiness ({chop_son:.1f}) yüksek olduğu için hisse yatay bantta; "
-            "sahte kırılımlara karşı düşük lot ve sıkı stop uygulanmalı."
+            "Hisse henüz net bir trende giremedi ve yatay bantta sıkışıyor. "
+            "Yön netleşene kadar beklemek daha güvenli." + temel_cumle
         )
     elif vade == "Orta Vade" and direnc_yakin_riski and al_onay >= 5:
-        karar = "🟠 DİRENÇTE / KIRILIM BEKLE"
+        karar = "🟡 BEKLE (Direnç Sınırında)"
         ozet = (
-            f"60 günlük tepe direncine (%{direnc_mesafe_yuzde:.1f}) çok yakın; "
-            "kırılım onayı veya geri çekilme beklenmeli."
+            f"Fiyat güçlü direnç bölgesine (%{direnc_mesafe_yuzde:.1f}) çok yaklaştı. "
+            "Direncin hacimli kırılması veya destek bölgesine geri çekilme beklenmeli." + temel_cumle
         )
     elif endeks_baskili and al_onay >= 5:
-        karar = "⚠️ ENDEKS BASKILI (DİKKAT)"
+        karar = "🟠 TEMKİNLİ AL (Endeks Baskılı)"
         ozet = (
-            f"Hisse güçlü ancak BIST100 sert satıcılı (%{endeks_degisim:.2f}); "
-            "kademeli ve düşük lotla temkinli olunmalı."
+            f"Hissenin göstergeleri yukarı dönüyor ancak BIST100 satıcılı (%{endeks_degisim:.2f}). "
+            "Acele etmeden kademeli ve düşük miktarla yaklaşılmalı." + temel_cumle
         )
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
         if gunluk_al_sartlari_guclu:
-            karar = "🟢 GÜÇLÜ AL (Günlük Onaylı)"
-            ozet = (
-                f"Günlük VWAP, EMA9, PSAR ve CMF ({cmf_son:+.2f}) güçlü! "
-                f"({guven_ifade})"
-            )
+            karar = "🟢 DİREKT AL (Yukarı Kırılım Başladı)"
+            ozet = f"Günlük trend, ortalamalar ve para girişi aynı anda yukarı döndü. {para_cumle}." + temel_cumle
         else:
-            karar = "🟡 TUT / TREND POZİTİF"
-            ozet = "Günlük trend pozitif, gün içi veri sağlayıcıdan alınamadığı için temkinli izlenmeli."
+            karar = "🟡 BEKLE (Trend Pozitif)"
+            ozet = "Ana yön yukarı ancak gün içi teyit verisi eksik olduğu için alım bölgesine geri çekilme izlenmeli."
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 5:
-        karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
+        karar = "🟡 BEKLE (Gün İçi Onay Bekliyor)"
         ozet = (
-            f"Günlük görünüm pozitif ancak 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
-            f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi. Al Bölgesi ({al_alt}-{al_ust} ₺) izlenmeli."
+            f"Günlük görünüm olumlu ama saatlik ve 15 dakikalık grafikler henüz alım teyidi vermedi. "
+            f"Al Bölgesi ({al_alt}-{al_ust} ₺) takip edilmeli."
         )
     elif yetersiz_rr and al_onay >= 5:
-        karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
+        karar = "🟡 BEKLE (Hedef Mesafesi Dar)"
         ozet = (
-            f"Teknik görünüm olumlu ancak Risk/Ödül oranı (1:{rr_oran}) düşük; "
-            f"Al Bölgesine ({al_alt}-{al_ust} ₺) geri çekilme beklenmeli."
+            f"Göstergeler olumlu ancak mevcut fiyattan stop mesafesi uzak kaldı. "
+            f"Daha iyi maliyet için Al Bölgesine ({al_alt}-{al_ust} ₺) çekilme beklenmeli."
         )
     elif al_onay >= 5 and zayif_gecmis_riski:
-        karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
+        karar = "🟠 TEMKİNLİ AL (Geçmiş Başarısı Düşük)"
         ozet = (
-            f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı veya güven puanı düşük "
-            f"({guven_ifade}); kademeli yaklaşılmalı."
+            "Güncel göstergeler yukarı kırılım sinyali veriyor ancak hissenin geçmiş benzer sinyalleri zayıf kalmış. "
+            "Kademeli ve temkinli olunmalı." + temel_cumle
         )
     elif patlama_var and al_onay >= 5:
-        karar = "🟢 GÜÇLÜ AL (ZIRHLI PATLAMA)"
-        ozet = f"Onaylı kırılım başladı! ({guven_ifade})"
+        karar = "🚀 DİREKT AL (Sıkışma Patladı - Yukarı Kırılım)"
+        ozet = f"Uzun süreli yatay sıkışma yüksek hacimle yukarı kırıldı! {para_cumle}." + temel_cumle
     elif al_onay >= 5 and taze_kirilim:
-        karar = "🟢 GÜÇLÜ AL (TAZE KIRILIM)"
-        ozet = f"Yeni trend başlangıcı onaylı (Aroon Up:{aroon_up:.0f}). ({guven_ifade})"
+        karar = "🟢 DİREKT AL (Yukarı Kırılım Başladı)"
+        ozet = f"27 göstergenin çoğunluğu aynı anda alım sinyali üretti ve yukarı kırılım başladı. {para_cumle}." + temel_cumle
     elif al_onay >= 5:
-        karar = "🟢 GÜÇLÜ AL"
-        ozet = f"{para_akisi_ifade} ({guven_ifade})"
+        karar = "🟢 DİREKT AL (Trend Güçlü)"
+        ozet = f"Yükseliş trendi oturmuş durumda ve göstergeler uyumlu. {para_cumle}." + temel_cumle
     elif willr_erken_dip and cmf_son > 0:
-        karar = "🟡 İZLE / TEYİT BEKLE (Erken Dip Dönüşü)"
+        karar = "🟡 BEKLE (Erken Dip Dönüşü Başladı)"
         ozet = (
-            f"Williams %R ({willr_son:.1f}) aşırı satım bölgesinden yukarı döndü; "
-            "ana trend onayı için EMA21 üzeri kapanış izlenmeli."
+            "Hisse aşırı satım bölgesinden yukarı dönmeye başladı ve para girişi görülüyor. "
+            "Tam alım için ana ortalamaların üzerine çıkması beklenmeli." + temel_cumle
         )
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
-        karar = "🟡 TUT / TREND POZİTİF"
-        ozet = "Ana trend ve para girişi yukarı yönlü, pozisyon korunabilir."
+        karar = "🟡 TUT / BEKLE (Trend Pozitif)"
+        ozet = f"Mevcut yükseliş trendi korunuyor. {para_cumle}; yeni alım için destek bölgesi izlenebilir." + temel_cumle
     elif (kapanis > ema9 and kapanis > ema21 and psar_pozitif) and (mum_formasyon != "Standart" or al_onay >= 4):
-        karar = "🟡 İZLE / TEYİT BEKLE (Para Girişi Zayıf)"
+        karar = "🟡 BEKLE (Para Girişi Zayıf)"
         ozet = (
-            f"Kısa trend ve {mum_formasyon} görünümü pozitif ancak CMF para girişi "
-            f"({cmf_son:+.2f}) ve ana trend onayı henüz tam güçlenmedi."
+            "Kısa vadeli dönüş sinyali belirdi ancak kurumsal para girişi henüz yeterince güçlü değil. "
+            "Hacim artışı beklenmeli." + temel_cumle
         )
     else:
-        karar = "🔴 ALIM UYGUN DEĞİL"
-        ozet = "Net alım sinyali için trend onayı, para girişi ve direnç kırılımı beklenmeli."
+        karar = "🔴 UYGUN DEĞİL (Trend Zayıf)"
+        ozet = (
+            "Göstergeler henüz yükseliş onayı vermiyor, satıcılar baskın veya piyasa yönsüz. "
+            "Yukarı kırılım görülmeden uzak durulmalı." + temel_cumle
+        )
 
     alim_uygun_degil_etiketleri = (
-        "BÖLÜNME", "STOP / SAT", "İz.Sü.Kırıldı", "SERT DÜŞÜŞ",
-        "KAR AL", "ALIM UYGUN DEĞİL", "ZAYIF KIRILIM", "DİRENÇTE", "TEYİT BEKLE"
+        "BÖLÜNME", "AŞAĞI KIRILIM", "STOP / SAT", "İz.Sü.Kırıldı", "UYGUN DEĞİL",
+        "KAR AL", "Tuzak Kırılım", "Direnç Sınırında", "Para Girişi Zayıf"
     )
-    bekleme_etiketleri = ("ONAY BEKLİYOR", "DÜŞÜK RİSK/ÖDÜL", "GERİ ÇEKİLME BEKLE")
+    bekleme_etiketleri = ("BEKLE", "Onay Bekliyor", "Hedef Mesafesi Dar", "Erken Dip")
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -2331,7 +2346,7 @@ def hisse_analiz_et(
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
-        satis_plani_metin = f"Onay veya Al Bölgesi ({al_alt}-{al_ust} ₺) bekleniyor (0 Lot)"
+        satis_plani_metin = f"Onay veya Al Bölgesi ({al_alt}-{al_ust} ₺) bekleniyor"
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
@@ -2341,29 +2356,28 @@ def hisse_analiz_et(
         iz_suren_stop_metin = f"{iz_suren_stop} ₺"
 
     if vbts_tedbir_suphesi:
-        ozet += " | 🚨 VBTS / Olağandışı Oynaklık Uyarısı: Brüt takas veya tedbir ihtimali kontrol edilmeli."
+        ozet += " | 🚨 Dikkat: Hissede son günlerde sert tavan/taban hareketleri var, tedbir riski kontrol edilmeli."
 
-    if vade == "Günlük Al-Sat" and "ONAY BEKLİYOR" in karar and haftalik_onay and kapanis > sma200:
-        ozet += " | 💡 Büyük Resim: Haftalık & Uzun vade trendi pozitif."
+    if vade == "Günlük Al-Sat" and "BEKLE" in karar and haftalik_onay and kapanis > sma200:
+        ozet += " | 💡 Not: Uzun vadeli büyük resim pozitif."
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum:
-        ozet += " | ⚠️ RSI/MFI Negatif Uyumsuzluk tespit edildi."
+        ozet += " | ⚠️ Uyarı: Fiyat yükselirken göstergeler güç kaybediyor (Negatif Uyumsuzluk)."
     elif "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
-        ozet += " | ✨ RSI/MFI Pozitif Uyumsuzluk desteği var."
+        ozet += " | ✨ Destek: Dipten dönüş uyumsuzluğu (Pozitif Uyumsuzluk) mevcut."
 
     if filtre_uygula:
         olumsuz_etiketler = (
             "BÖLÜNME",
+            "AŞAĞI KIRILIM",
             "STOP / SAT",
-            "İz.Sü.Kırıldı",
-            "SERT DÜŞÜŞ",
-            "TAVAN / GERİ ÇEKİLME BEKLE",
+            "UYGUN DEĞİL",
+            "Tavan / Geri Çekilme",
             "KAR AL",
-            "ALIM UYGUN DEĞİL",
-            "TEYİT BEKLE"
+            "Para Girişi Zayıf"
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
-            return None, None
+            return None, None          
 # ==================== PARÇA 16 / 26 ====================
     skor = 0
 
@@ -2764,73 +2778,92 @@ def tablo_sutun_sirala(df):
         df_kopya.insert(0, "Sıra", range(1, len(df_kopya) + 1))
 
     oncelikli = [
-        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Önceki Fiyat", "Günlük (%)",
-        "Alarm Durumu", "Kalite Endeksi", "Skor",
+        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Günlük (%)",
+        "Alarm Durumu", "Al Bölgesi", "Stop-Loss", "İz Süren Stop",
+        "Hedef 1", "Hedef 2", "Önerilen Lot", "Kademeli Satış Planı",
+        "Lot", "Maliyet", "Kâr/Zarar (₺)", "Kâr/Zarar (%)",
+        "F/K", "PD/DD", "Bilanço Durumu", "Robot Özeti",
+        "Önceki Fiyat", "Kalite Endeksi", "Skor",
         "Güven Puanı", "Kontrol Zekası Puanı", "Kontrol Zekâsı",
         "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı",
-        "Önerilen Lot", "Kademeli Satış Planı", "Lot", "Maliyet",
-        "Kâr/Zarar (₺)", "Kâr/Zarar (%)", "Al Bölgesi", "Stop-Loss",
-        "İz Süren Stop", "Hedef 1", "Hedef 2", "Risk/Ödül",
-        "Zaman Dilimi Onay", "Sektör Gücü (%)", "Uyumsuzluk",
-        "Mum Formasyonu", "Sıkışma / Patlama", "Bilanço Durumu",
-        "Geçmiş Başarı", "Ort. Sinyal Getiri (%)", "F/K", "PD/DD",
-        "ROE (%)", "Borç/Özsermaye (%)", "Rölatif Güç (%)",
-        "Oynaklık (%)", "Trend Gücü (ADX)", "Choppiness (CHOP)",
-        "Williams %R", "Aroon (Up/Down)", "CMF Para Girişi",
-        "Robot Özeti", "Kontrol Notları"
+        "Risk/Ödül", "Zaman Dilimi Onay", "Sektör Gücü (%)", "Uyumsuzluk",
+        "Mum Formasyonu", "Sıkışma / Patlama", "Geçmiş Başarı",
+        "Ort. Sinyal Getiri (%)", "ROE (%)", "Borç/Özsermaye (%)",
+        "Rölatif Güç (%)", "Oynaklık (%)", "Trend Gücü (ADX)",
+        "Choppiness (CHOP)", "Williams %R", "Aroon (Up/Down)",
+        "CMF Para Girişi", "Kontrol Notları"
     ]
     mevcut = [c for c in oncelikli if c in df_kopya.columns]
     diger = [c for c in df_kopya.columns if c not in mevcut]
     return df_kopya[mevcut + diger]
 
 
-def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum ve Kontrol Notları"):
-    """Tabloya sığmayan uzun robot yorumlarını ve kontrol notlarını tam metin olarak gösterir."""
+def tablo_sade_gorunum_al(df):
+    """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve sade yorum sütunlarını bırakır."""
+    if df is None or df.empty:
+        return df
+    sade_liste = [
+        "Sıra", "Hisse", "Karar / Sinyal", "Güncel Fiyat", "Günlük (%)",
+        "Alarm Durumu", "Al Bölgesi", "Stop-Loss", "Hedef 1", "Hedef 2",
+        "Önerilen Lot", "Kademeli Satış Planı", "Lot", "Maliyet",
+        "Kâr/Zarar (₺)", "Kâr/Zarar (%)", "F/K", "Bilanço Durumu",
+        "Robot Özeti"
+    ]
+    mevcut = [c for c in sade_liste if c in df.columns]
+    return df[mevcut]
+
+
+def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
+    """27 indikatör ve bilanço analizini karmaşık sayılara boğmadan sade Türkçe özet olarak gösterir."""
     if df_tablo is None or df_tablo.empty:
         return
-    if "Robot Özeti" not in df_tablo.columns and "Kontrol Notları" not in df_tablo.columns:
+    if "Robot Özeti" not in df_tablo.columns:
         return
     with st.expander(baslik, expanded=True):
         for _, satir in df_tablo.iterrows():
             hisse = satir.get("Hisse", "-")
             fiyat = satir.get("Güncel Fiyat", "-")
             gunluk = satir.get("Günlük (%)", 0.0)
-            sinyal = satir.get("Karar / Sinyal", "-")
+            sinyal = str(satir.get("Karar / Sinyal", "-"))
             yorum = satir.get("Robot Özeti", "")
             satis_plani = satir.get("Kademeli Satış Planı", "")
-            k_karar = satir.get("Kontrol Kararı", "")
-            k_not = satir.get("Kontrol Notları", "")
-            uyum = str(satir.get("Uyumsuzluk", "Yok")).replace(" Uyumsuzluk", "")
-            formasyon = satir.get("Mum Formasyonu", "Standart")
-            sektor = satir.get("Sektör Gücü (%)", "-")
-            chop_val = satir.get("Choppiness (CHOP)", "-")
-            willr_val = satir.get("Williams %R", "-")
-            aroon_val = satir.get("Aroon (Up/Down)", "-")
+            al_bolge = satir.get("Al Bölgesi", "-")
+            stop_f = satir.get("Stop-Loss", "-")
+            h1_f = satir.get("Hedef 1", "-")
+            fk_val = satir.get("F/K")
+
+            if "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal:
+                kenar_renk = "#00e676"
+            elif "AŞAĞI KIRILIM" in sinyal or "UYGUN DEĞİL" in sinyal or "STOP" in sinyal:
+                kenar_renk = "#ff5252"
+            else:
+                kenar_renk = "#ffb74d"
+
             try:
                 g_val = float(gunluk)
                 g_str = f"+%{g_val:.2f}" if g_val > 0 else f"%{g_val:.2f}"
             except Exception:
                 g_str = str(gunluk)
 
+            fk_metin = f" • <b>F/K:</b> {fk_val}" if pd.notna(fk_val) and fk_val is not None else ""
             plan_html = ""
             if satis_plani and satis_plani != "Pozisyon Önerilmiyor":
                 plan_html = (
-                    f"<div style='color:#69f0ae;font-size:0.88rem;margin-top:4px;'>"
-                    f"<b>📋 Plan:</b> {satis_plani}</div>"
+                    f"<div style='color:#69f0ae;font-size:0.88rem;margin-top:5px;'>"
+                    f"<b>📋 İşlem Planı:</b> {satis_plani}</div>"
                 )
 
             kart_html = (
-                f"<div style='background-color:#1a202c;border-left:4px solid #00e676;"
-                f"padding:10px 14px;border-radius:6px;margin-bottom:8px;'>"
-                f"<div style='font-size:1rem;font-weight:700;color:#ffffff;'>"
+                f"<div style='background-color:#1a202c;border-left:4px solid {kenar_renk};"
+                f"padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
+                f"<div style='font-size:1.02rem;font-weight:700;color:#ffffff;'>"
                 f"📌 {hisse} | {sinyal} | {fiyat} ₺ ({g_str})</div>"
-                f"<div style='color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;'>"
-                f"<b>Robot Özeti:</b> {yorum}</div>"
+                f"<div style='color:#e2e8f0;font-size:0.93rem;margin-top:6px;line-height:1.48;'>"
+                f"{yorum}</div>"
                 f"{plan_html}"
-                f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:5px;line-height:1.4;'>"
-                f"<b>Kontrol ({k_karar}):</b> {k_not} • <b>Sektör:</b> {sektor} • "
-                f"<b>CHOP:</b> {chop_val} | <b>W%R:</b> {willr_val} | <b>Aroon:</b> {aroon_val} • "
-                f"<b>Mum:</b> {formasyon} • <b>Uyum:</b> {uyum}</div>"
+                f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
+                f"<b>Al Bölgesi:</b> {al_bolge} ₺ • <b>Stop:</b> {stop_f} ₺ • "
+                f"<b>Hedef 1:</b> {h1_f} ₺{fk_metin}</div>"
                 f"</div>"
             )
             st.markdown(kart_html, unsafe_allow_html=True)
@@ -2857,7 +2890,7 @@ def tablo_stil_uygula(df, *args, **kwargs):
                 df_temiz[tek_hane], errors="coerce"
             ).round(1)
 
-    return df_temiz
+    return df_temiz            
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
@@ -3150,11 +3183,11 @@ with sekme1:
 
     def _sinyal_oncelik_puani(sinyal_metin):
         metin = str(sinyal_metin or "")
-        if "GÜÇLÜ AL" in metin:
+        if "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
             return 4
         if "TEMKİNLİ AL" in metin:
             return 3
-        if "TUT" in metin or "ONAY BEKLİYOR" in metin:
+        if "TUT" in metin or "BEKLE" in metin:
             return 2
         return 1
 
@@ -3170,7 +3203,7 @@ with sekme1:
         )
 
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
-        with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
+        with st.spinner("27 indikatör ve bilanço oranları değerlendirilerek sade sonuçlar hazırlanıyor..."):
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
             tarama_periyot = "2y"
@@ -3192,7 +3225,8 @@ with sekme1:
                         endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
-                        if sadece_al_bolgesi and "GÜÇLÜ AL" not in satir_bilgi.get("Karar / Sinyal", ""):
+                        sinyal_kontrol = str(satir_bilgi.get("Karar / Sinyal", ""))
+                        if sadece_al_bolgesi and ("DİREKT AL" not in sinyal_kontrol and "GÜÇLÜ AL" not in sinyal_kontrol):
                             continue
                         sonuclar.append(satir_bilgi)
                         grafikler[sembol] = islenmis_df
@@ -3267,11 +3301,10 @@ with sekme1:
                         satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
 
                         if veri_tam and not gun_ici_onay:
-                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY BEKLİYOR"
+                            satir_dict["Karar / Sinyal"] = "🟡 BEKLE (Gün İçi Onay Bekliyor)"
                             satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.85))
                             satir_dict["Robot Özeti"] += (
-                                f" | ⏳ Gün içi 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
-                                f"veya Seans VWAP ({svwap_son} ₺) onayı bekleniyor."
+                                f" | ⏳ Saatlik ve 15 dakikalık grafiklerde teyit bekleniyor."
                             )
                     return satir_dict
 
@@ -3284,7 +3317,7 @@ with sekme1:
                 if sadece_al_bolgesi:
                     guncel_sonuclar = [
                         s for s in guncel_sonuclar
-                        if "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", ""))
+                        if ("DİREKT AL" in str(s.get("Karar / Sinyal", "")) or "GÜÇLÜ AL" in str(s.get("Karar / Sinyal", "")))
                     ]
 
                 if guncel_sonuclar:
@@ -3300,9 +3333,13 @@ with sekme1:
                         .reset_index(drop=True)
                     )
 
-                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en kaliteli **{len(df_sonuc)}** hisse listelendi.")
-                    st.dataframe(tablo_stil_uygula(df_sonuc, ["Günlük (%)", "Rölatif Güç (%)"]), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
-                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Tarama Sonuçları — Genişletilmiş Robot Yorumu ve Kontrol Notları")
+                    st.success(f"Tarama tamamlandı! ({len(toplu_veri)} hisse tarandı) **{vade_secimi}** için en net **{len(df_sonuc)}** aday listelendi.")
+                    df_tam_hazir = tablo_stil_uygula(df_sonuc)
+                    st.dataframe(tablo_sade_gorunum_al(df_tam_hazir), use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
+                    robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Robotun Sade Karar ve Yorum Kartları")
+
+                    with st.expander("📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster (İsteğe Bağlı)", expanded=False):
+                        st.dataframe(df_tam_hazir, use_container_width=True, hide_index=True, column_config=sutun_ayarlari_getir())
 
                     buffer = io.BytesIO()
                     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
@@ -3406,7 +3443,7 @@ with sekme2:
             banka_fiyat = 0.0
 
         with st.spinner(
-            f"{temiz_tek} verileri güncel kaynaklar, 15D/1S/1H grafikler, sektör korelasyonu ve bilanço oranlarıyla analiz ediliyor..."
+            f"{temiz_tek} verileri 27 indikatör ve bilanço oranlarıyla değerlendiriliyor..."
         ):
             _, temel_veriler = liste_getir()
             tek_periyot = "5y" if tek_vade == "Uzun Vade" else ("3y" if tek_vade == "Orta Vade" else "2y")
@@ -3449,16 +3486,16 @@ with sekme2:
                     )
                 with m2:
                     sinyal_karti_goster(
-                        "Karar / Sinyal",
+                        "Net Karar",
                         bilgi.get('Karar / Sinyal')
                     )
                 m3.metric(
-                    "🏆 Kalite / Önerilen Lot",
-                    f"{bilgi.get('Kalite Endeksi')}/100 | {bilgi.get('Önerilen Lot')} Lot"
+                    "Önerilen Lot",
+                    f"{bilgi.get('Önerilen Lot')} Lot"
                 )
                 m4.metric(
-                    "Skor / Güven",
-                    f"{bilgi.get('Skor')} / {bilgi.get('Güven Puanı')}"
+                    "F/K | Bilanço",
+                    f"{bilgi.get('F/K') or '-'} | {bilgi.get('Bilanço Durumu')}"
                 )
                 m5.metric(
                     "Stop-Loss",
@@ -3475,7 +3512,7 @@ with sekme2:
 
                 if al_bolge_deger == "Alım Uygun Değil":
                     c1.error(f"🔴 **Al Bölgesi:** {al_bolge_deger}")
-                elif "GÜÇLÜ AL" in sinyal_durum:
+                elif "DİREKT AL" in sinyal_durum or "GÜÇLÜ AL" in sinyal_durum:
                     c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
                 else:
                     c1.warning(f"🟡 **Al Bölgesi (İzle):** {al_bolge_deger} ₺")
@@ -3495,20 +3532,27 @@ with sekme2:
                     f"{bilgi.get('Uyumsuzluk')}"
                 )
 
-                df_tek_tablo = tablo_stil_uygula(
-                    pd.DataFrame([bilgi]),
-                    ["Günlük (%)", "Rölatif Güç (%)"]
+                df_tek_tam = tablo_stil_uygula(
+                    pd.DataFrame([bilgi])
                 ).drop(columns=["Sıra"], errors="ignore")
                 st.dataframe(
-                    df_tek_tablo,
+                    tablo_sade_gorunum_al(df_tek_tam),
                     use_container_width=True,
                     hide_index=True,
                     column_config=sutun_ayarlari_getir()
                 )
                 robot_yorumlari_genis_goster(
-                    df_tek_tablo,
-                    baslik=f"🤖 {temiz_tek} — Genişletilmiş Robot Yorumu ve Kontrol Zekâsı Raporu"
+                    df_tek_tam,
+                    baslik=f"🤖 {temiz_tek} — Sade Karar ve Yorum Kartı"
                 )
+                with st.expander("📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster (İsteğe Bağlı)", expanded=False):
+                    st.dataframe(
+                        df_tek_tam,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config=sutun_ayarlari_getir()
+                    )
+
                 tek_haftalik_grafik = st.toggle(
                     "📅 Grafiği Haftalık Mum (1W) Olarak Göster",
                     value=(tek_vade in ("Orta Vade", "Uzun Vade")),
