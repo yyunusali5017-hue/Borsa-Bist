@@ -2106,7 +2106,9 @@ def hisse_analiz_et(
 
     endeks_baskili = endeks_degisim <= -1.5
     yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
-    zayif_gecmis_riski = bool(gecmis_adet >= 3 and gecmis_oran < 35.0)
+    zayif_gecmis_riski = bool(
+        gecmis_adet >= 3 and (gecmis_oran < 40.0 or guven_puani < 25)
+    )
     gunluk_al_sartlari_guclu = (
         (kapanis > ema9)
         and (kapanis > vwap)
@@ -2202,7 +2204,7 @@ def hisse_analiz_et(
     elif al_onay >= 5 and zayif_gecmis_riski:
         karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
         ozet = (
-            f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı düşük "
+            f"Güncel teknik görünüm olumlu ancak geçmiş sinyal başarısı veya güven puanı düşük "
             f"({guven_ifade}); kademeli yaklaşılmalı."
         )
     elif patlama_var and al_onay >= 5:
@@ -2722,7 +2724,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
             satis_plani = satir.get("Kademeli Satış Planı", "")
             k_karar = satir.get("Kontrol Kararı", "")
             k_not = satir.get("Kontrol Notları", "")
-            uyum = satir.get("Uyumsuzluk", "Yok")
+            uyum = str(satir.get("Uyumsuzluk", "Yok")).replace(" Uyumsuzluk", "")
             formasyon = satir.get("Mum Formasyonu", "Standart")
             sektor = satir.get("Sektör Gücü (%)", "-")
             try:
@@ -2735,20 +2737,20 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Detaylı Yorum v
             if satis_plani and satis_plani != "Pozisyon Önerilmiyor":
                 plan_html = (
                     f"<div style='color:#69f0ae;font-size:0.88rem;margin-top:4px;'>"
-                    f"<b>📋 Kademeli Satış Planı:</b> {satis_plani}</div>"
+                    f"<b>📋 Plan:</b> {satis_plani}</div>"
                 )
 
             kart_html = (
                 f"<div style='background-color:#1a202c;border-left:4px solid #00e676;"
                 f"padding:10px 14px;border-radius:6px;margin-bottom:8px;'>"
                 f"<div style='font-size:1rem;font-weight:700;color:#ffffff;'>"
-                f"📌 {hisse} | {sinyal} | Kapanış: {fiyat} ₺ ({g_str})</div>"
+                f"📌 {hisse} | {sinyal} | {fiyat} ₺ ({g_str})</div>"
                 f"<div style='color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;'>"
                 f"<b>Robot Özeti:</b> {yorum}</div>"
                 f"{plan_html}"
-                f"<div style='color:#a0aec0;font-size:0.85rem;margin-top:4px;'>"
-                f"<b>Kontrol Zekâsı ({k_karar}):</b> {k_not} | <b>Sektör:</b> {sektor} | "
-                f"<b>Formasyon:</b> {formasyon} | <b>Uyumsuzluk:</b> {uyum}</div>"
+                f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:5px;line-height:1.4;'>"
+                f"<b>Kontrol ({k_karar}):</b> {k_not} • <b>Sektör:</b> {sektor} • "
+                f"<b>Mum:</b> {formasyon} • <b>Uyum:</b> {uyum}</div>"
                 f"</div>"
             )
             st.markdown(kart_html, unsafe_allow_html=True)
