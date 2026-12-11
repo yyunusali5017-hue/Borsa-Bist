@@ -3063,7 +3063,7 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
 
 with sekme1:
     with st.expander(
-        "⚙️ Vade Seçimi ve Elit Zırhlı Tarama Ayarları", expanded=True
+        "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
     ):
         f1, f2, f3 = st.columns(3)
         with f1:
@@ -3076,43 +3076,51 @@ with sekme1:
                 key="tarama_vade_sec"
             )
             piyasa_rontgeni = st.checkbox(
-                "📡 Piyasa Röntgeni (Aşağı Kırılım & Bekleme Dahil Tümünü Göster)",
+                "📡 Piyasa Röntgeni (Tüm Yönler)",
                 value=False,
+                help="İşaretlendiğinde aşağı kırılım başlayan ve beklemede olan hisseleri de gösterir.",
                 key="tarama_piyasa_rontgeni_chk"
             )
             sadece_bist100 = st.checkbox(
-                "🏛️ Sadece BIST 100 Hisselerini Tara (Kapalıysa Tüm BIST Taranır)",
+                "🏛️ Sadece BIST 100 Hisseleri",
                 value=False,
+                help="Kapalı olduğunda tüm BIST hisseleri taranır.",
                 key="tarama_bist100_chk"
             )
             elit_secici_mod = st.checkbox(
-                "🎯 Elit Seçici Mod (Düşük R/Ö, Tuzak Kırılım & Direnç Yakınlığını Ele)",
+                "🎯 Elit Seçici Mod (Tuzak Eleme)",
                 value=True,
+                help="Düşük risk/ödül oranına sahip, tuzak kırılımlı ve dirence çok yakın hisseleri eler.",
                 key="tarama_elit_mod_chk"
             )
             trend_sarti = st.checkbox(
-                "Yükseliş Trendi Şartını Uygula", value=True,
+                "📈 Yükseliş Trendi Şartı",
+                value=True,
+                help="Sadece yükseliş trendine girmiş hisseleri filtreler.",
                 key="tarama_trend_chk"
             )
             sadece_al_bolgesi = st.checkbox(
-                "Sadece 'DİREKT AL' (Yukarı Kırılım) Sinyali Verenleri Göster",
+                "🟢 Sadece 'DİREKT AL' Sinyalleri",
                 value=False,
+                help="Yalnızca yukarı kırılımı onaylanmış net alım sinyallerini gösterir.",
                 key="tarama_guclu_al_chk"
             )
         with f2:
             rsi_aralik = st.slider(
-                "Güç Endeksi (RSI) Aralığı (Min: 10 - Max: 95)",
+                "Güç Endeksi (RSI) Aralığı",
                 min_value=10,
                 max_value=95,
                 value=(35, 72),
                 key="tarama_rsi_slider"
             )
             fk_aktif = st.checkbox(
-                "F/K Oranı Filtresini Kullan", value=False,
+                "💰 F/K Oranı Filtresi",
+                value=False,
+                help="Belirlediğiniz maksimum F/K çarpanının altındaki ucuz şirketleri getirir.",
                 key="tarama_fk_chk"
             )
             max_fk = st.number_input(
-                "Maksimum F/K Değeri (≤12 Ucuz, ≤20 Makul)",
+                "Maksimum F/K (≤12 Ucuz, ≤20 Makul)",
                 min_value=1.0,
                 max_value=100.0,
                 value=20.0,
@@ -3121,22 +3129,24 @@ with sekme1:
                 key="tarama_max_fk_num"
             )
             sadece_yuksek_karne = st.checkbox(
-                "🏆 Sadece Geçmiş Başarısı & Güven Puanı ≥55 Olanlar",
+                "🏆 Geçmiş Başarısı Yüksek (≥55)",
                 value=False,
+                help="Son 2 yıllık backtest başarısı ve güven puanı 55 ve üzeri olanları seçer.",
                 key="tarama_yuksek_karne_chk"
             )
         with f3:
             min_hacim = st.number_input(
-                "Minimum Hacim Artışı (x kat | ≥1.0 Ort. Üstü)",
+                "Min. Hacim Artışı (x kat)",
                 min_value=0.1,
                 max_value=10.0,
                 value=0.70,
                 step=0.1,
+                help="20 günlük ortalama hacme göre minimum hacim katı (≥1.0 ortalama üstüdür).",
                 key="tarama_min_hacim_num"
             )
             varsayilan_tl = 30.0 if vade_secimi == "Günlük Al-Sat" else 15.0
             min_tl_milyon = st.number_input(
-                "Min. Günlük İşlem Hacmi (Milyon TL)",
+                "Min. İşlem Hacmi (Milyon TL)",
                 min_value=0.0,
                 max_value=1000.0,
                 value=varsayilan_tl,
@@ -3144,20 +3154,22 @@ with sekme1:
                 key="tarama_min_tl_num"
             )
             sadece_patlama = st.checkbox(
-                "🚀 Sadece Onaylı Patlama Başlayanları Göster",
+                "🚀 Sadece Onaylı Patlamalar",
                 value=False,
+                help="Yatay sıkışmayı yüksek hacimle yukarı kıran hisseleri gösterir.",
                 key="tarama_patlama_chk"
             )
             sadece_sikisma = st.checkbox(
-                "🔥 Sadece Pozitif Sıkışma / Patlama Adayları",
+                "🔥 Sadece Sıkışma Adayları",
                 value=False,
+                help="Patlama hazırlığındaki pozitif sıkışma hisselerini listeler.",
                 key="tarama_sikisma_chk"
             )
 
     c_sl1, c_sl2 = st.columns(2)
     with c_sl1:
         maks_aday_sayisi = st.slider(
-            "En Fazla Listelenecek Elit Aday Sayısı (Az & Öz Seçim)",
+            "Listelenecek Maksimum Hisse Sayısı",
             min_value=3,
             max_value=30,
             value=10,
@@ -3165,7 +3177,7 @@ with sekme1:
         )
     with c_sl2:
         grafik_sayisi = st.slider(
-            "Çizilecek Grafik Sayısı (Min: 1 - Max: 15)",
+            "Çizilecek Grafik Sayısı",
             min_value=1,
             max_value=15,
             value=3,
@@ -3189,7 +3201,7 @@ with sekme1:
         'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }
+    }              
 # ==================== PARÇA 21 / 26 (KISIM 1) ====================
     @st.cache_data(ttl=300, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
