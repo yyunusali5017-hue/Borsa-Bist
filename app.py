@@ -94,7 +94,7 @@ def sinyal_karti_goster(baslik, sinyal_metin):
     </div>
     """, unsafe_allow_html=True)
 # ==================== PARÇA 2 / 26 ====================
-@st.cache_data(ttl=45, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
     bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -112,7 +112,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
     if api_url and api_url.strip():
         try:
             hedef = api_url.strip().replace("{SEMBOL}", temiz)
-            r = requests.get(hedef, headers=headers, timeout=5)
+            r = requests.get(hedef, headers=headers, timeout=2.5)
             if r.status_code == 200:
                 j = r.json()
                 son = float(j.get("son") or j.get("last") or 0)
@@ -140,18 +140,8 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     try:
-        fi = bp.Ticker(temiz).fast_info
-        c_son = fi.get("last_price") or fi.get("lastPrice")
-        c_onc = fi.get("previous_close") or fi.get("previousClose")
-        c_vol = fi.get("last_volume") or fi.get("lastVolume") or 0
-        if c_son and c_onc and float(c_son) > 0 and float(c_onc) > 0:
-            return float(c_son), float(c_onc), float(c_vol)
-    except Exception:
-        pass
-
-    try:
         bp_url = bp_ana + "/api/v1/borsa/hisseyuzeysel/" + temiz
-        r = requests.get(bp_url, headers=headers, timeout=5)
+        r = requests.get(bp_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             veri = r.json().get("data", {}).get("hisseYuzeysel", {})
             son = float(veri.get("son") or veri.get("alis") or 0)
@@ -168,7 +158,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
             + "/_layouts/15/Isyatirim.Website/Common/Data.aspx/OneEndeks?endeks="
             + temiz
         )
-        r = requests.get(is_url, headers=headers, timeout=5)
+        r = requests.get(is_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             liste = r.json()
             if isinstance(liste, list) and len(liste) > 0:
@@ -267,50 +257,41 @@ def sektor_endeks_kodu_bul(temiz_kod):
         return "XUHIZ"
     return "XUSIN"
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Belirtilen endeksin (XU100, XBANK, XUTEK, XUMAL, XUHIZ, XUSIN) güncel değişimini ve EMA21 durumunu döner."""
+    """Belirtilen endeksin güncel değişimini hızlı ve kısa zaman aşımıyla döner."""
     try:
-        df_endeks = None
-        try:
-            df_endeks = bp.Ticker(endeks_kodu).history(period="3mo")
-        except Exception:
-            pass
-
-        if df_endeks is None or df_endeks.empty or len(df_endeks) < 2:
-            df_endeks = yf.download(
-                f"{endeks_kodu}.IS",
-                period="3mo",
-                auto_adjust=True,
-                progress=False
-            )
-
-        if isinstance(df_endeks.columns, pd.MultiIndex):
-            df_endeks.columns = df_endeks.columns.get_level_values(0)
-        df_endeks = df_endeks.dropna(subset=["Close"])
-
-        son = float(df_endeks["Close"].iat[-1]) if len(df_endeks) >= 2 else 0.0
-        onceki = float(df_endeks["Close"].iat[-2]) if len(df_endeks) >= 2 else 0.0
-        ema21 = (
-            float(df_endeks["Close"].ewm(span=21).mean().iat[-1])
-            if len(df_endeks) >= 21 else son
-        )
-
         tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(endeks_kodu, api_url)
         if tr_son and tr_son > 0 and tr_onc and tr_onc > 0:
-            son = tr_son
-            onceki = tr_onc
+            degisim = ((tr_son - tr_onc) / tr_onc) * 100.0
+            return round(tr_son, 2), round(degisim, 2), degisim >= -0.5
 
-        if son <= 0 or onceki <= 0:
-            return 0.0, 0.0, True
-
-        degisim = ((son - onceki) / onceki) * 100.0
-        trend_pozitif = son >= ema21
-        return round(son, 2), round(degisim, 2), trend_pozitif
+        df_endeks = yf.download(
+            f"{endeks_kodu}.IS",
+            period="1mo",
+            auto_adjust=True,
+            progress=False,
+            timeout=4
+        )
+        if df_endeks is not None and not df_endeks.empty:
+            if isinstance(df_endeks.columns, pd.MultiIndex):
+                df_endeks.columns = df_endeks.columns.get_level_values(0)
+            df_endeks = df_endeks.dropna(subset=["Close"])
+            if len(df_endeks) >= 2:
+                son = float(df_endeks["Close"].iat[-1])
+                onceki = float(df_endeks["Close"].iat[-2])
+                ema21 = (
+                    float(df_endeks["Close"].ewm(span=21).mean().iat[-1])
+                    if len(df_endeks) >= 21 else son
+                )
+                if son > 0 and onceki > 0:
+                    degisim = ((son - onceki) / onceki) * 100.0
+                    return round(son, 2), round(degisim, 2), son >= ema21
     except Exception:
-        return 0.0, 0.0, True
+        pass
+    return 0.0, 0.0, True
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     son, degisim, trend_pozitif = tek_endeks_degisim_getir("XU100", api_url)
     if son <= 0:
@@ -327,26 +308,26 @@ def endeks_durumu_getir(api_url=""):
 
     return son, degisim, trend_pozitif, durum
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """Sektör endekslerini getirir; veri gelmeyen alt endeksleri ana endeks veya XU100 ile yedekler."""
-    _, xu100_deg, _ = tek_endeks_degisim_getir("XU100", api_url)
-    _, xbank_deg, _ = tek_endeks_degisim_getir("XBANK", api_url)
-    _, xuhiz_deg, _ = tek_endeks_degisim_getir("XUHIZ", api_url)
-    _, xusin_deg, _ = tek_endeks_degisim_getir("XUSIN", api_url)
-    _, xutek_deg, _ = tek_endeks_degisim_getir("XUTEK", api_url)
-    _, xumal_deg, _ = tek_endeks_degisim_getir("XUMAL", api_url)
+    """6 endeksi paralel olarak aynı anda çeker; açılışı bekletmez."""
+    kodlar = ("XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL")
+    sonuclar = {}
 
-    if xbank_deg == 0.0:
-        xbank_deg = xu100_deg
-    if xuhiz_deg == 0.0:
-        xuhiz_deg = xu100_deg
-    if xusin_deg == 0.0:
-        xusin_deg = xu100_deg
-    if xutek_deg == 0.0:
-        xutek_deg = xusin_deg
-    if xumal_deg == 0.0:
-        xumal_deg = xbank_deg
+    def _cek(kod):
+        _, deg, _ = tek_endeks_degisim_getir(kod, api_url)
+        return kod, deg
+
+    with ThreadPoolExecutor(max_workers=6) as havuz:
+        for kod, deg in havuz.map(_cek, kodlar):
+            sonuclar[kod] = deg
+
+    xu100_deg = sonuclar.get("XU100", 0.0)
+    xbank_deg = sonuclar.get("XBANK", 0.0) or xu100_deg
+    xuhiz_deg = sonuclar.get("XUHIZ", 0.0) or xu100_deg
+    xusin_deg = sonuclar.get("XUSIN", 0.0) or xu100_deg
+    xutek_deg = sonuclar.get("XUTEK", 0.0) or xusin_deg
+    xumal_deg = sonuclar.get("XUMAL", 0.0) or xbank_deg
 
     return {
         "XBANK": xbank_deg,
@@ -383,7 +364,8 @@ def intraday_veri_getir(sembol, periyot="1h"):
             period="60d" if periyot == "1h" else "10d",
             interval=periyot,
             auto_adjust=True,
-            progress=False
+            progress=False,
+            timeout=5
         )
         if df_intra is not None and not df_intra.empty:
             if isinstance(df_intra.columns, pd.MultiIndex):
@@ -393,7 +375,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
                 return df_intra
     except Exception:
         pass
-    return None    
+    return None
 # ==================== PARÇA 4 / 26 ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1055,9 +1037,9 @@ def detayli_temel_analiz_getir(temiz_kod):
     return sonuc
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=21600, show_spinner=False)
 def liste_getir():
-    """Birden fazla kaynaktan BIST sembollerini birleştirir."""
+    """Birden fazla kaynaktan BIST sembollerini hızlıca birleştirir."""
     temel_sozluk, hisseler = {}, set()
 
     def _kod_ekle(deger):
@@ -1100,22 +1082,23 @@ def liste_getir():
     except Exception:
         pass
 
-    try:
-        url = "https://isyatirim.com.tr"
-        yanit = requests.get(
-            url,
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=12
-        )
-        if yanit.ok:
-            soup = BeautifulSoup(yanit.text, "html.parser")
-            for link in soup.find_all("a", href=True):
-                href = link.get("href", "")
-                if "hisse=" in href.lower():
-                    kod = href.partition("hisse=")[-1].split("&")[0]
-                    _kod_ekle(kod)
-    except Exception:
-        pass
+    if len(hisseler) < 100:
+        try:
+            url = "https://isyatirim.com.tr"
+            yanit = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=3
+            )
+            if yanit.ok:
+                soup = BeautifulSoup(yanit.text, "html.parser")
+                for link in soup.find_all("a", href=True):
+                    href = link.get("href", "")
+                    if "hisse=" in href.lower():
+                        kod = href.partition("hisse=")[-1].split("&")[0]
+                        _kod_ekle(kod)
+        except Exception:
+            pass
 
     tamamlayici = """
     A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ
@@ -1178,7 +1161,8 @@ def sembol_verisi_indir(sembol, period="2y"):
                 period=periyot,
                 auto_adjust=True,
                 progress=False,
-                threads=False
+                threads=False,
+                timeout=8
             )
             if veri is not None and not veri.empty:
                 if isinstance(veri.columns, pd.MultiIndex):
