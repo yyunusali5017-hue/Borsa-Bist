@@ -2435,17 +2435,19 @@ def hisse_analiz_et(
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
     sonuc_dict.update(kontrol)
 
-    # Çifte cezayı önlemek için sadece ciddi yapısal uyumsuzlukta sınırlı düzeltme uygulanır
-    if kontrol["Kontrol Zekası Puanı"] < 42:
-        sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
+    # Kontrol Zekâsı 55 puan altındaysa veya VBTS tedbir şüphesi varsa GÜÇLÜ AL sinyali TEMKİNLİ AL sınıfına çekilir
+    if kontrol["Kontrol Zekası Puanı"] < 55 or vbts_tedbir_suphesi:
+        if kontrol["Kontrol Zekası Puanı"] < 42:
+            sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
         if "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
-            sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Kontrol Uyarılı)"
-            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı yapısal risk gördüğü için temkinli sınıfa alındı."
+            neden_etiket = "Tedbir / Kontrol Uyarılı" if vbts_tedbir_suphesi else "Kontrol Uyarılı"
+            sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
+            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı veya oynaklık/tedbir riski nedeniyle temkinli sınıfa alındı."
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
-    return sonuc_dict, df        
+    return sonuc_dict, df
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
