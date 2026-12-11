@@ -67,6 +67,32 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
         {onceki_html}
     </div>
     """, unsafe_allow_html=True)
+
+
+def sinyal_karti_goster(baslik, sinyal_metin):
+    metin = str(sinyal_metin or "-")
+    if "GÜÇLÜ AL" in metin:
+        renk = "#00e676"
+        arka = "rgba(0, 230, 118, 0.14)"
+    elif "STOP" in metin or "UYGUN DEĞİL" in metin or "KAR AL" in metin:
+        renk = "#ff5252"
+        arka = "rgba(255, 82, 82, 0.14)"
+    else:
+        renk = "#ffb74d"
+        arka = "rgba(255, 183, 77, 0.14)"
+
+    st.markdown(f"""
+    <div style="padding: 6px 0;">
+        <div style="font-size:0.88rem;color:#a0aec0;
+            margin-bottom:6px;">{baslik}</div>
+        <div style="background-color:{arka};border-left:4px solid {renk};
+            color:{renk};padding:8px 10px;border-radius:8px;
+            font-size:1.12rem;font-weight:700;line-height:1.3;
+            white-space:normal;word-break:break-word;">
+            {metin}
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 # ==================== PARÇA 2 / 26 ====================
 @st.cache_data(ttl=45, show_spinner=False)
 def turk_kaynak_fiyat_getir(sembol, api_url=""):
@@ -3303,10 +3329,11 @@ with sekme2:
                         bilgi.get('Günlük (%)'),
                         bilgi.get('Önceki Fiyat')
                     )
-                m2.metric(
-                    "Karar / Sinyal",
-                    bilgi.get('Karar / Sinyal')
-                )
+                with m2:
+                    sinyal_karti_goster(
+                        "Karar / Sinyal",
+                        bilgi.get('Karar / Sinyal')
+                    )
                 m3.metric(
                     "🏆 Kalite / Önerilen Lot",
                     f"{bilgi.get('Kalite Endeksi')}/100 | {bilgi.get('Önerilen Lot')} Lot"
