@@ -1204,7 +1204,6 @@ def sembol_verisi_indir(sembol, period="2y"):
         except Exception:
             pass
     return None
-
 # ==================== PARÇA 9 / 26 ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -1242,9 +1241,9 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
 
 def gun_ici_coklu_onay_kontrol_et(temiz_kod):
     """
-    Çoklu Zaman Dilimi Kontrolü:
-    - 1 saatlik (1h) ve 15 dakikalık (15m) grafiklerde Seans VWAP ve EMA9 momentumunu kontrol eder.
-    - İki periyot da varsa ikisinden onay arar; biri sağlayıcıdan gelmezse mevcut olanı esas alır.
+    Erken ve Dengeli Çoklu Zaman Dilimi Kontrolü:
+    - 1 saatlik (1h) grafikte ana gün içi yönü (EMA9 + Seans VWAP) doğrular.
+    - 15 dakikalık (15m) grafikte erken dönüşü yakalamak için EMA9 üstü ve RSI >= 42 şartını arar.
     """
     df_1h = intraday_veri_getir(temiz_kod, periyot="1h")
     veri_1h_var = False
@@ -1260,7 +1259,7 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         rsi_1h = float(hesapla_rsi(kap_1h, 14).iat[-1])
         son_1h = float(kap_1h.iat[-1])
         seans_vwap_son = round(svwap_1h, 2)
-        onay_1h = (son_1h > ema9_1h) and (son_1h > svwap_1h) and (45 <= rsi_1h <= 76)
+        onay_1h = (son_1h >= ema9_1h * 0.998) and (son_1h >= svwap_1h * 0.998) and (44 <= rsi_1h <= 76)
 
     df_15m = intraday_veri_getir(temiz_kod, periyot="15m")
     veri_15m_var = False
@@ -1276,7 +1275,7 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         son_15m = float(kap_15m.iat[-1])
         if seans_vwap_son == 0.0:
             seans_vwap_son = round(svwap_15m, 2)
-        onay_15m = (son_15m >= ema9_15m) and (son_15m >= svwap_15m) and (45 <= rsi_15m <= 78)
+        onay_15m = (son_15m >= ema9_15m) and (42 <= rsi_15m <= 78)
 
     veri_tam = veri_1h_var or veri_15m_var
     if veri_1h_var and veri_15m_var:
@@ -2070,7 +2069,7 @@ def hisse_analiz_et(
     toplam_sermaye = float(ayarlar.get('toplam_sermaye', 100000.0))
     risk_yuzde = float(ayarlar.get('risk_yuzde', 1.5))
     risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
-    onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if kapanis > stop_loss else 0
+    onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if (kapanis > stop_loss and rr_oran >= 1.0) else 0
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
         onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
 
@@ -2082,7 +2081,7 @@ def hisse_analiz_et(
     elif onerilen_lot == 1:
         satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
     else:
-        satis_plani_metin = "Pozisyon Önerilmiyor"
+        satis_plani_metin = "Pozisyon Önerilmiyor (R/Ö Düşük veya Onay Bekleniyor)"
 
     min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
     if filtre_uygula and ayarlar.get('elit_secici_mod', True):
@@ -2192,13 +2191,13 @@ def hisse_analiz_et(
         karar = "🟡 GÜN İÇİ ONAY BEKLİYOR"
         ozet = (
             f"Günlük görünüm pozitif ancak 1S (RSI:{rsi_1h}) / 15D (RSI:{rsi_15m}) "
-            f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi."
+            f"veya Seans VWAP ({seans_vwap_son} ₺) tam onay vermedi. Al Bölgesi ({al_alt}-{al_ust} ₺) izlenmeli."
         )
     elif yetersiz_rr and al_onay >= 5:
         karar = "🟡 DÜŞÜK RİSK/ÖDÜL (BEKLE)"
         ozet = (
             f"Teknik görünüm olumlu ancak Risk/Ödül oranı (1:{rr_oran}) düşük; "
-            "desteğe geri çekilme beklenmeli."
+            f"Al Bölgesine ({al_alt}-{al_ust} ₺) geri çekilme beklenmeli."
         )
     elif al_onay >= 5 and zayif_gecmis_riski:
         karar = "🟡 TEMKİNLİ AL (Zayıf Geçmiş)"
@@ -2232,10 +2231,16 @@ def hisse_analiz_et(
         "BÖLÜNME", "STOP / SAT", "İz.Sü.Kırıldı", "SERT DÜŞÜŞ",
         "KAR AL", "ALIM UYGUN DEĞİL", "ZAYIF KIRILIM", "DİRENÇTE", "TEYİT BEKLE"
     )
+    bekleme_etiketleri = ("ONAY BEKLİYOR", "DÜŞÜK RİSK/ÖDÜL", "GERİ ÇEKİLME BEKLE")
+
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = "Alım Uygun Değil"
         satis_plani_metin = "Pozisyon Önerilmiyor"
+    elif any(b_etk in karar for b_etk in bekleme_etiketleri):
+        onerilen_lot = 0
+        al_bolgesi_metin = f"{al_alt} - {al_ust}"
+        satis_plani_metin = f"Onay veya Al Bölgesi ({al_alt}-{al_ust} ₺) bekleniyor (0 Lot)"
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
