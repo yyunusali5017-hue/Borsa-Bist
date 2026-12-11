@@ -3118,7 +3118,7 @@ with sekme1:
         with st.spinner("Piyasa verileri taranıyor (~6-10 sn)..."):
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
-            tarama_periyot = "2y" if vade_secimi in ("Orta Vade", "Uzun Vade") else "1y"
+            tarama_periyot = "2y"
 
             toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), tarama_periyot)
 
