@@ -24,10 +24,22 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v4.2",
+    page_title="Ünalın BIST Robotu Pro v4.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v4.2 (Gelişmiş Zırhlı Sürüm)")
+st.title("📈 Ünalın BIST Robotu Pro v4.3 (Erken Yakalama & Sade Yorum)")
+
+st.markdown("""
+<style>
+[data-testid="stDataFrame"] * {
+    font-size: 11px !important;
+}
+[data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+}
+</style>
+""", unsafe_allow_html=True)
 
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
@@ -71,10 +83,10 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
 
 def sinyal_karti_goster(baslik, sinyal_metin):
     metin = str(sinyal_metin or "-")
-    if "GÜÇLÜ AL" in metin:
+    if "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
         renk = "#00e676"
         arka = "rgba(0, 230, 118, 0.14)"
-    elif "STOP" in metin or "UYGUN DEĞİL" in metin or "KAR AL" in metin:
+    elif "AŞAĞI KIRILIM" in metin or "STOP" in metin or "UYGUN DEĞİL" in metin or "KAR AL" in metin:
         renk = "#ff5252"
         arka = "rgba(255, 82, 82, 0.14)"
     else:
@@ -87,7 +99,7 @@ def sinyal_karti_goster(baslik, sinyal_metin):
             margin-bottom:6px;">{baslik}</div>
         <div style="background-color:{arka};border-left:4px solid {renk};
             color:{renk};padding:8px 10px;border-radius:8px;
-            font-size:1.12rem;font-weight:700;line-height:1.3;
+            font-size:1.05rem;font-weight:700;line-height:1.3;
             white-space:normal;word-break:break-word;">
             {metin}
         </div>
@@ -2914,12 +2926,12 @@ def tablo_stil_uygula(df, *args, **kwargs):
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width="small", pinned=True),
-        "Hisse": st.column_config.TextColumn("Hisse", width="small", pinned=True),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width="medium"),
-        "Güncel Fiyat": st.column_config.NumberColumn("Kapanış / Güncel", format="%.2f ₺"),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=34, pinned=True),
+        "Hisse": st.column_config.TextColumn("Hisse", width=62, pinned=True),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=290),
+        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=80),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%"),
+        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=80),
         "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
         "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
         "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
@@ -2953,7 +2965,7 @@ def sutun_ayarlari_getir():
         "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
         "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
+        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 ====================
