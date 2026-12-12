@@ -2755,10 +2755,12 @@ def hisse_analiz_et(
                       else ("Para Çıkışı Var" if cmf_son < -0.05 else "Kontrol Uyarılı"))
             )
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
-            sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
+            temiz_ozet = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
+            sonuc_dict["Robot Özeti"] = temiz_ozet + " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
+        sonuc_dict["Robot Özeti"] = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
 
     return sonuc_dict, df
 # ==================== PARÇA 17 / 26 ====================
@@ -3590,6 +3592,20 @@ with sekme1:
                             )
                             return satir_dict
 
+                        # Canlı fiyata göre Al Bölgesi senkronizasyonu
+                        mevcut_al = str(satir_dict.get("Al Bölgesi", ""))
+                        if " - " in mevcut_al and stop_deger > 0 and canli_f > stop_deger:
+                            try:
+                                parcalar = [float(p.strip()) for p in mevcut_al.split("-")]
+                                if len(parcalar) == 2 and (parcalar[0] > canli_f or parcalar[1] > canli_f * 1.01):
+                                    yeni_alt = round(max(stop_deger * 1.015, canli_f * 0.985), 2)
+                                    yeni_ust = round(canli_f, 2)
+                                    if yeni_ust <= yeni_alt:
+                                        yeni_alt = round(max(stop_deger * 1.005, canli_f * 0.99), 2)
+                                    satir_dict["Al Bölgesi"] = f"{yeni_alt} - {yeni_ust}"
+                            except Exception:
+                                pass
+
                         h1_eski = float(satir_dict.get("Hedef 1", 0))
                         h2_eski = float(satir_dict.get("Hedef 2", 0))
                         if h1_eski > 0 and canli_f >= h1_eski:
@@ -3631,7 +3647,7 @@ with sekme1:
                                 f"Günlük görünüm pozitif ancak saatlik ve 15 dakikalık grafiklerde teyit henüz gelmedi, bekle. "
                                 f"Fiyat {al_b} ₺ desteğine gevşediğinde tekrar kontrol et."
                             )
-                    return satir_dict                         
+                    return satir_dict                                             
 # ==================== PARÇA 21 / 26 (KISIM 2B) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
