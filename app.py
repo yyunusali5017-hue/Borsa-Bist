@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v4.5",
+    page_title="Ünalın BIST Robotu Pro v4.7",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v4.5 (Erken Yakalama & Sade Yorum)")
+st.title("📈 Ünalın BIST Robotu Pro v4.7 (Erken Yakalama & Sade Yorum)")
 
 st.markdown("""
 <style>
@@ -2573,7 +2573,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v4.6) ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v4.7) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -2769,11 +2769,15 @@ def hisse_analiz_et(
         if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
         if ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
-            neden_etiket = (
-                "KAP Riskli Haber" if kap_skor_etki < 0
-                else ("Tedbir / Kontrol Uyarılı" if vbts_tedbir_suphesi
-                      else ("Para Çıkışı Var" if cmf_son < -0.05 else "Kontrol Uyarılı"))
-            )
+            if kap_skor_etki < 0:
+                neden_etiket = "KAP Riskli Haber"
+            elif vbts_tedbir_suphesi:
+                neden_etiket = "Tedbir / Oynaklık Uyarılı"
+            elif cmf_son < -0.05:
+                neden_etiket = "Para Çıkışı Var"
+            else:
+                neden_etiket = "Kontrol Zekâsı Uyarılı"
+
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             temiz_ozet = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
             sonuc_dict["Robot Özeti"] = temiz_ozet + " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
@@ -2796,7 +2800,7 @@ def hisse_analiz_et(
                 f"Temkinli (%50 Lot) — 1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
             )
 
-    return sonuc_dict, df    
+    return sonuc_dict, df
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
@@ -3703,7 +3707,7 @@ with sekme1:
                                 f"Fiyat {al_b} ₺ desteğine gevşediğinde tekrar kontrol et."
                             )
                     return satir_dict
- # ==================== PARÇA 21 / 26 (KISIM 2B - GÜNCEL v4.4) ====================
+# ==================== PARÇA 21 / 26 (KISIM 2B - GÜNCEL v4.7) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=8) as havuz:
                     ham_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
@@ -3789,15 +3793,18 @@ with sekme1:
             st.write("")
             if st.button("➕ Seçili Hisseyi Önerilen Lot ile Portföye Ekle", use_container_width=True, key="tarama_portfoy_ekle_btn"):
                 sec_satir = df_sonuc[df_sonuc["Hisse"] == eklenecek_tarama_kod].iloc[0]
-                bilgi_msg = portfoye_hizli_ekle(
-                    eklenecek_tarama_kod,
-                    sec_satir.get("Güncel Fiyat"),
-                    sec_satir.get("Önerilen Lot"),
-                    sec_satir.get("Hedef 1"),
-                    sec_satir.get("Stop-Loss")
-                )
-                st.toast(bilgi_msg)
-                st.success(bilgi_msg)
+                if int(sec_satir.get("Önerilen Lot") or 0) <= 0:
+                    st.warning(f"⚠️ **{eklenecek_tarama_kod}** şu an **BEKLE / UYGUN DEĞİL** sınıfında olduğu için portföye eklenmedi.")
+                else:
+                    bilgi_msg = portfoye_hizli_ekle(
+                        eklenecek_tarama_kod,
+                        sec_satir.get("Güncel Fiyat"),
+                        sec_satir.get("Önerilen Lot"),
+                        sec_satir.get("Hedef 1"),
+                        sec_satir.get("Stop-Loss")
+                    )
+                    st.toast(bilgi_msg)
+                    st.success(bilgi_msg)
 
         robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Robotun Sade Karar ve Yorum Kartları")
 
@@ -3826,7 +3833,7 @@ with sekme1:
                     use_container_width=True,
                     config={"scrollZoom": True, "displayModeBar": True},
                     key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
-                )                                 
+                )
 # ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v4.4) ====================
 with sekme2:
     st.subheader(
