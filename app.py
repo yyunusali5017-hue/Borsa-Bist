@@ -3347,7 +3347,7 @@ with sekme1:
         'risk_yuzde': risk_yuzde_input
     }              
 # ==================== PARÇA 21 / 26 (KISIM 1) ====================
-    @st.cache_data(ttl=300, show_spinner=False)
+    @st.cache_data(ttl=300, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
@@ -3367,8 +3367,13 @@ with sekme1:
                                 d = veri[s].copy()
                             else:
                                 d = None
-                            if d is not None and not d.dropna(subset=["Close"]).empty:
-                                sonuc_sozluk[s] = d
+                            if d is not None:
+                                d = d.dropna(subset=["Close"])
+                                if not d.empty:
+                                    for c in ("Open", "High", "Low", "Close", "Volume"):
+                                        if c in d.columns:
+                                            d[c] = d[c].astype("float32")
+                                    sonuc_sozluk[s] = d
                         except Exception:
                             pass
             except Exception:
@@ -3401,6 +3406,11 @@ with sekme1:
         )
 
     if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
+        import gc
+        st.session_state.pop("tarama_son_df", None)
+        st.session_state.pop("tarama_son_grafikler", None)
+        gc.collect()
+
         with st.spinner("27 indikatör ve bilanço oranları değerlendirilerek sonuçlar hazırlanıyor..."):
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
@@ -3412,12 +3422,12 @@ with sekme1:
                 st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sağ üst menüden (⋮ -> Reboot app) uygulamayı yenileyip tekrar deneyin.")
                 st.stop()
 
-            sonuclar, grafikler = [], {}
+            sonuclar = []
             for sembol in hisseler:
                 if sembol not in toplu_veri:
                     continue
                 try:
-                    satir_bilgi, islenmis_df = hisse_analiz_et(
+                    satir_bilgi, _ = hisse_analiz_et(
                         sembol, toplu_veri[sembol], temel_veriler,
                         filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False,
                         endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
@@ -3427,9 +3437,8 @@ with sekme1:
                         if sadece_al_bolgesi and ("DİREKT AL" not in sinyal_kontrol and "GÜÇLÜ AL" not in sinyal_kontrol):
                             continue
                         sonuclar.append(satir_bilgi)
-                        grafikler[sembol] = islenmis_df
                 except Exception:
-                    pass
+                    pass   
 # ==================== PARÇA 21 / 26 (KISIM 2A) ====================
             if sonuclar:
                 on_eleme_limiti = max(maks_aday_sayisi * 2, 30)
@@ -3573,15 +3582,33 @@ with sekme1:
                         .head(maks_aday_sayisi)
                         .reset_index(drop=True)
                     )
+
+                    secili_grafikler = {}
+                    for _, g_satir in df_sonuc.head(grafik_sayisi).iterrows():
+                        g_sembol = f"{g_satir.get('Hisse')}.IS"
+                        if g_sembol in toplu_veri:
+                            _, g_df = hisse_analiz_et(
+                                g_sembol, toplu_veri[g_sembol], temel_veriler,
+                                filtre_uygula=False, ayarlar=ayarlar_sozluk, tekil_mod=False,
+                                endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
+                            )
+                            if g_df is not None:
+                                secili_grafikler[g_sembol] = g_df.tail(180).copy()
+
                     st.session_state["tarama_son_df"] = df_sonuc
-                    st.session_state["tarama_son_grafikler"] = grafikler
+                    st.session_state["tarama_son_grafikler"] = secili_grafikler
                     st.session_state["tarama_son_toplam"] = len(toplu_veri)
                     st.session_state["tarama_son_vade"] = vade_secimi
+                    gc.collect()
                 else:
                     st.session_state.pop("tarama_son_df", None)
+                    st.session_state.pop("tarama_son_grafikler", None)
+                    gc.collect()
                     st.warning("Günlük grafikte aday bulunsa da canlı fiyat ve gün içi onay şartlarını tam sağlayan hisse şu an bulunmuyor.")
             else:
                 st.session_state.pop("tarama_son_df", None)
+                st.session_state.pop("tarama_son_grafikler", None)
+                gc.collect()
                 st.warning(f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) veya RSI aralığını esnetip tekrar deneyin.")
 
     if "tarama_son_df" in st.session_state and not st.session_state["tarama_son_df"].empty:
