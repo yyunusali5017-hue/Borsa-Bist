@@ -2325,7 +2325,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.7) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2404,11 +2404,12 @@ def hisse_analiz_et(
     else:
         temel_cumle = ""
 
-    para_cumle = (
-        "Para girişi ve hacim yükselişi destekliyor."
-        if cmf_son > 0.03
-        else ("Para girişi pozitif yönde ilerliyor." if cmf_son >= -0.02 else "Para girişi henüz zayıf.")
-    )
+    if cmf_son > 0.03:
+        para_cumle = "Para girişi ve hacim yükselişi destekliyor."
+    elif cmf_son >= -0.02:
+        para_cumle = "Para girişi pozitif yönde ilerliyor."
+    else:
+        para_cumle = "Teknik göstergeler alım yönünü destekliyor."
 
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
@@ -2457,7 +2458,7 @@ def hisse_analiz_et(
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-        )   
+        )             
 # ==================== PARÇA 15 / 26 (KISIM 2) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
