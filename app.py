@@ -2325,7 +2325,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.7) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.8) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2358,17 +2358,19 @@ def hisse_analiz_et(
 
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
-        referans_ust = max(ema9, aktif_vwap)
+        referans_ust = max(ema9, aktif_vwap, kapanis)
         if st_son_yon == 1 and st_son_deger <= kapanis * 1.06:
             referans_ust = max(referans_ust, st_son_deger)
-        kontrol_esik_fiyat = round(referans_ust * 1.005, 2)
+        kontrol_esik_fiyat = round(referans_ust * 1.015, 2)
     elif vade == "Orta Vade":
-        referans_ust = ema21
+        referans_ust = max(ema21, kapanis)
         if st_son_yon == 1 and st_son_deger <= kapanis * 1.08:
             referans_ust = max(referans_ust, st_son_deger)
-        kontrol_esik_fiyat = round(referans_ust * 1.008, 2)
+        kontrol_esik_fiyat = round(referans_ust * 1.018, 2)
     else:
-        kontrol_esik_fiyat = round(max(sma50, sma200 if not np.isnan(sma200) else sma50) * 1.01, 2)
+        kontrol_esik_fiyat = round(
+            max(sma50, sma200 if not np.isnan(sma200) else sma50, kapanis) * 1.02, 2
+        )
 
     en_yakin_direnc = min(
         [d for d in (piv_r1, fib_tepe) if d > kapanis],
@@ -2441,11 +2443,17 @@ def hisse_analiz_et(
             f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
             f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
         )
-    elif rsi >= 75 or mfi >= 82 or willr_son >= -8.0:
+    elif rsi >= 78 or (mfi >= 85 and ilk_dirence_geldi):
         karar = "🔴 DİRENCE DAYANDI / ŞİŞTİ — SATILABİLİR"
         ozet = (
-            f"Yükseliş aşırı doygunluğa ulaştı, elinde varsa kâr almak için satılabilir. "
+            f"Yükseliş aşırı doygunluğa ulaştı ve direnç bölgesine gelindi, elinde varsa kâr alınabilir. "
             f"Yeni alım için {al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
+        )
+    elif (rsi >= 72 or willr_son >= -8.0) and not ilk_dirence_geldi:
+        karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — BEKLE"
+        ozet = (
+            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana hedef ({hedef_1} ₺) henüz görülmedi. "
+            f"Yeni alım için {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
         )
     elif yanlis_kirilim_riski and al_onay >= 5:
         karar = "🟡 DİRENÇ ZORLANIYOR — BEKLE"
@@ -2458,8 +2466,8 @@ def hisse_analiz_et(
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-        )             
-# ==================== PARÇA 15 / 26 (KISIM 2) ====================
+        )
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v4.8) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2534,7 +2542,7 @@ def hisse_analiz_et(
         "BÖLÜNME", "AŞAĞI KIRILIM", "SATILABİLİR", "UYGUN DEĞİL",
         "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
     )
-    bekleme_etiketleri = ("BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ")
+    bekleme_etiketleri = ("BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI")
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -2574,7 +2582,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v4.7) ====================
+  # ==================== PARÇA 16 / 26 (GÜNCEL v4.7) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
