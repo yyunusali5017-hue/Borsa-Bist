@@ -3109,7 +3109,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (GÜNCEL v4.5) ====================
+# ==================== PARÇA 18 / 26 (GÜNCEL) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -3197,7 +3197,17 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                     f"<b>📋 İşlem Planı:</b> {satis_plani}</div>"
                 )
 
-            al_bolge_goster = al_bolge if "₺" in str(al_bolge) else f"{al_bolge} ₺"
+            al_bolge_metin = str(al_bolge)
+            if "Tekrar Kontrol" in al_bolge_metin or al_bolge_metin == "Alım Uygun Değil":
+                bolge_baslik = "İzleme Eşiği"
+                al_bolge_goster = al_bolge_metin
+            elif ("ALINABİLİR" in sinyal or "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal) and "SATILABİLİR" not in sinyal:
+                bolge_baslik = "Al Bölgesi"
+                al_bolge_goster = al_bolge_metin if "₺" in al_bolge_metin else f"{al_bolge_metin} ₺"
+            else:
+                bolge_baslik = "Destek İzleme"
+                al_bolge_goster = al_bolge_metin if "₺" in al_bolge_metin else f"{al_bolge_metin} ₺"
+
             kart_html = (
                 f"<div style='background-color:#1a202c;border-left:4px solid {kenar_renk};"
                 f"padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
@@ -3207,7 +3217,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                 f"{yorum}</div>"
                 f"{plan_html}"
                 f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
-                f"<b>Al Bölgesi:</b> {al_bolge_goster} • <b>Stop:</b> {stop_f} ₺ • "
+                f"<b>{bolge_baslik}:</b> {al_bolge_goster} • <b>Stop:</b> {stop_f} ₺ • "
                 f"<b>Hedef 1:</b> {h1_f} ₺{fk_metin}</div>"
                 f"</div>"
             )
@@ -3999,7 +4009,7 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2 - FİNAL v4.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get('Robot Özeti')
                 st.success(
@@ -4095,11 +4105,11 @@ with sekme2:
                 sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
 
                 if al_bolge_deger == "Alım Uygun Değil" or "Tekrar Kontrol" in str(al_bolge_deger):
-                    c1.error(f"🔴 **Al Bölgesi:** {al_bolge_deger}")
+                    c1.error(f"🚫 **Alım Yok** | {al_bolge_deger}")
                 elif ("ALINABİLİR" in sinyal_durum or "DİREKT AL" in sinyal_durum or "GÜÇLÜ AL" in sinyal_durum) and "SATILABİLİR" not in sinyal_durum:
                     c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
                 else:
-                    c1.warning(f"🟡 **Al Bölgesi (İzle):** {al_bolge_deger} ₺")
+                    c1.warning(f"🟡 **Destek İzleme Bölgesi:** {al_bolge_deger} ₺")
 
                 c2.warning(
                     "🎯 **Hedef 1:** "
@@ -4169,7 +4179,7 @@ with sekme2:
                     "seçilen vade için yeterli geçmiş bulunamadı. "
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
-                )                                                                            
+                )
 # ==================== PARÇA 23 / 26 (GÜNCEL) ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
