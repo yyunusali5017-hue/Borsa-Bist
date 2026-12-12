@@ -41,7 +41,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     if yuzde > 0:
         renk = "#00e676"
@@ -80,10 +79,9 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     </div>
     """, unsafe_allow_html=True)
 
-
 def sinyal_karti_goster(baslik, sinyal_metin):
     metin = str(sinyal_metin or "-")
-    if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin:
+    if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin and "TEMKİNLİ" not in metin:
         renk = "#00e676"
         arka = "rgba(0, 230, 118, 0.14)"
     elif "AŞAĞI KIRILIM" in metin or "STOP" in metin or "UYGUN DEĞİL" in metin or "SATILABİLİR" in metin or "KAR AL" in metin:
@@ -105,7 +103,6 @@ def sinyal_karti_goster(baslik, sinyal_metin):
         </div>
     </div>
     """, unsafe_allow_html=True)
-
 
 def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     """Seçilen hisseyi mevcut fiyat, önerilen lot ve stop-loss ile portfoy_kayit.csv dosyasına ekler."""
@@ -2974,7 +2971,6 @@ def tablo_sutun_sirala(df):
     diger = [c for c in df_kopya.columns if c not in mevcut]
     return df_kopya[mevcut + diger]
 
-
 def tablo_sade_gorunum_al(df):
     """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve kısa yorum sütunlarını bırakır."""
     if df is None or df.empty:
@@ -2993,7 +2989,6 @@ def tablo_sade_gorunum_al(df):
             lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
         )
     return df_sade
-
 
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
     """27 indikatör ve bilanço analizini karmaşık sayılara boğmadan sade Türkçe özet olarak gösterir."""
@@ -3014,7 +3009,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             h1_f = satir.get("Hedef 1", "-")
             fk_val = satir.get("F/K")
 
-            if ("ALINABİLİR" in sinyal or "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal) and "SATILABİLİR" not in sinyal:
+            if ("ALINABİLİR" in sinyal or "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal) and "SATILABİLİR" not in sinyal and "TEMKİNLİ" not in sinyal:
                 kenar_renk = "#00e676"
             elif "AŞAĞI KIRILIM" in sinyal or "UYGUN DEĞİL" in sinyal or "SATILABİLİR" in sinyal or "STOP" in sinyal:
                 kenar_renk = "#ff5252"
@@ -3050,7 +3045,6 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             )
             st.markdown(kart_html, unsafe_allow_html=True)
 
-
 def tablo_stil_uygula(df, *args, **kwargs):
     """Mobilde kaydırma titremesini önlemek için Styler yerine temiz sayısal DataFrame döndürür."""
     df_temiz = tablo_sutun_sirala(df.copy())
@@ -3072,7 +3066,7 @@ def tablo_stil_uygula(df, *args, **kwargs):
                 df_temiz[tek_hane], errors="coerce"
             ).round(1)
 
-    return df_temiz  
+    return df_temiz
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
@@ -3478,6 +3472,40 @@ with sekme1:
                         if fk_mevcut is not None and abs(float(fk_mevcut) - canli_f) < 0.05:
                             satir_dict["F/K"] = None
 
+                        canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
+                        if tr_onc and tr_onc > 0:
+                            canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
+                            satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
+                            satir_dict["Günlük (%)"] = canli_getiri
+
+                        stop_deger = float(satir_dict.get("Stop-Loss", 0))
+                        stop_kirildi = stop_deger > 0 and canli_f <= stop_deger
+                        sert_dusus = canli_getiri <= -3.0 and vade_secimi != "Uzun Vade"
+
+                        if not piyasa_rontgeni:
+                            if stop_kirildi:
+                                return None
+                            if vade_secimi == "Günlük Al-Sat" and (canli_getiri < -1.2 or canli_getiri >= 8.5):
+                                return None
+                            if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
+                                return None
+
+                        if stop_kirildi or sert_dusus:
+                            satir_dict["Karar / Sinyal"] = (
+                                "🛑 AŞAĞI KIRILIM BAŞLADI — SATILABİLİR"
+                                if stop_kirildi
+                                else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL"
+                            )
+                            satir_dict["Önerilen Lot"] = 0
+                            satir_dict["Al Bölgesi"] = f"Tekrar Kontrol: {round(stop_deger * 1.02, 2)} ₺ Üstü"
+                            satir_dict["Kademeli Satış Planı"] = "Uygun Değil (Canlı fiyatta stop veya sert düşüş oluştu)"
+                            satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.50))
+                            satir_dict["Robot Özeti"] = (
+                                f"Canlı seansta fiyat {canli_f} ₺ seviyesine gerileyerek stop-loss ({stop_deger} ₺) sınırını bozdu, "
+                                f"yeni alım için uygun değil."
+                            )
+                            return satir_dict
+
                         h1_eski = float(satir_dict.get("Hedef 1", 0))
                         h2_eski = float(satir_dict.get("Hedef 2", 0))
                         if h1_eski > 0 and canli_f >= h1_eski:
@@ -3492,21 +3520,6 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-
-                        if tr_onc and tr_onc > 0:
-                            canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
-                            satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
-                            satir_dict["Günlük (%)"] = canli_getiri
-
-                            if not piyasa_rontgeni:
-                                if vade_secimi == "Günlük Al-Sat" and (canli_getiri < -1.2 or canli_getiri >= 8.5):
-                                    return None
-                                if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
-                                    return None
-
-                        stop_deger = float(satir_dict.get("Stop-Loss", 0))
-                        if not piyasa_rontgeni and stop_deger > 0 and float(tr_son) <= stop_deger:
-                            return None
 
                     if vade_secimi == "Günlük Al-Sat" and "AŞAĞI KIRILIM" not in str(satir_dict.get("Karar / Sinyal", "")):
                         (
@@ -3534,7 +3547,7 @@ with sekme1:
                                 f"Günlük görünüm pozitif ancak saatlik ve 15 dakikalık grafiklerde teyit henüz gelmedi, bekle. "
                                 f"Fiyat {al_b} ₺ desteğine gevşediğinde tekrar kontrol et."
                             )
-                    return satir_dict
+                    return satir_dict                         
 # ==================== PARÇA 21 / 26 (KISIM 2B) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
