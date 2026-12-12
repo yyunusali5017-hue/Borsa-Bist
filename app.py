@@ -3043,17 +3043,18 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.add_hline(y=0, line_dash="dash", line_color="#718096", opacity=0.7)
     fig.update_layout(
         title=dict(
-            text="⚖️ Son 60 İşlem Günü Normalize Getiri Karşılaştırması (%0 Baz)",
+            text="⚖️ Son 60 Gün Normalize Getiri<br><sup>(%0 Baz Noktası Karşılaştırması)</sup>",
             x=0.01,
-            font=dict(color="white", size=13)
+            y=0.93,
+            font=dict(color="white", size=11)
         ),
         template="plotly_dark",
         paper_bgcolor="#121212",
         plot_bgcolor="#1e1e1e",
-        height=480,
+        height=490,
         hovermode="x unified",
         dragmode="pan",
-        margin=dict(l=10, r=10, t=60, b=80),
+        margin=dict(l=10, r=10, t=85, b=85),
         legend=dict(
             orientation="h",
             yanchor="top",
