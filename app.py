@@ -1957,7 +1957,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2034,7 +2034,6 @@ def hisse_analiz_et(
     borc_ozsermaye = None
     gelir_buyume = None
     nakit_akisi_pozitif = None
-    bilanco_eksik = (fk is None and pddd is None)
 
     if tekil_mod:
         detay_temel = detayli_temel_analiz_getir(temiz)
@@ -2046,10 +2045,15 @@ def hisse_analiz_et(
         borc_ozsermaye = detay_temel.get("borc_ozsermaye")
         gelir_buyume = detay_temel.get("gelir_buyume")
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
-        bilanco_eksik = detay_temel.get("bilanco_eksik", True)
 
     if fk is not None and (abs(fk - kapanis) < 0.05 or fk > 250):
         fk = None
+
+    dolu_oran_sayisi = sum(
+        1 for deger in (fk, pddd, roe, borc_ozsermaye)
+        if deger is not None
+    )
+    bilanco_eksik = dolu_oran_sayisi < 1
 
     if bilanco_eksik:
         bilanco_durum = "⚠️ Veri Eksik"
@@ -2325,7 +2329,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v5.1 ERKEN YAKALAMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2479,7 +2483,8 @@ def hisse_analiz_et(
         karar = "🟡 DİRENÇ ZORLANIYOR — BEKLE"
         ozet = (
             f"Fiyat direnci deniyor ama hacim yetersiz, tuzak olabilir. "
-            f"{round(en_yakin_direnc * 1.005, 2)} ₺ üzerinde kalıcı olursa tekrar kontrol et."
+            f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kalıcı olursa veya "
+            f"{hedef_1} ₺ direnci aşılırsa tekrar kontrol et."
         )
     elif testere_piyasa_riski and al_onay >= 5 and not patlama_var:
         karar = "🟡 YATAY SEYİR — BEKLE"
@@ -2836,7 +2841,7 @@ def hisse_analiz_et(
             )
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 ====================
+# ==================== PARÇA 17 / 26 (GÜNCEL) ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
         df_plot = haftalik_mumlara_donustur(df).tail(60).copy()
@@ -2960,17 +2965,23 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     fig.add_hline(
         y=h1, line_dash="dash", line_color="#69f0ae",
         annotation_text=f"Hedef 1: {h1} ₺",
-        annotation_position="top left", row=1, col=1
+        annotation_position="top right",
+        annotation_font=dict(size=10, color="#69f0ae"),
+        row=1, col=1
     )
     fig.add_hline(
         y=h2, line_dash="dash", line_color="#00b0ff",
         annotation_text=f"Hedef 2: {h2} ₺",
-        annotation_position="top left", row=1, col=1
+        annotation_position="top right",
+        annotation_font=dict(size=10, color="#00b0ff"),
+        row=1, col=1
     )
     fig.add_hline(
         y=sl, line_dash="dot", line_color="#ff9800",
-        annotation_text=f"Stop-Loss: {sl} ₺",
-        annotation_position="bottom left", row=1, col=1
+        annotation_text=f"Stop: {sl} ₺",
+        annotation_position="bottom right",
+        annotation_font=dict(size=10, color="#ff9800"),
+        row=1, col=1
     )
 
     hacim_renkler = [
@@ -4519,7 +4530,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v4.4) ====================
+ # ==================== PARÇA 25 / 26 (GÜNCEL) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -4670,6 +4681,36 @@ with sekme4:
                             f"**{kod}**: Trend zayıfladı ve aşağı kırılım sinyali oluştu "
                             f"(Stop: {teknik_stop} ₺)."
                         )
+                    elif hedef_sat > 0 and fiyat >= hedef_sat:
+                        alarm_durumu = "🎯 HEDEF SATIŞA ULAŞTI!"
+                        alarmlar.append(
+                            f"**{kod}**: Fiyat ({fiyat} ₺), "
+                            f"hedef satış ({hedef_sat} ₺) seviyesine ulaştı!"
+                        )
+                    elif fiyat >= teknik_hedef1:
+                        alarm_durumu = "💰 HEDEF 1 GÖRÜLDÜ"
+                        alarmlar.append(
+                            f"**{kod}**: Fiyat ({fiyat} ₺), "
+                            f"teknik Hedef 1 ({teknik_hedef1} ₺) seviyesine ulaştı!"
+                        )
+
+                    takip_listesi.append({
+                        "Hisse": kod,
+                        "Karar / Sinyal": sinyal,
+                        "Güncel Fiyat": fiyat,
+                        "Önceki Fiyat": onceki_f,
+                        "Günlük (%)": gunluk_yuzde,
+                        "Alarm Durumu": alarm_durumu,
+                        "Lot": int(lot),
+                        "Maliyet": maliyet,
+                        "Kâr/Zarar (₺)": round(kz_tl, 2),
+                        "Kâr/Zarar (%)": round(kz_yuzde, 2),
+                        "Stop-Loss": etkin_stop,
+                        "İz Süren Stop": iz_stop,
+                        "Hedef 1": hedef_sat if hedef_sat > 0 else teknik_hedef1,
+                        "Hedef 2": bilgi.get("Hedef 2"),
+                        "Robot Özeti": bilgi.get("Robot Özeti")
+                    })                   
 # ==================== PARÇA 26 / 26 (KISIM 2 - GÜNCEL v4.4) ====================
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
