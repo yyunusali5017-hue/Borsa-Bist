@@ -3147,9 +3147,9 @@ def tablo_stil_uygula(df, *args, **kwargs):
 # ==================== PARÇA 19 / 26 ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width=34, pinned=True),
-        "Hisse": st.column_config.TextColumn("Hisse", width=62, pinned=True),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=290),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=36),
+        "Hisse": st.column_config.TextColumn("Hisse", width=66),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=260),
         "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=80),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
         "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=80),
@@ -3516,10 +3516,10 @@ with sekme1:
                         sonuclar.append(satir_bilgi)
                 except Exception:
                     pass   
-# ==================== PARÇA 21 / 26 (KISIM 2A) ====================
+ # ==================== PARÇA 21 / 26 (KISIM 2A) ====================
             if sonuclar:
-                on_eleme_limiti = max(maks_aday_sayisi * 2, 30)
-                yarim_kota = max(15, on_eleme_limiti // 2)
+                on_eleme_limiti = max(maks_aday_sayisi + 6, 16)
+                yarim_kota = max(8, on_eleme_limiti // 2)
 
                 df_tum_adaylar = pd.DataFrame(sonuclar)
                 df_tum_adaylar["_oncelik"] = df_tum_adaylar["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
@@ -3592,7 +3592,6 @@ with sekme1:
                             )
                             return satir_dict
 
-                        # Canlı fiyata göre Al Bölgesi senkronizasyonu
                         mevcut_al = str(satir_dict.get("Al Bölgesi", ""))
                         if " - " in mevcut_al and stop_deger > 0 and canli_f > stop_deger:
                             try:
@@ -3647,10 +3646,11 @@ with sekme1:
                                 f"Günlük görünüm pozitif ancak saatlik ve 15 dakikalık grafiklerde teyit henüz gelmedi, bekle. "
                                 f"Fiyat {al_b} ₺ desteğine gevşediğinde tekrar kontrol et."
                             )
-                    return satir_dict                                             
+                    return satir_dict
+
 # ==================== PARÇA 21 / 26 (KISIM 2B) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
-                with ThreadPoolExecutor(max_workers=4) as havuz:
+                with ThreadPoolExecutor(max_workers=8) as havuz:
                     ham_sonuclar = list(havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi))
 
                 guncel_sonuclar = [s for s in ham_sonuclar if s is not None]
