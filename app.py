@@ -4027,10 +4027,24 @@ with sekme2:
 # ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get('Robot Özeti')
-                st.success(
-                    f"**{temiz_tek}** ({tek_vade}) — "
-                    f"{ozet_txt}"
-                )
+                sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
+                ust_mesaj = f"**{temiz_tek}** ({tek_vade}) — {ozet_txt}"
+
+                if (
+                    "AŞAĞI KIRILIM" in sinyal_durum
+                    or "UYGUN DEĞİL" in sinyal_durum
+                    or "SATILABİLİR" in sinyal_durum
+                    or "STOP" in sinyal_durum
+                    or "SERT DÜŞÜŞ" in sinyal_durum
+                ):
+                    st.error(f"❌ {ust_mesaj}")
+                elif (
+                    ("ALINABİLİR" in sinyal_durum or "DİREKT AL" in sinyal_durum or "GÜÇLÜ AL" in sinyal_durum)
+                    and "TEMKİNLİ" not in sinyal_durum
+                ):
+                    st.success(f"✅ {ust_mesaj}")
+                else:
+                    st.warning(f"⚠️ {ust_mesaj}")
 
                 if kisisel_maliyet > 0:
                     g_fiyat = float(bilgi.get("Güncel Fiyat") or 0)
@@ -4117,7 +4131,6 @@ with sekme2:
 
                 c1, c2, c3, c4 = st.columns(4)
                 al_bolge_deger = bilgi.get('Al Bölgesi', '')
-                sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
 
                 if al_bolge_deger == "Alım Uygun Değil" or "Tekrar Kontrol" in str(al_bolge_deger):
                     c1.error(f"🚫 **Alım Yok** | {al_bolge_deger}")
@@ -4135,11 +4148,16 @@ with sekme2:
                     "🚀 **Hedef 2:** "
                     f"{bilgi.get('Hedef 2')} ₺"
                 )
-                c4.success(
-                    "📊 **Sektör & Uyumsuzluk:** "
-                    f"{bilgi.get('Sektör Gücü (%)')} | "
-                    f"{bilgi.get('Uyumsuzluk')}"
-                )
+
+                sektor_str = str(bilgi.get('Sektör Gücü (%)', ''))
+                uyum_str = str(bilgi.get('Uyumsuzluk', ''))
+                c4_metin = f"📊 **Sektör & Uyumsuzluk:** {sektor_str} | {uyum_str}"
+                if "Negatif Uyumsuzluk" in uyum_str or (": -" in sektor_str and "Pozitif Uyumsuzluk" not in uyum_str):
+                    c4.error(c4_metin)
+                elif ": -" in sektor_str or "Veri Yok" in sektor_str:
+                    c4.warning(c4_metin)
+                else:
+                    c4.success(c4_metin)
 
                 kap_haberler = son_kap_haberleri_getir(temiz_tek, adet=5)
                 with st.expander(f"📰 {temiz_tek} — Son KAP Haber & Bildirim Başlıkları", expanded=True):
@@ -4194,7 +4212,7 @@ with sekme2:
                     "seçilen vade için yeterli geçmiş bulunamadı. "
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
-                )
+                )                    
 # ==================== PARÇA 23 / 26 (GÜNCEL) ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
