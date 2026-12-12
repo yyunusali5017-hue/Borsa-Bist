@@ -1066,7 +1066,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=5):
     """Hissenin son KAP bildirim başlıklarını borsapy üzerinden güvenli şekilde çeker."""
@@ -1117,7 +1117,7 @@ def kap_haber_analiz_et(temiz_kod):
     negatif_kelimeler = (
         "tedbir", "brüt takas", "kredili işlem", "sermaye azaltımı",
         "zarar", "dava", "icra", "fesih", "idari para cezası",
-        "durdurma", "iflas", "konkordato"
+        "durdurma", "iflas", "konkordato", "işlem yasağı", "devre kesici"
     )
 
     bulunan_poz = []
@@ -2316,7 +2316,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1) ====================
+ # ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2347,10 +2347,17 @@ def hisse_analiz_et(
         and (cmf_son > 0.0)
     )
 
+    st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
-        kontrol_esik_fiyat = round(max(ema9, aktif_vwap, float(df["ST"].iat[-1])) * 1.005, 2)
+        referans_ust = max(ema9, aktif_vwap)
+        if st_son_yon == 1 and st_son_deger <= kapanis * 1.06:
+            referans_ust = max(referans_ust, st_son_deger)
+        kontrol_esik_fiyat = round(referans_ust * 1.005, 2)
     elif vade == "Orta Vade":
-        kontrol_esik_fiyat = round(max(ema21, float(df["ST"].iat[-1])) * 1.008, 2)
+        referans_ust = ema21
+        if st_son_yon == 1 and st_son_deger <= kapanis * 1.08:
+            referans_ust = max(referans_ust, st_son_deger)
+        kontrol_esik_fiyat = round(referans_ust * 1.008, 2)
     else:
         kontrol_esik_fiyat = round(max(sma50, sma200 if not np.isnan(sma200) else sma50) * 1.01, 2)
 
@@ -2441,7 +2448,7 @@ def hisse_analiz_et(
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-        )
+        )   
 # ==================== PARÇA 15 / 26 (KISIM 2) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
@@ -3023,7 +3030,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 ====================
+# ==================== PARÇA 18 / 26 (GÜNCEL v4.5) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -3111,6 +3118,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                     f"<b>📋 İşlem Planı:</b> {satis_plani}</div>"
                 )
 
+            al_bolge_goster = al_bolge if "₺" in str(al_bolge) else f"{al_bolge} ₺"
             kart_html = (
                 f"<div style='background-color:#1a202c;border-left:4px solid {kenar_renk};"
                 f"padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
@@ -3120,7 +3128,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                 f"{yorum}</div>"
                 f"{plan_html}"
                 f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
-                f"<b>Al Bölgesi:</b> {al_bolge} ₺ • <b>Stop:</b> {stop_f} ₺ • "
+                f"<b>Al Bölgesi:</b> {al_bolge_goster} • <b>Stop:</b> {stop_f} ₺ • "
                 f"<b>Hedef 1:</b> {h1_f} ₺{fk_metin}</div>"
                 f"</div>"
             )
@@ -3909,7 +3917,7 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
- # ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL v4.4) ====================
+ # ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL v4.5) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get('Robot Özeti')
                 st.success(
@@ -3953,20 +3961,22 @@ with sekme2:
                 if satis_plani_tek and satis_plani_tek != "Pozisyon Önerilmiyor":
                     st.info(f"📋 **Kademeli Satış Planı:** {satis_plani_tek}")
 
-                if st.button(
-                    f"➕ {temiz_tek} Hissesini Önerilen Lot ({max(1, int(bilgi.get('Önerilen Lot') or 1))} Lot) ile Portföye Ekle",
-                    use_container_width=True,
-                    key=f"tekil_portfoy_ekle_{temiz_tek}"
-                ):
-                    ekle_msg = portfoye_hizli_ekle(
-                        temiz_tek,
-                        bilgi.get("Güncel Fiyat"),
-                        bilgi.get("Önerilen Lot"),
-                        bilgi.get("Hedef 1"),
-                        bilgi.get("Stop-Loss")
-                    )
-                    st.toast(ekle_msg)
-                    st.success(ekle_msg)
+                onerilen_lot_sayi = int(bilgi.get("Önerilen Lot") or 0)
+                if onerilen_lot_sayi > 0:
+                    if st.button(
+                        f"➕ {temiz_tek} Hissesini Önerilen Lot ({onerilen_lot_sayi} Lot) ile Portföye Ekle",
+                        use_container_width=True,
+                        key=f"tekil_portfoy_ekle_{temiz_tek}"
+                    ):
+                        ekle_msg = portfoye_hizli_ekle(
+                            temiz_tek,
+                            bilgi.get("Güncel Fiyat"),
+                            onerilen_lot_sayi,
+                            bilgi.get("Hedef 1"),
+                            bilgi.get("Stop-Loss")
+                        )
+                        st.toast(ekle_msg)
+                        st.success(ekle_msg)
 
                 m1, m2, m3, m4, m5, m6 = st.columns(6)
                 with m1:
@@ -4076,7 +4086,7 @@ with sekme2:
                     "seçilen vade için yeterli geçmiş bulunamadı. "
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
-                )                                           
+                )                                                                               
 # ==================== PARÇA 23 / 26 (GÜNCEL) ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
