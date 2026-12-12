@@ -3037,7 +3037,12 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     )
     fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
-    fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
+    fig.update_xaxes(
+        type="category",
+        nticks=6,
+        gridcolor="#2d3748",
+        range=[-0.5, len(son_60) + 2.5]
+    )
     return fig
 
 
