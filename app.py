@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v4.3",
+    page_title="Ünalın BIST Robotu Pro v4.5",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v4.3 (Erken Yakalama & Sade Yorum)")
+st.title("📈 Ünalın BIST Robotu Pro v4.5 (Erken Yakalama & Sade Yorum)")
 
 st.markdown("""
 <style>
@@ -3917,7 +3917,7 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
- # ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL v4.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2 - FİNAL v4.5) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get('Robot Özeti')
                 st.success(
@@ -4078,7 +4078,8 @@ with sekme2:
                         haftalik_mod=tek_haftalik_grafik
                     ),
                     use_container_width=True,
-                    config={"scrollZoom": True, "displayModeBar": True}
+                    config={"scrollZoom": True, "displayModeBar": True},
+                    key=f"tekil_ana_grafik_{temiz_tek}"
                 )
             else:
                 st.error(
@@ -4086,7 +4087,7 @@ with sekme2:
                     "seçilen vade için yeterli geçmiş bulunamadı. "
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
-                )                                                                               
+                )                                                                            
 # ==================== PARÇA 23 / 26 (GÜNCEL) ====================
 with sekme3:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
