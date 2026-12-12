@@ -2325,7 +2325,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.8) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.9) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2362,15 +2362,21 @@ def hisse_analiz_et(
         if st_son_yon == 1 and st_son_deger <= kapanis * 1.06:
             referans_ust = max(referans_ust, st_son_deger)
         kontrol_esik_fiyat = round(referans_ust * 1.015, 2)
+        min_hedef_marj = 1.025
     elif vade == "Orta Vade":
         referans_ust = max(ema21, kapanis)
         if st_son_yon == 1 and st_son_deger <= kapanis * 1.08:
             referans_ust = max(referans_ust, st_son_deger)
         kontrol_esik_fiyat = round(referans_ust * 1.018, 2)
+        min_hedef_marj = 1.040
     else:
         kontrol_esik_fiyat = round(
             max(sma50, sma200 if not np.isnan(sma200) else sma50, kapanis) * 1.02, 2
         )
+        min_hedef_marj = 1.060
+
+    if hedef_1 > 0 and (kontrol_esik_fiyat * min_hedef_marj) >= hedef_1:
+        kontrol_esik_fiyat = round(hedef_1 * 1.005, 2)
 
     en_yakin_direnc = min(
         [d for d in (piv_r1, fib_tepe) if d > kapanis],
@@ -2466,7 +2472,7 @@ def hisse_analiz_et(
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-        )
+        )        
 # ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v4.8) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
