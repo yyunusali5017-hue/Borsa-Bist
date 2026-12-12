@@ -576,7 +576,7 @@ def hesapla_aroon(yuksek, dusuk, periyot=25):
         lambda x: float(np.argmin(x[::-1])) / periyot * 100.0, raw=True
     )
     return (100.0 - aroon_up), (100.0 - aroon_down)
-# ==================== PARÇA 5 / 26 ====================
+# ==================== PARÇA 5 / 26 (GÜNCEL v4.6) ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
 ):
@@ -672,12 +672,15 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
 def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
     """
     Son 20 barda fiyat ve RSI/MFI arasındaki Pozitif (Boğa) veya Negatif (Ayı)
-    uyumsuzluğu tespit eder.
+    uyumsuzluğu tespit eder. Negatif uyumsuzluk yalnızca güncel fiyat zirveye
+    yakınsa tetiklenir; destek bölgesindeki hissede yanlış alarm üretmez.
     """
     if len(kapanis) < pencere + 5:
         return "Yok"
     try:
         yarim = pencere // 2
+        son_fiyat = float(kapanis.iloc[-1])
+
         eski_dip_f = float(dusuk.iloc[-pencere:-yarim].min())
         yeni_dip_f = float(dusuk.iloc[-yarim:].min())
         eski_dip_rsi = float(rsi_seri.iloc[-pencere:-yarim].min())
@@ -687,6 +690,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
 
         pozitif_uyum = (
             (yeni_dip_f <= eski_dip_f * 1.005)
+            and (son_fiyat <= yeni_dip_f * 1.06)
             and (
                 (yeni_dip_rsi > eski_dip_rsi + 3.0)
                 or (yeni_dip_mfi > eski_dip_mfi + 4.0)
@@ -701,7 +705,8 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
         yeni_tepe_mfi = float(mfi_seri.iloc[-yarim:].max())
 
         negatif_uyum = (
-            (yeni_tepe_f >= eski_tepe_f * 0.995)
+            (yeni_tepe_f > eski_tepe_f * 1.002)
+            and (son_fiyat >= yeni_tepe_f * 0.96)
             and (
                 (yeni_tepe_rsi < eski_tepe_rsi - 3.0)
                 or (yeni_tepe_mfi < eski_tepe_mfi - 4.0)
@@ -714,7 +719,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
             return "🔴 Negatif Uyumsuzluk"
     except Exception:
         pass
-    return "Yok"
+    return "Yok"    
 # ==================== PARÇA 6 / 26 ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
@@ -2082,7 +2087,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 ====================
+# ==================== PARÇA 14 / 26 (GÜNCEL v4.6) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2250,14 +2255,14 @@ def hisse_analiz_et(
         zirve_kirildi = kapanis >= (fib_tepe * 0.98)
         if zirve_kirildi:
             h1_orta = (
-                fib_ext_1272
+                min(fib_ext_1272, kapanis + atr * 2.60)
                 if fib_ext_1272 > kapanis
                 else (kapanis + atr * 2.30)
             )
             h2_orta = (
-                fib_ext_1618
+                min(fib_ext_1618, h1_orta + atr * 2.20)
                 if fib_ext_1618 > h1_orta
-                else (kapanis + atr * 3.50)
+                else (h1_orta + atr * 1.80)
             )
         else:
             h1_orta = (
@@ -2265,7 +2270,11 @@ def hisse_analiz_et(
                 if (kapanis < fib_tepe <= kapanis + atr * 2.8)
                 else (kapanis + atr * 2.20)
             )
-            h2_orta = max(fib_ext_1272, bbu, kapanis + (atr * 3.40))
+            h2_orta = min(
+                max(fib_ext_1272, bbu, kapanis + (atr * 3.40)),
+                h1_orta + (atr * 2.40),
+                kapanis * 1.28
+            )
 
         if adx_son < 22:
             h1_orta = min(h1_orta, max(bbu, kapanis + atr * 1.85))
@@ -2285,8 +2294,8 @@ def hisse_analiz_et(
         al_ust = round(max(al_alt + (atr * 0.50), kapanis + (atr * 0.6)), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.01, 2)
-        hedef_1 = round(max(fib_ext_1272, kapanis + (atr * 3.6)), 2)
-        hedef_2 = round(max(fib_ext_1618, bbu * 1.05, hedef_1 + (atr * 1.5)), 2)
+        hedef_1 = round(min(max(fib_ext_1272, kapanis + (atr * 3.6)), kapanis * 1.35), 2)
+        hedef_2 = round(min(max(fib_ext_1618, bbu * 1.05, hedef_1 + (atr * 1.5)), kapanis * 1.55), 2)
 
     if kapanis > stop_loss:
         iz_suren_stop = round(max(iz_suren_stop, stop_loss + (atr * 0.25)), 2)
@@ -2316,7 +2325,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
- # ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2564,7 +2573,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v4.6) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -2773,7 +2782,21 @@ def hisse_analiz_et(
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
         sonuc_dict["Robot Özeti"] = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
 
-    return sonuc_dict, df
+    if "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"]) and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2:
+        yarim_lot = max(1, int(sonuc_dict["Önerilen Lot"]) // 2)
+        sonuc_dict["Önerilen Lot"] = yarim_lot
+        if yarim_lot >= 2:
+            lh1 = yarim_lot // 2
+            lh2 = yarim_lot - lh1
+            sonuc_dict["Kademeli Satış Planı"] = (
+                f"Temkinli (%50 Lot) — H1 ({hedef_1}₺): {lh1} Lot Sat | Kalan {lh2} Lot İz Süren Stopla H2 ({hedef_2}₺)"
+            )
+        else:
+            sonuc_dict["Kademeli Satış Planı"] = (
+                f"Temkinli (%50 Lot) — 1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
+            )
+
+    return sonuc_dict, df    
 # ==================== PARÇA 17 / 26 ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if haftalik_mod and df is not None and len(df) >= 35:
