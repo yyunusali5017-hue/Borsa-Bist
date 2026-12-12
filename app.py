@@ -3321,9 +3321,9 @@ with sekme1:
                 key="tarama_trend_chk"
             )
             sadece_al_bolgesi = st.checkbox(
-                "🟢 Sadece 'DİREKT AL' Sinyalleri",
+                "🟢 Sadece 'ALINABİLİR' Sinyalleri",
                 value=False,
-                help="Yalnızca yukarı kırılımı onaylanmış net alım sinyallerini gösterir.",
+                help="Yalnızca yukarı kırılımı ve trendi onaylanmış net alım sinyallerini gösterir.",
                 key="tarama_guclu_al_chk"
             )
         with f2:
@@ -3422,7 +3422,7 @@ with sekme1:
         'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }              
+    }
 # ==================== PARÇA 21 / 26 (KISIM 1) ====================
     @st.cache_data(ttl=300, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
@@ -3459,9 +3459,9 @@ with sekme1:
 
     def _sinyal_oncelik_puani(sinyal_metin):
         metin = str(sinyal_metin or "")
-        if "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
+        if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin and "TEMKİNLİ" not in metin:
             return 5
-        if "TEMKİNLİ AL" in metin:
+        if "TEMKİNLİ" in metin:
             return 4
         if "İLK DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
             return 3
@@ -3511,12 +3511,15 @@ with sekme1:
                     )
                     if satir_bilgi is not None:
                         sinyal_kontrol = str(satir_bilgi.get("Karar / Sinyal", ""))
-                        if sadece_al_bolgesi and ("DİREKT AL" not in sinyal_kontrol and "GÜÇLÜ AL" not in sinyal_kontrol):
+                        if sadece_al_bolgesi and (
+                            ("ALINABİLİR" not in sinyal_kontrol and "DİREKT AL" not in sinyal_kontrol and "GÜÇLÜ AL" not in sinyal_kontrol)
+                            or "SATILABİLİR" in sinyal_kontrol
+                        ):
                             continue
                         sonuclar.append(satir_bilgi)
                 except Exception:
-                    pass   
- # ==================== PARÇA 21 / 26 (KISIM 2A) ====================
+                    pass
+# ==================== PARÇA 21 / 26 (KISIM 2A) ====================
             if sonuclar:
                 on_eleme_limiti = max(maks_aday_sayisi + 6, 16)
                 yarim_kota = max(8, on_eleme_limiti // 2)
