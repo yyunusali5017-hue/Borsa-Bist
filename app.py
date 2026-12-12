@@ -2662,6 +2662,14 @@ def hisse_analiz_et(
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
 
+    kap_skor_etki = 0
+    kap_not = ""
+    if tekil_mod:
+        kap_skor_etki, kap_not, _ = kap_haber_analiz_et(temiz)
+        skor = max(skor + kap_skor_etki, 0)
+        if kap_not:
+            ozet += f" | {kap_not}"
+
     if endeks_degisim <= -2.5:
         skor = max(skor - 14, 0)
     elif endeks_degisim <= -1.5:
@@ -2737,16 +2745,19 @@ def hisse_analiz_et(
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
     sonuc_dict.update(kontrol)
 
-    # Dengeli Kontrol Zekâsı Kalkanı: Gerçek para çıkışı (<-0.05) veya tedbir riski varsa uyarır
-    if kontrol["Kontrol Zekası Puanı"] < 48 or vbts_tedbir_suphesi or cmf_son < -0.05:
-        if kontrol["Kontrol Zekası Puanı"] < 40:
+    if kontrol["Kontrol Zekası Puanı"] < 48 or vbts_tedbir_suphesi or cmf_son < -0.05 or kap_skor_etki < 0:
+        if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
-        if "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]):
-            neden_etiket = "Tedbir / Kontrol Uyarılı" if vbts_tedbir_suphesi else ("Para Çıkışı Var" if cmf_son < -0.05 else "Kontrol Uyarılı")
+        if ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
+            neden_etiket = (
+                "KAP Riskli Haber" if kap_skor_etki < 0
+                else ("Tedbir / Kontrol Uyarılı" if vbts_tedbir_suphesi
+                      else ("Para Çıkışı Var" if cmf_son < -0.05 else "Kontrol Uyarılı"))
+            )
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             sonuc_dict["Robot Özeti"] += " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
 
-    if "Negatif Uyumsuzluk" in uyumsuzluk_durum and ("DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])):
+    if "Negatif Uyumsuzluk" in uyumsuzluk_durum and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
 
     return sonuc_dict, df
@@ -2941,7 +2952,71 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748")
     fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=6, gridcolor="#2d3748")
-    return fig   
+    return fig
+
+
+def kiyaslama_grafik_ciz(kiyas_grafikler):
+    """Kıyaslanan hisselerin son 60 günlük performanslarını %0 baz noktasından normalize ederek karşılaştırır."""
+    fig = go.Figure()
+    renk_paleti = ["#00e676", "#00b0ff", "#ffab00", "#e040fb", "#ff5252", "#64ffda"]
+
+    for idx, (sembol, df_h) in enumerate(kiyas_grafikler.items()):
+        if df_h is None or df_h.empty or "Close" not in df_h.columns:
+            continue
+        son_60 = df_h.tail(60).copy()
+        kapanislar = pd.to_numeric(son_60["Close"], errors="coerce").dropna()
+        if len(kapanislar) < 2:
+            continue
+
+        baz_fiyat = float(kapanislar.iloc[0])
+        if baz_fiyat <= 0:
+            continue
+
+        norm_getiri = ((kapanislar - baz_fiyat) / baz_fiyat) * 100.0
+        tarih_etiket = (
+            kapanislar.index.strftime("%d.%m.%Y")
+            if isinstance(kapanislar.index, pd.DatetimeIndex)
+            else kapanislar.index.astype(str)
+        )
+        temiz_ad = sembol.replace(".IS", "")
+        son_getiri = float(norm_getiri.iloc[-1])
+
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=norm_getiri.round(2),
+                mode="lines",
+                name=f"{temiz_ad} (%{son_getiri:+.2f})",
+                line=dict(color=renk_paleti[idx % len(renk_paleti)], width=2.2)
+            )
+        )
+
+    fig.add_hline(y=0, line_dash="dash", line_color="#718096", opacity=0.7)
+    fig.update_layout(
+        title=dict(
+            text="⚖️ Son 60 İşlem Günü Normalize Getiri Karşılaştırması (%0 Baz)",
+            x=0.01,
+            font=dict(color="white", size=13)
+        ),
+        template="plotly_dark",
+        paper_bgcolor="#121212",
+        plot_bgcolor="#1e1e1e",
+        height=480,
+        hovermode="x unified",
+        dragmode="pan",
+        margin=dict(l=10, r=10, t=60, b=80),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.16,
+            xanchor="left",
+            x=0,
+            font=dict(size=10)
+        )
+    )
+    fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
+    fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
+    return fig
 # ==================== PARÇA 18 / 26 ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
