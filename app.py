@@ -4045,7 +4045,7 @@ with sekme1:
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
- # ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.0) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.0) ====================
                     gercek_sektor = sektor_endeks_kodu_bul(kod_h, dinamik_sorgu=True)
                     if isinstance(sektor_degisim_haritasi, dict):
                         sek_deg = sektor_degisim_haritasi.get(gercek_sektor)
