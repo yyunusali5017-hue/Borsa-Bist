@@ -3568,7 +3568,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }                
-# ==================== PARÇA 21 / 26 (KISIM 1 - HIZLI & KİLİTLENMESİZ v5.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM 1 - HIZLI v5.6) ====================
     @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -3578,14 +3578,18 @@ with sekme1:
             try:
                 veri = yf.download(
                     paket, period=periyot, group_by="ticker",
-                    auto_adjust=True, progress=False, threads=True, timeout=10
+                    auto_adjust=True, progress=False,
+                    threads=True, timeout=10
                 )
                 if veri is not None and not veri.empty:
                     for s in paket:
                         try:
                             if len(paket) == 1:
                                 d = veri.copy()
-                            elif isinstance(veri.columns, pd.MultiIndex) and s in veri.columns.get_level_values(0):
+                            elif (
+                                isinstance(veri.columns, pd.MultiIndex)
+                                and s in veri.columns.get_level_values(0)
+                            ):
                                 d = veri[s].copy()
                             else:
                                 d = None
@@ -3627,7 +3631,11 @@ with sekme1:
             or ("AŞAĞI KIRILIM" in sinyal)
         )
 
-    if st.button("🚀 Elit Piyasa Taramasını Başlat", use_container_width=True, key="tarama_baslat_btn"):
+    if st.button(
+        "🚀 Elit Piyasa Taramasını Başlat",
+        use_container_width=True,
+        key="tarama_baslat_btn"
+    ):
         import gc
         st.session_state.pop("tarama_son_df", None)
         st.session_state.pop("tarama_son_grafikler", None)
@@ -3636,16 +3644,19 @@ with sekme1:
         durum_kutusu = st.status("🚀 Tarama başlatıldı...", expanded=True)
         with durum_kutusu:
             hisseler_tum, temel_veriler = liste_getir()
-            hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
-            st.write(f"📡 **{len(hisseler)}** hisse için piyasa verileri çekiliyor (1Y optimize paket)...")
+            hisseler = (
+                sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
+                if sadece_bist100 else hisseler_tum
+            )
+            st.write(f"📡 **{len(hisseler)}** hisse için piyasa verileri çekiliyor...")
             toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), "1y")
 
             if not toplu_veri:
                 durum_kutusu.update(label="⚠️ Veri sağlayıcı yanıt vermedi", state="error")
-                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Lütfen 10 saniye sonra tekrar deneyin.")
+                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. 10 saniye sonra tekrar deneyin.")
                 st.stop()
 
-            st.write(f"⚙️ **{len(toplu_veri)}** hisse 27 indikatör ve tuzak filtresinden geçiriliyor...")
+            st.write(f"⚙️ **{len(toplu_veri)}** hisse 27 indikatör ve filtreden geçiriliyor...")
             ilerleme = st.progress(0)
 
             ema21_ustu_sayac = 0
@@ -3662,7 +3673,9 @@ with sekme1:
                 try:
                     if len(df_hisse) >= 21:
                         son_kap = float(df_hisse["Close"].iat[-1])
-                        ema21_val = float(df_hisse["Close"].ewm(span=21, adjust=False).mean().iat[-1])
+                        ema21_val = float(
+                            df_hisse["Close"].ewm(span=21, adjust=False).mean().iat[-1]
+                        )
                         gecerli_piyasa_sayac += 1
                         if son_kap > ema21_val:
                             ema21_ustu_sayac += 1
@@ -3673,7 +3686,9 @@ with sekme1:
                     satir_bilgi, _ = hisse_analiz_et(
                         sembol, df_hisse, temel_veriler,
                         filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False,
-                        endeks_degisim=xu_degisim, sektor_degisimleri=sektor_degisim_haritasi, api_url=harici_api_url
+                        endeks_degisim=xu_degisim,
+                        sektor_degisimleri=sektor_degisim_haritasi,
+                        api_url=harici_api_url
                     )
                     if satir_bilgi is not None:
                         sinyal_kontrol = str(satir_bilgi.get("Karar / Sinyal", ""))
@@ -3684,8 +3699,12 @@ with sekme1:
                     pass
 
             if gecerli_piyasa_sayac > 0:
-                st.session_state["piyasa_genisligi_yuzde"] = round((ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1)
-                st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
+                st.session_state["piyasa_genisligi_yuzde"] = round(
+                    (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
+                )
+                st.session_state["piyasa_genisligi_detay"] = (
+                    f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
+                )
 # ==================== PARÇA 21 / 26 (KISIM 2A - GÜNCEL v5.6) ====================
             if sonuclar:
                 on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
