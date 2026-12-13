@@ -1100,7 +1100,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.0) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.1) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=5):
     """Hissenin son KAP bildirim başlıklarını borsapy üzerinden güvenli şekilde çeker."""
@@ -1136,7 +1136,6 @@ def son_kap_haberleri_getir(temiz_kod, adet=5):
         pass
     return haberler
 
-
 def kap_haber_analiz_et(temiz_kod):
     """KAP başlıklarındaki kritik kelimeleri ve olumlu istisna kalıplarını tarayarak skor üretir."""
     haberler = son_kap_haberleri_getir(temiz_kod, adet=5)
@@ -1150,12 +1149,13 @@ def kap_haber_analiz_et(temiz_kod):
     )
     olumlu_istisnalar = (
         "dava lehimize", "davanın reddi", "dava reddedildi", "zarardan kâra",
-        "zararın azalması", "tedbir sona erdi", "tedbir kaldırıldı"
+        "zararın azalması", "tedbir sona erdi", "tedbir kaldırıldı",
+        "devre kesici uygulaması", "sürekli işleme ara"
     )
     negatif_kelimeler = (
         "tedbir", "brüt takas", "kredili işlem", "sermaye azaltımı",
         "zarar", "dava", "icra", "fesih", "idari para cezası",
-        "durdurma", "iflas", "konkordato", "işlem yasağı", "devre kesici"
+        "durdurma", "iflas", "konkordato", "işlem yasağı"
     )
 
     bulunan_poz = []
@@ -1187,7 +1187,6 @@ def kap_haber_analiz_et(temiz_kod):
         not_parcalari.append(f"🚨 KAP Riskli Bildirim ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
-
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod):
@@ -1283,7 +1282,7 @@ def detayli_temel_analiz_getir(temiz_kod):
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc  
+    return sonuc
 # ==================== PARÇA 8 / 26 (KISIM 2) ====================
 @st.cache_data(ttl=21600, show_spinner=False)
 def liste_getir():
