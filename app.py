@@ -3922,7 +3922,7 @@ with sekme1:
                                 f"teyit henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
                             )
                     return satir_dict
-# ==================== PARÇA 21 / 26 (KISIM B2 - HIZLI v5.7) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - DÜZELTİLMİŞ v5.8) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
                     ham_sonuclar = list(
@@ -4005,7 +4005,8 @@ with sekme1:
                     "aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) "
                     "veya RSI aralığını esnetip tekrar deneyin."
                 )
-                    st.caption(
+
+    st.caption(
         "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı olasılığı değildir. "
         "Canlı seans verileri geçici olabilir; işlem kararı öncesi kapanış teyidi gerekir."
     )
