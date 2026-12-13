@@ -1636,7 +1636,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc   
-# ==================== PARÇA 10 / 26 (GÜNCEL v5.2) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v5.5) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1682,6 +1682,21 @@ def hisse_analiz_et(
 
     gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
     df = df.dropna(subset=gerekli).sort_index().copy()
+
+    # Yeni Halka Arz / Kısa Geçmişli Hisse Koruması (Tekil ve Kıyaslama Modu İçin)
+    halka_arz_uyari_notu = ""
+    if tekil_mod and len(df) < min_bar and len(df) >= 35:
+        eski_vade = vade
+        if len(df) >= 120:
+            vade = "Orta Vade"
+        else:
+            vade = "Günlük Al-Sat"
+        min_bar = 35
+        halka_arz_uyari_notu = (
+            f"ℹ️ Yeni halka arz / kısa geçmiş ({len(df)} işlem günü) nedeniyle "
+            f"'{eski_vade}' yerine otomatik olarak **{vade}** kriterleriyle analiz edildi."
+        )
+
     if len(df) < min_bar:
         return None, None
 
@@ -2636,7 +2651,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v5.2) ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v5.5) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -2754,6 +2769,8 @@ def hisse_analiz_et(
         skor = max(skor + kap_skor_etki, 0)
         if kap_not:
             ozet += f" | {kap_not}"
+        if halka_arz_uyari_notu:
+            ozet += f" | {halka_arz_uyari_notu}"
 
     if endeks_degisim <= -2.5:
         skor = max(skor - 14, 0)
