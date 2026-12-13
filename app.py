@@ -1858,7 +1858,6 @@ def hisse_analiz_et(
     else:
         hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
 
-    # Hızlı Ön Eleme: Uygun olmayan ve erken kırılım eşiğini aşmış hisseleri eler
     if filtre_uygula and not ayarlar.get('piyasa_rontgeni', False):
         if bolunme_temettu_suphesi:
             return None, None
@@ -3820,7 +3819,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v6.0) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - ERKEN KIRILIM v6.2) ====================
             if sonuclar:
                 on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
                 yarim_kota = max(5, on_eleme_limiti // 2)
@@ -3885,7 +3884,7 @@ with sekme1:
                                 return None
                             if (
                                 vade_secimi == "Günlük Al-Sat"
-                                and (canli_getiri < -1.2 or canli_getiri >= 8.5)
+                                and (canli_getiri < -0.5 or canli_getiri > max_gunluk_getiri)
                             ):
                                 return None
                             if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
@@ -3918,6 +3917,35 @@ with sekme1:
                             try:
                                 parcalar = [float(p.strip()) for p in mevcut_al.split("-")]
                                 if len(parcalar) == 2 and (
+                                    parcalar[0] > canli_f or parcalar[1] > canli_f * 1.01
+                                ):
+                                    yeni_alt = round(
+                                        max(stop_deger * 1.015, canli_f * 0.985), 2
+                                    )
+                                    yeni_ust = round(canli_f, 2)
+                                    if yeni_ust <= yeni_alt:
+                                        yeni_alt = round(
+                                            max(stop_deger * 1.005, canli_f * 0.99), 2
+                                        )
+                                    satir_dict["Al Bölgesi"] = f"{yeni_alt} - {yeni_ust}"
+                            except Exception:
+                                pass
+
+                        h1_eski = float(satir_dict.get("Hedef 1", 0))
+                        h2_eski = float(satir_dict.get("Hedef 2", 0))
+                        if h1_eski > 0 and canli_f >= h1_eski:
+                            yeni_h1 = round(canli_f * 1.035, 2)
+                            yeni_h2 = round(max(h2_eski, canli_f * 1.065), 2)
+                            satir_dict["Hedef 1"] = yeni_h1
+                            satir_dict["Hedef 2"] = yeni_h2
+                            lot_m = int(satir_dict.get("Önerilen Lot", 0))
+                            if lot_m >= 2:
+                                l1 = lot_m // 2
+                                l2 = lot_m - l1
+                                satir_dict["Kademeli Satış Planı"] = (
+                                    f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
+                                    f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
+                                )
 # ==================== PARÇA 21 / 26 (KISIM B1-1 - ERKEN KIRILIM v6.2) ====================
             if sonuclar:
                 on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
