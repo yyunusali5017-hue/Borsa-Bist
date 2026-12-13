@@ -446,7 +446,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
     except Exception:
         pass
     return None        
-# ==================== PARÇA 4 / 26 (GÜNCEL v4.4) ====================
+# ==================== PARÇA 4 / 26 (HIZLI VEKTÖREL v5.7) ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
     kazanc = fark.clip(lower=0)
@@ -535,10 +535,10 @@ def hesapla_vwap(yuksek, dusuk, kapanis, hacim, periyot=20):
 
 
 def hesapla_seans_vwap(df_intra, periyot="15m"):
-    """15m veride kümülatif seans VWAP, 1h veride saat kaymasını önleyen 7 barlık hareketli VWAP hesaplar."""
     if periyot == "1h":
         return hesapla_vwap(
-            df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 7
+            df_intra["High"], df_intra["Low"],
+            df_intra["Close"], df_intra["Volume"], 7
         )
     tipik = (df_intra["High"] + df_intra["Low"] + df_intra["Close"]) / 3
     tp_hacim = tipik * df_intra["Volume"]
@@ -548,12 +548,12 @@ def hesapla_seans_vwap(df_intra, periyot="15m"):
         kum_vol = df_intra["Volume"].groupby(gun_grup).cumsum().replace(0, 1e-9)
         return kum_tp / kum_vol
     return hesapla_vwap(
-        df_intra["High"], df_intra["Low"], df_intra["Close"], df_intra["Volume"], 20
+        df_intra["High"], df_intra["Low"],
+        df_intra["Close"], df_intra["Volume"], 20
     )
 
 
 def hesapla_choppiness(yuksek, dusuk, kapanis, periyot=14):
-    """Choppiness Index (CHOP): >61.8 yatay/testere piyasa, <38.2 güçlü trend."""
     tr1 = yuksek - dusuk
     tr2 = (yuksek - kapanis.shift(1)).abs()
     tr3 = (dusuk - kapanis.shift(1)).abs()
@@ -567,7 +567,6 @@ def hesapla_choppiness(yuksek, dusuk, kapanis, periyot=14):
 
 
 def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
-    """Williams %R: -80 altı aşırı satım / erken dip bölgesi, -20 üstü aşırı alım."""
     en_yuksek = yuksek.rolling(window=periyot).max()
     en_dusuk = dusuk.rolling(window=periyot).min()
     payda = (en_yuksek - en_dusuk).replace(0, 1e-9)
@@ -575,14 +574,22 @@ def hesapla_williams_r(yuksek, dusuk, kapanis, periyot=14):
 
 
 def hesapla_aroon(yuksek, dusuk, periyot=25):
-    """Aroon Up & Down: En yeni tepe/dip 100, eski tepe/dip 0 olacak şekilde hesaplanır."""
-    aroon_up = yuksek.rolling(window=periyot + 1).apply(
-        lambda x: float(np.argmax(x[::-1])) / periyot * 100.0, raw=True
+    """Vektörel hızlı Aroon Up & Down hesaplaması."""
+    y_arr = yuksek.to_numpy(dtype=float)
+    d_arr = dusuk.to_numpy(dtype=float)
+    n = len(y_arr)
+    up_arr = np.full(n, np.nan)
+    down_arr = np.full(n, np.nan)
+    if n > periyot:
+        from numpy.lib.stride_tricks import sliding_window_view
+        y_win = sliding_window_view(y_arr, periyot + 1)
+        d_win = sliding_window_view(d_arr, periyot + 1)
+        up_arr[periyot:] = (np.argmax(y_win, axis=1) / periyot) * 100.0
+        down_arr[periyot:] = (np.argmin(d_win, axis=1) / periyot) * 100.0
+    return (
+        pd.Series(up_arr, index=yuksek.index),
+        pd.Series(down_arr, index=dusuk.index)
     )
-    aroon_down = dusuk.rolling(window=periyot + 1).apply(
-        lambda x: float(np.argmin(x[::-1])) / periyot * 100.0, raw=True
-    )
-    return (100.0 - aroon_up), (100.0 - aroon_down)
 # ==================== PARÇA 5 / 26 (GÜNCEL v4.6) ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
@@ -1895,7 +1902,7 @@ def hisse_analiz_et(
         AROON_DOWN=aroon_down_seri,
         IZ_STOP=iz_stop_seri
     )
-# ==================== PARÇA 12 / 26 ====================
+# ==================== PARÇA 12 / 26 (HIZLANDIRILMIŞ v5.7) ====================
     rsi = float(df.get("RSI").iat[-1])
     ema9 = float(df.get("EMA9").iat[-1])
     ema21 = float(df.get("EMA21").iat[-1])
@@ -1910,14 +1917,31 @@ def hisse_analiz_et(
     st_son_yon = int(df.get("ST_YON").iat[-1])
     iz_suren_stop = round(float(df.get("IZ_STOP").iat[-1]), 2)
 
-    chop_son = float(df.get("CHOP").iat[-1]) if pd.notna(df.get("CHOP").iat[-1]) else 50.0
-    willr_son = float(df.get("WILLR").iat[-1]) if pd.notna(df.get("WILLR").iat[-1]) else -50.0
-    willr_onceki = float(df.get("WILLR").iat[-2]) if pd.notna(df.get("WILLR").iat[-2]) else willr_son
-    aroon_up = float(df.get("AROON_UP").iat[-1]) if pd.notna(df.get("AROON_UP").iat[-1]) else 50.0
-    aroon_down = float(df.get("AROON_DOWN").iat[-1]) if pd.notna(df.get("AROON_DOWN").iat[-1]) else 50.0
+    chop_son = (
+        float(df.get("CHOP").iat[-1])
+        if pd.notna(df.get("CHOP").iat[-1]) else 50.0
+    )
+    willr_son = (
+        float(df.get("WILLR").iat[-1])
+        if pd.notna(df.get("WILLR").iat[-1]) else -50.0
+    )
+    willr_onceki = (
+        float(df.get("WILLR").iat[-2])
+        if pd.notna(df.get("WILLR").iat[-2]) else willr_son
+    )
+    aroon_up = (
+        float(df.get("AROON_UP").iat[-1])
+        if pd.notna(df.get("AROON_UP").iat[-1]) else 50.0
+    )
+    aroon_down = (
+        float(df.get("AROON_DOWN").iat[-1])
+        if pd.notna(df.get("AROON_DOWN").iat[-1]) else 50.0
+    )
 
     testere_piyasa_riski = bool(chop_son >= 61.8 and adx_son < 22)
-    willr_erken_dip = bool(willr_onceki <= -80.0 and willr_son > -80.0 and kapanis > acilis)
+    willr_erken_dip = bool(
+        willr_onceki <= -80.0 and willr_son > -80.0 and kapanis > acilis
+    )
     aroon_taze_trend = bool(aroon_up >= 70.0 and aroon_down <= 35.0)
 
     ichi_a_seri = df.get("ICHI_A").dropna()
@@ -1934,13 +1958,15 @@ def hisse_analiz_et(
     sqz_mom_son = float(df.get("SQZ_MOM").iat[-1])
     psar_pozitif = kapanis > float(df.get("PSAR").iat[-1])
 
-    # Pozitif / Negatif Uyumsuzluk (Divergence) Tespiti
     uyumsuzluk_durum = hesapla_uyumsuzluk(
         df.get("Close"), df.get("Low"), df.get("High"),
         df.get("RSI"), df.get("MFI"), pencere=20
     )
 
-    st_yeni_al = (st_son_yon == 1) and (int(df["ST_YON"].iloc[-4:-1].min()) == -1)
+    st_yeni_al = (
+        (st_son_yon == 1)
+        and (int(df["ST_YON"].iloc[-4:-1].min()) == -1)
+    )
     zirve_20_kirilim = kapanis > float(df["Close"].iloc[-21:-1].max())
     taze_kirilim = (
         st_yeni_al
@@ -1949,12 +1975,12 @@ def hisse_analiz_et(
         or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
     )
 
-    # Tamamlanmış Haftalık Mum (1W) Onayı — Hız optimizasyonu: sadece Orta/Uzun vade veya Tekil modda çalışır
     haftalik_veri_var = False
     haftalik_onay = False
-    haftalik_rsi = 50.0
-    haftalik_st_pozitif = False
-    if vade != "Günlük Al-Sat" or tekil_mod:
+    haftalik_rsi = rsi
+    haftalik_st_pozitif = (st_son_yon == 1)
+
+    if tekil_mod:
         try:
             df_haftalik_ham = haftalik_mumlara_donustur(df)
             df_haftalik = tamamlanmis_haftalik_mum_al(df_haftalik_ham)
@@ -1967,12 +1993,21 @@ def hisse_analiz_et(
                     df_haftalik["High"], df_haftalik["Low"], h_kap
                 )
                 haftalik_st_pozitif = int(h_st_yon.iat[-1]) == 1
-                haftalik_onay = (float(h_kap.iat[-1]) > h_ema21) and haftalik_st_pozitif
+                haftalik_onay = (
+                    (float(h_kap.iat[-1]) > h_ema21) and haftalik_st_pozitif
+                )
         except Exception:
             haftalik_veri_var = False
             haftalik_onay = False
+    else:
+        haftalik_veri_var = len(df) >= 105
+        haftalik_onay = bool(
+            (kapanis > sma50)
+            and (ema21 > sma50 * 0.99)
+            and (st_son_yon == 1)
+        )
+        haftalik_st_pozitif = bool(kapanis > sma50 and st_son_yon == 1)
 
-    # Günlük Al-Sat için 15 Dakikalık + 1 Saatlik + Seans VWAP Onayı
     gun_ici_onay = False
     gun_ici_veri_tam = False
     onay_1h = False
@@ -3568,7 +3603,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }                
-# ==================== PARÇA 21 / 26 (KISIM 1 - HIZLI v5.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - HIZLI v5.7) ====================
     @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -3705,7 +3740,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM 2A - GÜNCEL v5.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - HIZLI v5.7) ====================
             if sonuclar:
                 on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
                 yarim_kota = max(5, on_eleme_limiti // 2)
@@ -3870,7 +3905,7 @@ with sekme1:
                                 f"teyit henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
                             )
                     return satir_dict
-# ==================== PARÇA 21 / 26 (KISIM 2B - GÜNCEL v5.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - HIZLI v5.7) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 with ThreadPoolExecutor(max_workers=4) as havuz:
                     ham_sonuclar = list(
@@ -3952,7 +3987,7 @@ with sekme1:
                     f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan "
                     "aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) "
                     "veya RSI aralığını esnetip tekrar deneyin."
-                )                
+                )
 # ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v5.3) ====================
 with sekme2:
     st.subheader(
