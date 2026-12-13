@@ -3315,7 +3315,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 (GÜNCEL v5.3) ====================
+# ==================== PARÇA 20 / 26 (GÜNCEL v5.4) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -3369,19 +3369,20 @@ hisse_secenekleri = sorted([h.replace(".IS", "") for h in tum_hisseler_raw])
 
 xu_fiyat, xu_degisim, xu_trend, xu_durum = endeks_durumu_getir(harici_api_url)
 sektor_degisim_haritasi = sektor_endeksleri_ozet_getir(harici_api_url)
-xbank_deg = sektor_degisim_haritasi.get("XBANK", 0.0)
-xutek_deg = sektor_degisim_haritasi.get("XUTEK", 0.0)
-xumal_deg = sektor_degisim_haritasi.get("XUMAL", 0.0)
-xuhiz_deg = sektor_degisim_haritasi.get("XUHIZ", 0.0)
-xusin_deg = sektor_degisim_haritasi.get("XUSIN", 0.0)
+
+def _sektor_metin_hazirla(kod, ad):
+    val = sektor_degisim_haritasi.get(kod)
+    if val is None or not np.isfinite(float(val)):
+        return f" | {ad} ({kod}): Veri Yok"
+    return f" | {ad} ({kod}): %{float(val):+.2f}"
 
 if xu_fiyat > 0:
     sektor_bilgi_txt = (
-        f" | Banka (XBANK): %{xbank_deg:+.2f}"
-        f" | Tekno (XUTEK): %{xutek_deg:+.2f}"
-        f" | Mali/GYO (XUMAL): %{xumal_deg:+.2f}"
-        f" | Hizmet (XUHIZ): %{xuhiz_deg:+.2f}"
-        f" | Sınai (XUSIN): %{xusin_deg:+.2f}"
+        _sektor_metin_hazirla("XBANK", "Banka")
+        + _sektor_metin_hazirla("XUTEK", "Tekno")
+        + _sektor_metin_hazirla("XUMAL", "Mali/GYO")
+        + _sektor_metin_hazirla("XUHIZ", "Hizmet")
+        + _sektor_metin_hazirla("XUSIN", "Sınai")
     )
     if xu_degisim <= -1.5:
         st.error(
@@ -3549,7 +3550,7 @@ with sekme1:
         'sadece_yuksek_karne': sadece_yuksek_karne,
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
-    }
+    }                
 # ==================== PARÇA 21 / 26 (KISIM 1 - GÜNCEL v5.2) ====================
     @st.cache_data(ttl=300, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
@@ -4602,7 +4603,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
- # ==================== PARÇA 25 / 26 (GÜNCEL) ====================
+# ==================== PARÇA 25 / 26 (GÜNCEL v5.4) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -4625,8 +4626,11 @@ with sekme4:
         temiz_kayit.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_kayit
 
+        # Canlı oto-yenilemede hız için ağır KAP/Bilanço sorgularını atla; manuel tıklamada tam çalıştır
+        detayli_sorgu_aktif = bool(portfoy_tara)
+
         with st.spinner(
-            f"{len(temiz_kayit)} portföy hissesi bilanço ve gün içi verilerle analiz ediliyor..."
+            f"{len(temiz_kayit)} portföy hissesi güncel fiyat ve göstergelerle kontrol ediliyor..."
         ):
             _, temel_veriler = liste_getir()
             takip_listesi = list()
@@ -4655,6 +4659,11 @@ with sekme4:
                 if veri is None or veri.empty:
                     veri = sembol_verisi_indir(kod, period=portfoy_periyot)
 
+                tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(
+                    kod, harici_api_url
+                )
+                canli_f = float(tr_son) if (tr_son and tr_son > 0) else 0.0
+
                 bilgi, _ = hisse_analiz_et(
                     sembol_tam, veri, temel_veriler,
                     filtre_uygula=False,
@@ -4663,7 +4672,8 @@ with sekme4:
                         'toplam_sermaye': toplam_sermaye_input,
                         'risk_yuzde': risk_yuzde_input
                     },
-                    tekil_mod=True,
+                    tekil_mod=detayli_sorgu_aktif,
+                    manuel_fiyat=canli_f,
                     endeks_degisim=xu_degisim,
                     sektor_degisimleri=sektor_degisim_haritasi,
                     api_url=harici_api_url
@@ -4671,9 +4681,6 @@ with sekme4:
                 if bilgi is None:
                     return None
 
-                tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(
-                    kod, harici_api_url
-                )
                 if tr_son and tr_son > 0:
                     bilgi["Güncel Fiyat"] = round(float(tr_son), 2)
                     if tr_onc and tr_onc > 0:
@@ -4782,7 +4789,7 @@ with sekme4:
                         "Hedef 1": hedef_sat if hedef_sat > 0 else teknik_hedef1,
                         "Hedef 2": bilgi.get("Hedef 2"),
                         "Robot Özeti": bilgi.get("Robot Özeti")
-                    })                   
+                    })
 # ==================== PARÇA 26 / 26 (KISIM 2 - GÜNCEL v5.2) ====================
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
