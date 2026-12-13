@@ -1,4 +1,4 @@
- # ==================== PARÇA 1 / 26 ====================
+# ==================== PARÇA 1 / 26 ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -27,7 +27,7 @@ st.set_page_config(
     page_title="Ünalın BIST Robotu Pro v5.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v5.3 (Veri Kalitesi, Erken Yakalama & Canlı Takip)")
+st.title("📈 Ünalın BIST Robotu Pro v5.3 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -234,7 +234,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None, 0.0
-# ==================== PARÇA 3 / 26 ====================
+# ==================== PARÇA 3 / 26 (GÜNCEL v5.3) ====================
 BANKA_HISSELERI = {
     "AKBNK", "GARAN", "ISCTR", "YKBNK", "HALKB",
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
@@ -308,16 +308,33 @@ def guncel_bist100_getir():
 
 BIST100_DERINLIKLI = guncel_bist100_getir()
 
+@st.cache_data(ttl=86400, show_spinner=False)
 def sektor_endeks_kodu_bul(temiz_kod):
-    """Hissenin ait olduğu ana sektör endeksini belirler (XBANK, XUTEK, XUMAL, XUHIZ veya XUSIN)."""
-    if temiz_kod in BANKA_HISSELERI:
+    """Hissenin ana sektör endeksini önce sabit listelerden, yoksa dinamik şirket bilgisinden bulur."""
+    kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
+    if kod in BANKA_HISSELERI:
         return "XBANK"
-    if temiz_kod in TEKNOLOJI_HISSELERI:
+    if kod in TEKNOLOJI_HISSELERI:
         return "XUTEK"
-    if temiz_kod in GYO_SIGORTA_HISSELERI:
+    if kod in GYO_SIGORTA_HISSELERI:
         return "XUMAL"
-    if temiz_kod in HIZMET_HOLDING_HISSELERI:
+    if kod in HIZMET_HOLDING_HISSELERI:
         return "XUHIZ"
+
+    try:
+        info = bp.Ticker(kod).info or {}
+        sektor_metin = f"{info.get('sector', '')} {info.get('industry', '')}".lower()
+        if any(k in sektor_metin for k in ("bank", "banka")):
+            return "XBANK"
+        if any(k in sektor_metin for k in ("tech", "software", "yazılım", "bilişim", "elektronik", "telekom")):
+            return "XUTEK"
+        if any(k in sektor_metin for k in ("real estate", "gyo", "insurance", "sigorta", "financial", "yatırım", "finans")):
+            return "XUMAL"
+        if any(k in sektor_metin for k in ("retail", "airline", "hava", "perakende", "holding", "turizm", "hizmet", "sağlık")):
+            return "XUHIZ"
+    except Exception:
+        pass
+
     return "XUSIN"
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -428,7 +445,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
                 return df_intra
     except Exception:
         pass
-    return None
+    return None        
 # ==================== PARÇA 4 / 26 (GÜNCEL v4.4) ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1061,7 +1078,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v4.5) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v5.3) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=5):
     """Hissenin son KAP bildirim başlıklarını borsapy üzerinden güvenli şekilde çeker."""
@@ -1099,7 +1116,7 @@ def son_kap_haberleri_getir(temiz_kod, adet=5):
 
 
 def kap_haber_analiz_et(temiz_kod):
-    """KAP başlıklarındaki kritik kelimeleri tarayarak skor etkisi ve özet not üretir."""
+    """KAP başlıklarındaki kritik kelimeleri ve olumlu istisna kalıplarını tarayarak skor üretir."""
     haberler = son_kap_haberleri_getir(temiz_kod, adet=5)
     if not haberler:
         return 0, "", []
@@ -1107,7 +1124,11 @@ def kap_haber_analiz_et(temiz_kod):
     pozitif_kelimeler = (
         "ihale", "sözleşme", "iş ilişkisi", "sipariş", "bedelsiz",
         "temettü", "geri alım", "yatırım teşvik", "kapasite artışı",
-        "anlaşma", "onaylandı", "kâr payı"
+        "anlaşma", "onaylandı", "kâr payı", "zarardan kâra", "dava lehimize"
+    )
+    olumlu_istisnalar = (
+        "dava lehimize", "davanın reddi", "dava reddedildi", "zarardan kâra",
+        "zararın azalması", "tedbir sona erdi", "tedbir kaldırıldı"
     )
     negatif_kelimeler = (
         "tedbir", "brüt takas", "kredili işlem", "sermaye azaltımı",
@@ -1123,9 +1144,12 @@ def kap_haber_analiz_et(temiz_kod):
         for pk in pozitif_kelimeler:
             if pk in metin_kucuk and pk not in bulunan_poz:
                 bulunan_poz.append(pk)
-        for nk in negatif_kelimeler:
-            if nk in metin_kucuk and nk not in bulunan_neg:
-                bulunan_neg.append(nk)
+
+        istisna_var = any(ist in metin_kucuk for ist in olumlu_istisnalar)
+        if not istisna_var:
+            for nk in negatif_kelimeler:
+                if nk in metin_kucuk and nk not in bulunan_neg:
+                    bulunan_neg.append(nk)
 
     skor_etki = 0
     not_parcalari = []
@@ -1146,8 +1170,8 @@ def kap_haber_analiz_et(temiz_kod):
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod):
     """
-    Orta ve Uzun Vade için ROE, Borç/Özsermaye, Satış Büyümesi,
-    Net Kâr Marjı ve Serbest Nakit Akışı verilerini çeker.
+    Orta ve Uzun Vade için borsapy ve Yahoo Finance kaynaklarını birleştirerek
+    ROE, Borç/Özsermaye, Satış Büyümesi ve Nakit Akışı verilerini çeker.
     """
     sonuc = {
         "fk": None,
@@ -1159,58 +1183,57 @@ def detayli_temel_analiz_getir(temiz_kod):
         "nakit_akisi_pozitif": None,
         "bilanco_eksik": True
     }
-    try:
-        t = bp.Ticker(temiz_kod)
-        info = t.info or {}
 
-        def _temiz_oran(val, yuzde_cevir=False):
-            try:
-                if val is None or pd.isna(val):
-                    return None
-                f = float(val)
-                if yuzde_cevir and abs(f) <= 5.0:
-                    f = f * 100.0
-                return round(f, 2)
-            except Exception:
+    def _temiz_oran(val, yuzde_cevir=False):
+        try:
+            if val is None or pd.isna(val):
                 return None
+            f = float(val)
+            if yuzde_cevir and abs(f) <= 5.0:
+                f = f * 100.0
+            return round(f, 2)
+        except Exception:
+            return None
 
-        sonuc["fk"] = _temiz_oran(
-            info.get("trailingPE")
-            or info.get("forwardPE")
-            or info.get("pe")
-        )
-        sonuc["pddd"] = _temiz_oran(
-            info.get("priceToBook") or info.get("pb")
-        )
-        sonuc["roe"] = _temiz_oran(
-            info.get("returnOnEquity") or info.get("roe"),
-            yuzde_cevir=True
-        )
-        sonuc["borc_ozsermaye"] = _temiz_oran(
-            info.get("debtToEquity")
-        )
-        sonuc["gelir_buyume"] = _temiz_oran(
-            info.get("revenueGrowth"), yuzde_cevir=True
-        )
-        sonuc["kar_marji"] = _temiz_oran(
-            info.get("profitMargins"), yuzde_cevir=True
-        )
-
-        fcf = (
-            info.get("freeCashflow")
-            or info.get("operatingCashflow")
-        )
-        if fcf is not None and not pd.isna(fcf):
-            sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
-
-        dolu_sayisi = sum(
-            1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
-            if sonuc[k] is not None
-        )
-        sonuc["bilanco_eksik"] = dolu_sayisi < 2
+    bilgi_sozlukleri = []
+    try:
+        bp_info = bp.Ticker(temiz_kod).info
+        if isinstance(bp_info, dict) and bp_info:
+            bilgi_sozlukleri.append(bp_info)
     except Exception:
         pass
-    return sonuc
+
+    try:
+        yf_info = yf.Ticker(f"{temiz_kod}.IS").info
+        if isinstance(yf_info, dict) and yf_info:
+            bilgi_sozlukleri.append(yf_info)
+    except Exception:
+        pass
+
+    for info in bilgi_sozlukleri:
+        if sonuc["fk"] is None:
+            sonuc["fk"] = _temiz_oran(info.get("trailingPE") or info.get("forwardPE") or info.get("pe"))
+        if sonuc["pddd"] is None:
+            sonuc["pddd"] = _temiz_oran(info.get("priceToBook") or info.get("pb"))
+        if sonuc["roe"] is None:
+            sonuc["roe"] = _temiz_oran(info.get("returnOnEquity") or info.get("roe"), yuzde_cevir=True)
+        if sonuc["borc_ozsermaye"] is None:
+            sonuc["borc_ozsermaye"] = _temiz_oran(info.get("debtToEquity"))
+        if sonuc["gelir_buyume"] is None:
+            sonuc["gelir_buyume"] = _temiz_oran(info.get("revenueGrowth"), yuzde_cevir=True)
+        if sonuc["kar_marji"] is None:
+            sonuc["kar_marji"] = _temiz_oran(info.get("profitMargins"), yuzde_cevir=True)
+        if sonuc["nakit_akisi_pozitif"] is None:
+            fcf = info.get("freeCashflow") or info.get("operatingCashflow")
+            if fcf is not None and not pd.isna(fcf):
+                sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
+
+    dolu_sayisi = sum(
+        1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
+        if sonuc[k] is not None
+    )
+    sonuc["bilanco_eksik"] = dolu_sayisi < 2
+    return sonuc       
 # ==================== PARÇA 8 / 26 (KISIM 2) ====================
 @st.cache_data(ttl=21600, show_spinner=False)
 def liste_getir():
@@ -3292,7 +3315,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 ====================
+# ==================== PARÇA 20 / 26 (GÜNCEL v5.3) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -3304,13 +3327,14 @@ with st.sidebar:
         use_container_width=True,
         key="sidebar_cache_temizle_btn"
     ):
+        st.session_state["canli_son_yenileme_ts"] = time.time()
         st.cache_data.clear()
         st.rerun()
 
     canli_seans_modu = st.toggle(
         "⏱️ Canlı Seans Modu (60 sn Oto-Yenile)",
         value=False,
-        help="Açık olduğunda Tekil Analiz ve Portföy ekranlarını her 60 saniyede bir otomatik günceller.",
+        help="Açık olduğunda aktif sorgulanan Tekil Analiz ve Portföy ekranlarını her 60 saniyede bir günceller.",
         key="sidebar_canli_seans_toggle"
     )
 
@@ -3911,7 +3935,7 @@ with sekme1:
                     config={"scrollZoom": True, "displayModeBar": True},
                     key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                 )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v4.4) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v5.3) ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -3972,7 +3996,7 @@ with sekme2:
         st.session_state["tekil_aktif_kod"] = tek_kod
 
     calisacak_tek_kod = (
-        tek_kod if (tek_buton or canli_seans_modu)
+        tek_kod if tek_buton
         else st.session_state.get("tekil_aktif_kod", "")
     )
 
@@ -4024,7 +4048,7 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL) ====================
+    # ==================== PARÇA 22 / 26 (KISIM 2 - GÜNCEL) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get('Robot Özeti')
                 sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
