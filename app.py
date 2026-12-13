@@ -234,7 +234,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None, 0.0
-# ==================== PARÇA 3 / 26 (GÜNCEL v5.3) ====================
+# ==================== PARÇA 3 / 26 (KİLİTLENMESİZ v5.9) ====================
 BANKA_HISSELERI = {
     "AKBNK", "GARAN", "ISCTR", "YKBNK", "HALKB",
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
@@ -309,8 +309,8 @@ def guncel_bist100_getir():
 BIST100_DERINLIKLI = guncel_bist100_getir()
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def sektor_endeks_kodu_bul(temiz_kod):
-    """Hissenin ana sektör endeksini önce sabit listelerden, yoksa dinamik şirket bilgisinden bulur."""
+def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False):
+    """Hissenin ana sektör endeksini hızlıca bulur; taramada interneti kilitlemez."""
     kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
     if kod in BANKA_HISSELERI:
         return "XBANK"
@@ -320,6 +320,9 @@ def sektor_endeks_kodu_bul(temiz_kod):
         return "XUMAL"
     if kod in HIZMET_HOLDING_HISSELERI:
         return "XUHIZ"
+
+    if not dinamik_sorgu:
+        return "XUSIN"
 
     try:
         info = bp.Ticker(kod).info or {}
@@ -445,7 +448,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
                 return df_intra
     except Exception:
         pass
-    return None        
+    return None
 # ==================== PARÇA 4 / 26 (HIZLI VEKTÖREL v5.7) ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1643,7 +1646,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc   
-# ==================== PARÇA 10 / 26 (HIZLI ÖN ELEMELİ v5.8) ====================
+# ==================== PARÇA 10 / 26 (HIZLI & KİLİTLENMESİZ v5.9) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1784,7 +1787,7 @@ def hisse_analiz_et(
         or (en_yuksek_gun == en_dusuk_gun and float(df["Volume"].iat[-1]) > 0)
     )
 
-    sektor_kodu = sektor_endeks_kodu_bul(temiz)
+    sektor_kodu = sektor_endeks_kodu_bul(temiz, dinamik_sorgu=tekil_mod)
     sektor_degisim = None
     if isinstance(sektor_degisimleri, dict):
         try:
