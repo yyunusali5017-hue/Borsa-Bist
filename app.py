@@ -1643,7 +1643,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc   
-# ==================== PARÇA 10 / 26 (GÜNCEL v5.5) ====================
+# ==================== PARÇA 10 / 26 (HIZLI ÖN ELEMELİ v5.8) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1677,7 +1677,10 @@ def hisse_analiz_et(
     min_bar = 205 if vade == "Uzun Vade" else (120 if vade == "Orta Vade" else 80)
     if df is None or df.empty or len(df) < min_bar:
         if tekil_mod:
-            veri_periyot = "5y" if vade == "Uzun Vade" else ("3y" if vade == "Orta Vade" else "2y")
+            veri_periyot = (
+                "5y" if vade == "Uzun Vade"
+                else ("3y" if vade == "Orta Vade" else "2y")
+            )
             df_yeni = sembol_verisi_indir(temiz, period=veri_periyot)
             if df_yeni is not None and not df_yeni.empty:
                 df = df_yeni.copy()
@@ -1690,7 +1693,6 @@ def hisse_analiz_et(
     gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
     df = df.dropna(subset=gerekli).sort_index().copy()
 
-    # Yeni Halka Arz / Kısa Geçmişli Hisse Koruması (Tekil ve Kıyaslama Modu İçin)
     halka_arz_uyari_notu = ""
     if tekil_mod and len(df) < min_bar and len(df) >= 35:
         eski_vade = vade
@@ -1743,10 +1745,7 @@ def hisse_analiz_et(
         manuel_fiyat = 0.0
 
     tablo_son = float(df.get("Close").iat[-1])
-    if (
-        canli_fiyat is not None
-        and abs(canli_fiyat - tablo_son) > 0.001
-    ):
+    if canli_fiyat is not None and abs(canli_fiyat - tablo_son) > 0.001:
         son_idx = df.index.max()
         df.loc[son_idx, "Close"] = canli_fiyat
         if canli_fiyat > float(df.loc[son_idx, "High"]):
@@ -1765,11 +1764,7 @@ def hisse_analiz_et(
     en_yuksek_gun = float(df.get("High").iat[-1])
     en_dusuk_gun = float(df.get("Low").iat[-1])
 
-    if (
-        resmi_onceki is not None
-        and resmi_onceki > 0
-        and manuel_fiyat == 0.0
-    ):
+    if resmi_onceki is not None and resmi_onceki > 0 and manuel_fiyat == 0.0:
         onceki_kapanis = resmi_onceki
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
@@ -1798,7 +1793,9 @@ def hisse_analiz_et(
                 sektor_degisim = float(aday_sektor)
         except (TypeError, ValueError):
             sektor_degisim = None
-    sektor_rolatif_guc = (getiri - sektor_degisim) if sektor_degisim is not None else None
+    sektor_rolatif_guc = (
+        (getiri - sektor_degisim) if sektor_degisim is not None else None
+    )
 
     gap_veya_tavan_riski = bool(
         (acilis_gap_yuzde >= 5.5) or (getiri >= 8.0)
@@ -1808,9 +1805,29 @@ def hisse_analiz_et(
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
     if tekil_mod and bugun_h < (ort_h20 * 0.25) and len(df) >= 2:
         onceki_h = float(df.get("Volume").iat[-2])
-        hacim_x = seans_hacim_carpani_hesapla(max(bugun_h, onceki_h * 0.8), ort_h20)
+        hacim_x = seans_hacim_carpani_hesapla(
+            max(bugun_h, onceki_h * 0.8), ort_h20
+        )
     else:
         hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
+
+    # Hızlı Ön Eleme: Uygun olmayan hisseleri ağır indikatörlerden önce eler
+    if filtre_uygula and not ayarlar.get('piyasa_rontgeni', False):
+        if bolunme_temettu_suphesi:
+            return None, None
+        if ayarlar.get('sadece_bist100', True) and temiz not in BIST100_DERINLIKLI:
+            return None, None
+        if vade == "Günlük Al-Sat" and (gap_veya_tavan_riski or getiri < -1.0):
+            return None, None
+        if vade == "Orta Vade" and getiri <= -3.5:
+            return None, None
+        etkin_h_on = max(bugun_h, ort_h20)
+        min_tl_on = ayarlar.get('min_tl_hacim', 10_000_000)
+        if not ayarlar.get('sadece_bist100', True) and min_tl_on > 0:
+            if etkin_h_on > 0 and (kapanis * etkin_h_on) < min_tl_on:
+                return None, None
+        if hacim_x < ayarlar.get('min_hacim', 0.75):
+            return None, None
 # ==================== PARÇA 11 / 26 ====================
     st_carpan = 2.2 if vade == "Orta Vade" else 3.0
     st_cizgi, st_yon = hesapla_supertrend(
@@ -3987,6 +4004,119 @@ with sekme1:
                     f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan "
                     "aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) "
                     "veya RSI aralığını esnetip tekrar deneyin."
+                )
+                    st.caption(
+        "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı olasılığı değildir. "
+        "Canlı seans verileri geçici olabilir; işlem kararı öncesi kapanış teyidi gerekir."
+    )
+
+    if "piyasa_genisligi_yuzde" in st.session_state:
+        pg_yuzde = st.session_state["piyasa_genisligi_yuzde"]
+        pg_detay = st.session_state.get("piyasa_genisligi_detay", "")
+        if pg_yuzde >= 60.0:
+            st.info(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin **%{pg_yuzde}**'i "
+                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Geniş Tabanlı Ralli Ortamı**"
+            )
+        elif pg_yuzde >= 40.0:
+            st.warning(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin **%{pg_yuzde}**'i "
+                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Dengeli / Seçici Piyasa**"
+            )
+        else:
+            st.error(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin yalnızca **%{pg_yuzde}**'i "
+                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Genel Baskı Var, Seçici Olun**"
+            )
+
+    if "tarama_son_df" in st.session_state and not st.session_state["tarama_son_df"].empty:
+        df_sonuc = st.session_state["tarama_son_df"]
+        grafikler = st.session_state.get("tarama_son_grafikler", {})
+        t_toplam = st.session_state.get("tarama_son_toplam", len(df_sonuc))
+        t_vade = st.session_state.get("tarama_son_vade", vade_secimi)
+
+        st.success(
+            f"Tarama tamamlandı! ({t_toplam} hisse tarandı) **{t_vade}** için "
+            f"en net **{len(df_sonuc)}** sonuç listelendi."
+        )
+        df_tam_hazir = tablo_stil_uygula(df_sonuc)
+        st.dataframe(
+            tablo_sade_gorunum_al(df_tam_hazir),
+            use_container_width=True,
+            hide_index=True,
+            column_config=sutun_ayarlari_getir()
+        )
+
+        pt1, pt2 = st.columns((2, 1.5))
+        with pt1:
+            eklenecek_tarama_kod = st.selectbox(
+                "Portföye Aktarılacak Tarama Hissesi",
+                options=df_sonuc["Hisse"].tolist(),
+                key="tarama_portfoy_sec"
+            )
+        with pt2:
+            st.write("")
+            st.write("")
+            if st.button(
+                "➕ Seçili Hisseyi Önerilen Lot ile Portföye Ekle",
+                use_container_width=True,
+                key="tarama_portfoy_ekle_btn"
+            ):
+                sec_satir = df_sonuc[df_sonuc["Hisse"] == eklenecek_tarama_kod].iloc[0]
+                if int(sec_satir.get("Önerilen Lot") or 0) <= 0:
+                    st.warning(
+                        f"⚠️ **{eklenecek_tarama_kod}** şu an **BEKLE / UYGUN DEĞİL** "
+                        "sınıfında olduğu için portföye eklenmedi."
+                    )
+                else:
+                    bilgi_msg = portfoye_hizli_ekle(
+                        eklenecek_tarama_kod,
+                        sec_satir.get("Güncel Fiyat"),
+                        sec_satir.get("Önerilen Lot"),
+                        sec_satir.get("Hedef 1"),
+                        sec_satir.get("Stop-Loss")
+                    )
+                    st.toast(bilgi_msg)
+                    st.success(bilgi_msg)
+
+        robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Robotun Sade Karar ve Yorum Kartları")
+
+        with st.expander("📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster", expanded=False):
+            st.dataframe(
+                df_tam_hazir,
+                use_container_width=True,
+                hide_index=True,
+                column_config=sutun_ayarlari_getir()
+            )
+
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+            tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
+        st.download_button(
+            "📥 Excel Olarak İndir",
+            data=buffer.getvalue(),
+            file_name="unalin_bist_robotu_pro_v5_tarama.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="tarama_excel_btn"
+        )
+
+        haftalik_grafik_aktif = t_vade in ("Orta Vade", "Uzun Vade")
+        adet = min(grafik_sayisi, len(df_sonuc))
+        st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
+        for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+            sembol_tam = f"{satir.get('Hisse')}.IS"
+            if grafikler.get(sembol_tam) is not None:
+                st.plotly_chart(
+                    grafik_ciz(
+                        sembol_tam,
+                        grafikler.get(sembol_tam),
+                        satir,
+                        idx + 1,
+                        haftalik_mod=haftalik_grafik_aktif
+                    ),
+                    use_container_width=True,
+                    config={"scrollZoom": True, "displayModeBar": True},
+                    key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                 )
 # ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v5.3) ====================
 with sekme2:
