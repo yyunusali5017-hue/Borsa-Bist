@@ -3568,17 +3568,19 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }                
-# ==================== PARÇA 21 / 26 (KISIM 1 - GÜNCEL v5.2) ====================
+# ==================== PARÇA 21 / 26 (KISIM 1 - GÜNCEL v5.6 HIZLANDIRILMIŞ) ====================
     @st.cache_data(ttl=300, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
-        for i in range(0, len(liste), 60):
-            paket = liste[i:i + 60]
+        paketler = [liste[i:i + 75] for i in range(0, len(liste), 75)]
+
+        def _paket_indir(paket):
+            yerel_sozluk = {}
             try:
                 veri = yf.download(
                     paket, period=periyot, group_by="ticker",
-                    auto_adjust=True, progress=False, threads=True, timeout=15
+                    auto_adjust=True, progress=False, threads=True, timeout=6
                 )
                 if veri is not None and not veri.empty:
                     for s in paket:
@@ -3595,11 +3597,17 @@ with sekme1:
                                     for c in ("Open", "High", "Low", "Close", "Volume"):
                                         if c in d.columns:
                                             d[c] = d[c].astype("float32")
-                                    sonuc_sozluk[s] = d
+                                    yerel_sozluk[s] = d
                         except Exception:
                             pass
             except Exception:
                 pass
+            return yerel_sozluk
+
+        with ThreadPoolExecutor(max_workers=4) as havuz:
+            for parca_sonuc in havuz.map(_paket_indir, paketler):
+                sonuc_sozluk.update(parca_sonuc)
+
         return sonuc_sozluk
 
     def _sinyal_oncelik_puani(sinyal_metin):
@@ -3633,17 +3641,21 @@ with sekme1:
         st.session_state.pop("tarama_son_grafikler", None)
         gc.collect()
 
-        with st.spinner("27 indikatör, piyasa genişliği ve bilanço oranları değerlendirilerek sonuçlar hazırlanıyor..."):
+        durum_kutusu = st.status("🚀 Piyasa verileri paralel kanallardan indiriliyor...", expanded=True)
+        with durum_kutusu:
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if sadece_bist100 else hisseler_tum
-            tarama_periyot = "2y"
+            tarama_periyot = "1y" if vade_secimi == "Günlük Al-Sat" else "2y"
 
+            st.write(f"📡 Toplam **{len(hisseler)}** hisse için fiyat verileri çekiliyor...")
             toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), tarama_periyot)
 
             if not toplu_veri:
+                durum_kutusu.update(label="⚠️ Veri sağlayıcı yanıt vermedi.", state="error")
                 st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. Sağ üst menüden (⋮ -> Reboot app) uygulamayı yenileyip tekrar deneyin.")
                 st.stop()
 
+            st.write(f"⚙️ **{len(toplu_veri)}** hisse 27 indikatör ve tuzak filtresinden geçiriliyor...")
             ema21_ustu_sayac = 0
             gecerli_piyasa_sayac = 0
             sonuclar = []
@@ -3681,6 +3693,8 @@ with sekme1:
                     analiz_hata_sayac += 1
                     if len(analiz_hata_ornekleri) < 5:
                         analiz_hata_ornekleri.append(f"{sembol}: analiz - {type(hata).__name__}: {str(hata)[:120]}")
+
+            durum_kutusu.update(label="✅ Teknik tarama tamamlandı, canlı fiyatlar eşitleniyor...", state="complete", expanded=False)
 
             if analiz_hata_sayac:
                 st.warning(f"⚠️ {analiz_hata_sayac} hisse analizinde hata oluştu; hatalar sessizce yok sayılmadı.")
