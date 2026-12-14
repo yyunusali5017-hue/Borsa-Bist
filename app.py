@@ -2464,7 +2464,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - ERKEN KIRILIM v6.2) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - ERKEN KIRILIM v6.3) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2579,13 +2579,13 @@ def hisse_analiz_et(
             f"Fiyatta olağandışı boşluk var, düzeltme tamamlanana kadar bekle. "
             f"{kontrol_esik_fiyat} ₺ seviyesinde tekrar kontrol et."
         )
-    elif kapanis < stop_loss or (st_son_yon == -1 and macd_son < sig_son and not gunluk_ilk_yukselis):
+    elif kapanis < stop_loss or (st_son_yon == -1 and macd_son < sig_son and getiri < 0 and not gunluk_ilk_yukselis):
         karar = "🛑 AŞAĞI KIRILIM BAŞLADI — SATILABİLİR"
         ozet = (
             f"Ana destekler aşağı kırıldı ve düşüş başladı, elinde varsa satılabilir. "
             f"Yeni alım için uygun değil; {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
         )
-    elif kapanis < iz_suren_stop and not gunluk_ilk_yukselis:
+    elif kapanis < iz_suren_stop and getiri < 0 and not gunluk_ilk_yukselis:
         karar = "🟠 AŞAĞI KIRILIM UYARISI — SATILABİLİR"
         ozet = (
             f"Fiyat kâr koruma desteğinin altına sarktı, kârı korumak için satılabilir. "
