@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v8.2",
+    page_title="Ünalın BIST Robotu Pro v8.4",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v8.2 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v8.4 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -348,7 +348,15 @@ def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False):
     if not dinamik_sorgu:
         return "XUSIN"
     return _dinamik_sektor_bul_cached(kod)
-# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v8.4) ====================
+# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v8.5 - SENTETİK SEKTÖR) ====================
+SEKTOR_TEMSILCI_HISSELER = {
+    "XBANK": ("AKBNK", "GARAN", "ISCTR", "YKBNK"),
+    "XUTEK": ("ASELS", "MIATK", "LOGO", "ARDYZ"),
+    "XUMAL": ("EKGYO", "ISGYO", "TURSG", "ISMEN"),
+    "XUHIZ": ("THYAO", "BIMAS", "KCHOL", "TCELL"),
+    "XUSIN": ("TUPRS", "EREGL", "FROTO", "SISE")
+}
+
 def _bp_endeks_gecmis_cek(endeks_kodu):
     """borsapy Index modülünden endeks kapanış serisini döner."""
     try:
@@ -371,9 +379,28 @@ def _bp_endeks_gecmis_cek(endeks_kodu):
         pass
     return 0.0, None, True
 
+def _sentetik_sektor_degisim_hesapla(endeks_kodu, api_url=""):
+    """Doğrudan endeks verisi gelmezse sektörün lider hisselerinden ortalama değişim hesaplar."""
+    temsilciler = SEKTOR_TEMSILCI_HISSELER.get(endeks_kodu, ())
+    if not temsilciler:
+        return None
+    degisimler = []
+    for hisse_kod in temsilciler:
+        try:
+            s_son, s_onc, _ = turk_kaynak_fiyat_getir(hisse_kod, api_url)
+            if s_son and s_son > 0 and s_onc and s_onc > 0:
+                deg = ((s_son - s_onc) / s_onc) * 100.0
+                if np.isfinite(deg):
+                    degisimler.append(deg)
+        except Exception:
+            pass
+    if degisimler:
+        return round(float(np.mean(degisimler)), 2)
+    return None
+
 @st.cache_data(ttl=300, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Belirtilen endeksin güncel değişimini Türk kaynaklar, borsapy Index ve Yahoo sırasıyla çeker."""
+    """Endeks verisini Türk kaynaklar, borsapy Index, Yahoo ve sentetik lider sepeti sırasıyla çeker."""
     try:
         tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(endeks_kodu, api_url)
         if tr_son and tr_son > 0 and tr_onc and tr_onc > 0 and abs(tr_son - tr_onc) > 0.001:
@@ -382,7 +409,7 @@ def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
 
         bp_son, bp_deg, bp_trend = _zaman_asimli_calistir(
             lambda: _bp_endeks_gecmis_cek(endeks_kodu),
-            sure=3.0,
+            sure=2.5,
             varsayilan=(0.0, None, True)
         )
         if bp_son > 0 and bp_deg is not None:
@@ -393,7 +420,7 @@ def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
             period="1mo",
             auto_adjust=True,
             progress=False,
-            timeout=4
+            timeout=3
         )
         if df_endeks is not None and not df_endeks.empty:
             if isinstance(df_endeks.columns, pd.MultiIndex):
@@ -411,6 +438,12 @@ def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
                     return round(son, 2), round(degisim, 2), son >= ema21
     except Exception:
         pass
+
+    if endeks_kodu in SEKTOR_TEMSILCI_HISSELER:
+        sentetik_deg = _sentetik_sektor_degisim_hesapla(endeks_kodu, api_url)
+        if sentetik_deg is not None:
+            return 100.0, sentetik_deg, sentetik_deg >= -0.5
+
     return 0.0, None, True
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -432,7 +465,7 @@ def endeks_durumu_getir(api_url=""):
 
 @st.cache_data(ttl=300, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """6 endeksi paralel olarak aynı anda çeker; verisi gelmeyen sektöre None döner."""
+    """6 endeksi paralel olarak aynı anda çeker."""
     kodlar = ("XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL")
     sonuclar = {}
 
@@ -2920,7 +2953,7 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
         )        
-# ==================== PARÇA 15 / 26 (KISIM 2 - v7.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v8.5) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -3057,6 +3090,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
+# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v8.5) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3121,10 +3155,20 @@ def hisse_analiz_et(
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
-        satis_plani_metin = (
-            f"⏳ Şu An Alım Yok — {al_alt} - {al_ust} ₺ desteğine "
-            f"gevşemesini bekle"
-        )
+        if (
+            "TEPKİ YÜKSELİŞİ" in karar
+            or "YATAY SEYİR" in karar
+            or "DİPTEN DÖNÜŞ" in karar
+        ):
+            satis_plani_metin = (
+                f"⏳ Şu An Alım Yok — {kontrol_esik_fiyat} ₺ üzerine çıkmasını "
+                f"veya {al_alt} - {al_ust} ₺ desteğini bekle"
+            )
+        else:
+            satis_plani_metin = (
+                f"⏳ Şu An Alım Yok — {al_alt} - {al_ust} ₺ desteğine "
+                f"gevşemesini bekle"
+            )
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
