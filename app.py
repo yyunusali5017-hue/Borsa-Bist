@@ -1100,7 +1100,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.1) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.4) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=5):
     """Hissenin son KAP bildirim başlıklarını borsapy üzerinden güvenli şekilde çeker."""
@@ -1136,8 +1136,8 @@ def son_kap_haberleri_getir(temiz_kod, adet=5):
         pass
     return haberler
 
-def kap_haber_analiz_et(temiz_kod):
-    """KAP başlıklarındaki kritik kelimeleri ve olumlu istisna kalıplarını tarayarak skor üretir."""
+def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
+    """KAP başlıklarındaki kritik kelimeleri ve hissenin yönüne göre devre kesicileri analiz eder."""
     haberler = son_kap_haberleri_getir(temiz_kod, adet=5)
     if not haberler:
         return 0, "", []
@@ -1149,8 +1149,7 @@ def kap_haber_analiz_et(temiz_kod):
     )
     olumlu_istisnalar = (
         "dava lehimize", "davanın reddi", "dava reddedildi", "zarardan kâra",
-        "zararın azalması", "tedbir sona erdi", "tedbir kaldırıldı",
-        "devre kesici uygulaması", "sürekli işleme ara"
+        "zararın azalması", "tedbir sona erdi", "tedbir kaldırıldı"
     )
     negatif_kelimeler = (
         "tedbir", "brüt takas", "kredili işlem", "sermaye azaltımı",
@@ -1160,9 +1159,13 @@ def kap_haber_analiz_et(temiz_kod):
 
     bulunan_poz = []
     bulunan_neg = []
+    devre_kesici_var = False
 
     for hb in haberler:
         metin_kucuk = hb.get("baslik", "").lower()
+        if "devre kesici" in metin_kucuk:
+            devre_kesici_var = True
+
         for pk in pozitif_kelimeler:
             if pk in metin_kucuk and pk not in bulunan_poz:
                 bulunan_poz.append(pk)
@@ -1172,6 +1175,10 @@ def kap_haber_analiz_et(temiz_kod):
             for nk in negatif_kelimeler:
                 if nk in metin_kucuk and nk not in bulunan_neg:
                     bulunan_neg.append(nk)
+
+    if devre_kesici_var and float(gunluk_getiri or 0.0) <= -1.0:
+        if "düşüş devre kesici" not in bulunan_neg:
+            bulunan_neg.append("düşüş devre kesici")
 
     skor_etki = 0
     not_parcalari = []
@@ -2634,7 +2641,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v5.1 ERKEN YAKALAMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.4) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2711,6 +2718,13 @@ def hisse_analiz_et(
             f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
 
+    if onerilen_lot >= 2:
+        lot_h1 = onerilen_lot // 2
+        lot_h2 = onerilen_lot - lot_h1
+        satis_plani_metin = f"H1 ({hedef_1}₺): {lot_h1} Lot Sat | Kalan {lot_h2} Lot İz Süren Stopla H2 ({hedef_2}₺)"
+    elif onerilen_lot == 1:
+        satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
+
     alim_uygun_degil_etiketleri = (
         "BÖLÜNME", "AŞAĞI KIRILIM", "SATILABİLİR", "UYGUN DEĞİL",
         "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
@@ -2755,7 +2769,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v5.5) ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v6.4) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -2869,7 +2883,7 @@ def hisse_analiz_et(
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
-        kap_skor_etki, kap_not, _ = kap_haber_analiz_et(temiz)
+        kap_skor_etki, kap_not, _ = kap_haber_analiz_et(temiz, getiri)
         skor = max(skor + kap_skor_etki, 0)
         if kap_not:
             ozet += f" | {kap_not}"
@@ -4073,7 +4087,7 @@ with sekme1:
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.0) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.4) ====================
                     gercek_sektor = sektor_endeks_kodu_bul(kod_h, dinamik_sorgu=True)
                     if isinstance(sektor_degisim_haritasi, dict):
                         sek_deg = sektor_degisim_haritasi.get(gercek_sektor)
@@ -4110,7 +4124,9 @@ with sekme1:
                     else:
                         satir_dict["Bilanço Durumu"] = "🟡 Normal Bilanço"
 
-                    kap_etki, kap_not, _ = kap_haber_analiz_et(kod_h)
+                    kap_etki, kap_not, _ = kap_haber_analiz_et(
+                        kod_h, satir_dict.get("Günlük (%)", 0.0)
+                    )
                     if kap_etki != 0:
                         satir_dict["Skor"] = int(np.clip(int(satir_dict.get("Skor", 0)) + kap_etki, 0, 100))
                         if kap_not:
