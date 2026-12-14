@@ -1456,7 +1456,7 @@ def sembol_verisi_indir(sembol, period="2y"):
         except Exception:
             pass
     return None
-# ==================== PARÇA 9 / 26 (GÜNCEL v4.4) ====================
+# ==================== PARÇA 9 / 26 (GÜNCEL v6.8) ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
     Orta ve Uzun Vade analizinde günlük gürültüyü temizlemek için
@@ -1493,9 +1493,9 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
 
 def gun_ici_coklu_onay_kontrol_et(temiz_kod):
     """
-    Erken ve Dengeli Çoklu Zaman Dilimi Kontrolü:
-    - 1 saatlik (1h) grafikte ana gün içi yönü (EMA9 + 7 Barlık Seans VWAP) doğrular.
-    - 15 dakikalık (15m) grafikte erken dönüşü yakalamak için EMA9 üstü ve RSI >= 42 şartını arar.
+    Esnek Gün İçi Onay Kontrolü (1 Saatlik Odaklı):
+    - Ana onay kararı yalnızca 1 saatlik (1h) grafikteki EMA9 ve Seans VWAP uyumuna göre verilir.
+    - 15 dakikalık (15m) grafik sadece tabloda bilgi amaçlı gösterilir, alım sinyalini bloklamaz.
     """
     df_1h = intraday_veri_getir(temiz_kod, periyot="1h")
     veri_1h_var = False
@@ -1511,7 +1511,7 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         rsi_1h = float(hesapla_rsi(kap_1h, 14).iat[-1])
         son_1h = float(kap_1h.iat[-1])
         seans_vwap_son = round(svwap_1h, 2)
-        onay_1h = (son_1h >= ema9_1h * 0.998) and (son_1h >= svwap_1h * 0.998) and (44 <= rsi_1h <= 76)
+        onay_1h = (son_1h >= ema9_1h * 0.996) and (son_1h >= svwap_1h * 0.996) and (42 <= rsi_1h <= 76)
 
     df_15m = intraday_veri_getir(temiz_kod, periyot="15m")
     veri_15m_var = False
@@ -1529,15 +1529,8 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
             seans_vwap_son = round(svwap_15m, 2)
         onay_15m = (son_15m >= ema9_15m) and (42 <= rsi_15m <= 78)
 
-    veri_tam = veri_1h_var or veri_15m_var
-    if veri_1h_var and veri_15m_var:
-        tam_onay = onay_1h and onay_15m
-    elif veri_1h_var:
-        tam_onay = onay_1h
-    elif veri_15m_var:
-        tam_onay = onay_15m
-    else:
-        tam_onay = False
+    veri_tam = veri_1h_var
+    tam_onay = onay_1h if veri_1h_var else False
 
     return (
         tam_onay,
@@ -1701,7 +1694,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Dirence Uzaklık (%)": round(diren_uzaklik, 2) if diren_uzaklik is not None else None,
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
-    return sonuc   
+    return sonuc
 # ==================== PARÇA 10 / 26 (GÜNCEL v6.7) ====================
 def hisse_analiz_et(
     sembol,
