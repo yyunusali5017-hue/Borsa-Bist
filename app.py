@@ -2488,7 +2488,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v6.7) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v6.8) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2556,6 +2556,16 @@ def hisse_analiz_et(
         else:
             hedef_2 = round(max(hedef_2, hedef_1 + (atr * 1.2)), 2)
 
+    if vade == "Günlük Al-Sat" and kapanis > 0:
+        maks_gunluk_h1 = round(max(kapanis + (atr * 1.8), kapanis * 1.06), 2)
+        if hedef_1 > maks_gunluk_h1:
+            hedef_1 = maks_gunluk_h1
+        maks_gunluk_h2 = round(max(hedef_1 + (atr * 1.5), kapanis * 1.11), 2)
+        if hedef_2 > maks_gunluk_h2:
+            hedef_2 = maks_gunluk_h2
+        if hedef_2 <= hedef_1:
+            hedef_2 = round(hedef_1 + max(atr * 0.8, kapanis * 0.025), 2)
+
     en_yakin_direnc = min(
         [d for d in (piv_r1, fib_tepe) if d > kapanis],
         default=hedef_1
@@ -2592,10 +2602,10 @@ def hisse_analiz_et(
 
     if cmf_son > 0.03:
         para_cumle = "Para girişi ve hacim yükselişi destekliyor."
-    elif cmf_son >= 0.0:
+    elif cmf_son >= -0.05:
         para_cumle = "Para akışı dengeli seyrediyor."
     else:
-        para_cumle = "Teknik göstergeler alım yönünü destekliyor."
+        para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.25)
 
@@ -2681,7 +2691,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.6) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.8) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2739,8 +2749,13 @@ def hisse_analiz_et(
         karar = f"🚀 HACİMLİ SIKIŞMA PATLAMASI ({hacim_x:.1f}x) — ALINABİLİR"
         ozet = f"Yatay sıkışma güçlü hacimle ({hacim_x:.1f}x) yukarı kırıldı, hacimli yükseliş alıma uygun. {para_cumle}{temel_cumle}"
     elif al_onay >= 5 and destege_geldi:
-        karar = "🛡️ DESTEĞE GELDİ — ALINABİLİR"
-        ozet = f"Hisse güçlü destek bölgesine çekildi ve yukarı tepki veriyor, stopa sadık kalarak alınabilir. {para_cumle}{temel_cumle}"
+        karar = "🛡️ DESTEKTEN TEPKİ — ALINABİLİR" if getiri > 0.5 else "🛡️ DESTEĞE GELDİ — ALINABİLİR"
+        destek_aksiyon = (
+            "güçlü destek bölgesinden yukarı tepki veriyor"
+            if getiri > 0.5
+            else "güçlü destek bölgesine çekildi ve yukarı tepki veriyor"
+        )
+        ozet = f"Hisse {destek_aksiyon}, stopa sadık kalarak alınabilir. {para_cumle}{temel_cumle}"
     elif al_onay >= 5 and taze_kirilim:
         if hacim_yuksek_mi:
             karar = f"🟢 HACİMLİ YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
