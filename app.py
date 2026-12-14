@@ -4206,7 +4206,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - HIZLI v7.2) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - HATA TESPİT v8.0) ====================
     @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4333,8 +4333,9 @@ with sekme1:
                         if sadece_al_bolgesi and _sinyal_oncelik_puani(sinyal_kontrol) != 5.0:
                             continue
                         sonuclar.append(satir_bilgi)
-                except Exception:
-                    pass
+                except Exception as hata_detay:
+                    if islenen_sayac <= 3:
+                        st.error(f"Hata ({sembol}): {hata_detay}")
 
             if gecerli_piyasa_sayac > 0:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
