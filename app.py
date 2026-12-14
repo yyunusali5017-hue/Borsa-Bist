@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v6.7",
+    page_title="Ünalın BIST Robotu Pro v7.0",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v6.7 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v7.0 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -2847,7 +2847,7 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v6.4) ====================
+# ==================== PARÇA 16 / 26 (KISIM A - GÜNCEL v7.0) ====================
     skor = 0
 
     if vade == "Günlük Al-Sat":
@@ -2957,7 +2957,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v7.0) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3043,6 +3043,13 @@ def hisse_analiz_et(
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
     sonuc_dict.update(kontrol)
 
+    def _temkinli_metin_donustur(metin):
+        return (
+            str(metin)
+            .replace("alınabilir", "kademeli izlenebilir")
+            .replace("alıma uygun", "kademeli izlemeye uygun")
+        )
+
     if kontrol["Kontrol Zekası Puanı"] < 48 or vbts_tedbir_suphesi or cmf_son < -0.05 or kap_skor_etki < 0:
         if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
@@ -3057,12 +3064,14 @@ def hisse_analiz_et(
                 neden_etiket = "Kontrol Zekâsı Uyarılı"
 
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
-            temiz_ozet = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
-            sonuc_dict["Robot Özeti"] = temiz_ozet + " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
+            sonuc_dict["Robot Özeti"] = (
+                _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
+                + " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
+            )
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
-        sonuc_dict["Robot Özeti"] = str(sonuc_dict["Robot Özeti"]).replace("alınabilir", "kademeli izlenebilir")
+        sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
 
     if "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"]) and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2:
         yarim_lot = max(1, int(sonuc_dict["Önerilen Lot"]) // 2)
