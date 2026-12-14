@@ -1702,7 +1702,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc   
-# ==================== PARÇA 10 / 26 (ERKEN KIRILIM v6.2) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v6.7) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1856,15 +1856,6 @@ def hisse_analiz_et(
         (getiri - sektor_degisim) if sektor_degisim is not None else None
     )
 
-    maks_gunluk_esik = float(ayarlar.get('max_gunluk_getiri', 2.40))
-    gap_veya_tavan_riski = bool(
-        (acilis_gap_yuzde >= 5.5) or (getiri >= 8.0)
-    )
-    erken_prim_astimi = bool(
-        (vade == "Günlük Al-Sat")
-        and (getiri > maks_gunluk_esik or acilis_gap_yuzde > maks_gunluk_esik)
-    )
-
     bugun_h = float(df.get("Volume").iat[-1])
     ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
     if tekil_mod and bugun_h < (ort_h20 * 0.25) and len(df) >= 2:
@@ -1874,6 +1865,22 @@ def hisse_analiz_et(
         )
     else:
         hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
+
+    maks_gunluk_esik = float(ayarlar.get('max_gunluk_getiri', 4.20))
+    gap_veya_tavan_riski = bool(
+        (acilis_gap_yuzde >= 5.5) or (getiri >= 8.0)
+    )
+    erken_prim_astimi = bool(
+        (vade == "Günlük Al-Sat")
+        and (getiri > maks_gunluk_esik or acilis_gap_yuzde > maks_gunluk_esik)
+    )
+    if (
+        vade == "Günlük Al-Sat"
+        and hacim_x >= 1.5
+        and getiri <= 5.0
+        and acilis_gap_yuzde <= 4.2
+    ):
+        erken_prim_astimi = False
 
     if filtre_uygula and not ayarlar.get('piyasa_rontgeni', False):
         if bolunme_temettu_suphesi:
@@ -2481,7 +2488,7 @@ def hisse_analiz_et(
     if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v6.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v6.7) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2624,12 +2631,19 @@ def hisse_analiz_et(
                 f"Fiyat kâr koruma desteğinin altına sarktı, kârı korumak için satılabilir. "
                 f"Yeniden alım için {kontrol_esik_fiyat} ₺ üzerini tekrar kontrol et."
             )
-    elif getiri <= -3.0 and vade != "Uzun Vade":
-        karar = "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL"
-        ozet = (
-            f"Satıcılar çok baskın, düşüş durulmadan uzak dur. "
-            f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
-        )
+    elif getiri <= -2.2 and vade != "Uzun Vade":
+        if hacim_yuksek_mi:
+            karar = f"🛑 HACİMLİ AŞAĞI KIRILIM / DÜŞÜŞ ({hacim_x:.1f}x) — SATILABİLİR"
+            ozet = (
+                f"Hacimli satış baskısı ({hacim_x:.1f}x, %{getiri:.2f}) başladı, alıma uygun değil; elinde varsa satılabilir. "
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+            )
+        else:
+            karar = f"🔴 AŞAĞI KIRILIM / SERT DÜŞÜŞ (%{getiri:.2f}) — UYGUN DEĞİL"
+            ozet = (
+                f"Satıcılar çok baskın, düşüş durulmadan uzak dur. "
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+            )
     elif gap_veya_tavan_riski or getiri >= 8.5:
         karar = "🟡 ÇOK HIZLI YÜKSELDİ — BEKLE"
         ozet = (
@@ -3497,7 +3511,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 (ERKEN KIRILIM v6.2) ====================
+# ==================== PARÇA 20 / 26 (GÜNCEL v6.7) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -3648,9 +3662,9 @@ with sekme1:
                 "🎯 Maks. Günlük Yükseliş (% — Erken Kırılım)",
                 min_value=1.0,
                 max_value=8.0,
-                value=2.2,
+                value=4.2,
                 step=0.2,
-                help="Günlük Al-Sat modunda yukarı kırılımın henüz en başında (%1-%2 civarı) olan hisseleri yakalar.",
+                help="Günlük Al-Sat modunda yukarı kırılımın henüz başındaki (%1-%4.2 civarı) hisseleri yakalar.",
                 key="tarama_max_gunluk_slider"
             )
             fk_aktif = st.checkbox(
