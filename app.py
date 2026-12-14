@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v7.3",
+    page_title="Ünalın BIST Robotu Pro v7.5",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v7.3 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v7.5 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -2256,7 +2256,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (ERKEN KIRILIM v6.2) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - v7.5) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2269,25 +2269,25 @@ def hisse_analiz_et(
         and (cmf_son > 0)
     )
 
-    rontgen_aktif = bool(ayarlar.get('piyasa_rontgeni', False))
+    rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
 
     if filtre_uygula:
         if bolunme_temettu_suphesi and not rontgen_aktif:
             return None, None
 
-        if ayarlar.get('sadece_bist100', True):
+        if ayarlar.get("sadece_bist100", True):
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
 
-        if ayarlar.get('sadece_patlama', False) and not patlama_var:
-            return None, None
-        if (
-            ayarlar.get('sadece_sikisma', False)
-            and not ((bugun_sikisma and sqz_mom_son > 0) or patlama_var)
-        ):
+        if ayarlar.get("sadece_patlama", False) and not patlama_var:
             return None, None
 
-        min_tl_esik = ayarlar.get('min_tl_hacim', 10_000_000)
+        sikisma_poz = bool(bugun_sikisma and sqz_mom_son > 0)
+        if ayarlar.get("sadece_sikisma", False):
+            if not (sikisma_poz or patlama_var):
+                return None, None
+
+        min_tl_esik = ayarlar.get("min_tl_hacim", 10_000_000)
         if not rontgen_aktif:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
@@ -2299,59 +2299,70 @@ def hisse_analiz_et(
                     return None, None
 
         etkin_hacim_lot = max(bugun_h, ort_h20)
-        if not ayarlar.get('sadece_bist100', True) and min_tl_esik > 0:
-            if etkin_hacim_lot > 0 and (kapanis * etkin_hacim_lot) < min_tl_esik:
-                return None, None
+        if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
+            if etkin_hacim_lot > 0:
+                if (kapanis * etkin_hacim_lot) < min_tl_esik:
+                    return None, None
 
-        if not rontgen_aktif and hacim_x < ayarlar.get('min_hacim', 0.75):
+        if not rontgen_aktif and hacim_x < ayarlar.get("min_hacim", 0.75):
             return None, None
 
-        min_r = ayarlar.get('min_rsi', 35)
-        max_r = ayarlar.get('max_rsi', 75)
+        min_r = ayarlar.get("min_rsi", 35)
+        max_r = ayarlar.get("max_rsi", 75)
         etkin_min_r = min(min_r, 28) if erken_dip_donusu else min_r
-        aktif_rsi = haftalik_rsi if (vade == "Uzun Vade" and haftalik_veri_var) else rsi
+        aktif_rsi = (
+            haftalik_rsi
+            if (vade == "Uzun Vade" and haftalik_veri_var)
+            else rsi
+        )
         if not rontgen_aktif:
-            if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r or aktif_rsi > max_r:
+            if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r:
+                return None, None
+            if aktif_rsi > max_r:
                 return None, None
 
-        if ayarlar.get('trend_sarti', True) and not rontgen_aktif:
+        if ayarlar.get("trend_sarti", True) and not rontgen_aktif:
             if vade == "Günlük Al-Sat":
-                if not (
-                    (kapanis > ema5 or kapanis > ema9)
-                    and (kapanis > vwap or psar_pozitif or st_son_yon == 1)
-                ):
+                ort_ust = kapanis > ema5 or kapanis > ema9
+                yon_ust = (
+                    kapanis > vwap or psar_pozitif or st_son_yon == 1
+                )
+                if not (ort_ust and yon_ust):
                     return None, None
             elif vade == "Orta Vade":
-                if not (
-                    (kapanis > ema21 and (st_son_yon == 1 or haftalik_onay or haftalik_st_pozitif))
-                    or erken_dip_donusu
-                ):
+                hafta_ok = (
+                    st_son_yon == 1
+                    or haftalik_onay
+                    or haftalik_st_pozitif
+                )
+                if not ((kapanis > ema21 and hafta_ok) or erken_dip_donusu):
                     return None, None
             elif vade == "Uzun Vade":
+                bulut_ok = kapanis > ichi_ust or kapanis > sma50
                 if not (
-                    (kapanis > sma200 and (kapanis > ichi_ust or kapanis > sma50))
+                    (kapanis > sma200 and bulut_ok)
                     or erken_uzun_vade_aday
                 ):
                     return None, None
 
-        if ayarlar.get('fk_aktif', False):
-            max_fk = ayarlar.get('max_fk', 20.0)
+        if ayarlar.get("fk_aktif", False):
+            max_fk = ayarlar.get("max_fk", 20.0)
             if fk is None or fk > max_fk:
                 return None, None
 
-        if ayarlar.get('sadece_yuksek_karne', False):
-            _, g_oran_on, _, _, g_puan_on = gecmis_sinyal_karnesi_hesapla(
-                df, vade=vade
+        if ayarlar.get("sadece_yuksek_karne", False):
+            _, g_oran_on, _, _, g_puan_on = (
+                gecmis_sinyal_karnesi_hesapla(df, vade=vade)
             )
             if g_oran_on < 55.0 or g_puan_on < 55:
                 return None, None
 
-        if ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
+        if ayarlar.get("elit_secici_mod", True) and not rontgen_aktif:
             if yanlis_kirilim_riski or ortalamadan_uzak_riski:
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
                 return None, None
-
+# ==================== PARÇA 14 / 26 (2. YARI - v7.5) ====================
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
@@ -2363,21 +2374,25 @@ def hisse_analiz_et(
 
     if vade == "Günlük Al-Sat":
         atr_stop_g = kapanis - (atr * 1.20)
-        yapisal_stop_g = swing_dip * 0.995 if swing_dip < kapanis else atr_stop_g
-        stop_loss = round(
-            max(
-                atr_stop_g,
-                yapisal_stop_g,
-                piv_s1 * 0.995 if piv_s1 < kapanis else atr_stop_g
-            ),
-            2
+        yapisal_stop_g = (
+            swing_dip * 0.995 if swing_dip < kapanis else atr_stop_g
         )
+        piv_stop_g = piv_s1 * 0.995 if piv_s1 < kapanis else atr_stop_g
+        stop_loss = round(max(atr_stop_g, yapisal_stop_g, piv_stop_g), 2)
         if (kapanis - stop_loss) < (atr * 0.85):
             stop_loss = round(kapanis - (atr * 0.95), 2)
 
         destek_taban = min(ema5, ema9, aktif_vwap)
-        al_alt = round(max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2)
-        al_ust = round(min(kapanis, max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))), 2)
+        al_alt = round(
+            max(destek_taban * 0.996, stop_loss + (atr * 0.40)), 2
+        )
+        al_ust = round(
+            min(
+                kapanis,
+                max(al_alt + (atr * 0.35), destek_taban + (atr * 0.35))
+            ),
+            2
+        )
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.005, 2)
 
@@ -2405,9 +2420,13 @@ def hisse_analiz_et(
 
     elif vade == "Orta Vade":
         atr_stop_o = kapanis - (atr * 1.60)
-        yapisal_stop_o = swing_dip * 0.985 if swing_dip < kapanis else atr_stop_o
+        yapisal_stop_o = (
+            swing_dip * 0.985 if swing_dip < kapanis else atr_stop_o
+        )
         fibo_stop_o = fib_618 * 0.985 if fib_618 < kapanis else atr_stop_o
-        stop_loss = round(max(atr_stop_o, min(yapisal_stop_o, fibo_stop_o)), 2)
+        stop_loss = round(
+            max(atr_stop_o, min(yapisal_stop_o, fibo_stop_o)), 2
+        )
         if (kapanis - stop_loss) < (atr * 1.15):
             stop_loss = round(kapanis - (atr * 1.35), 2)
 
@@ -2416,8 +2435,16 @@ def hisse_analiz_et(
             if kapanis > max(ema21, sma50)
             else min(ema21, sma50)
         )
-        al_alt = round(max(ort_destek * 0.985, stop_loss + (atr * 0.50)), 2)
-        al_ust = round(min(kapanis * 1.005, max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))), 2)
+        al_alt = round(
+            max(ort_destek * 0.985, stop_loss + (atr * 0.50)), 2
+        )
+        al_ust = round(
+            min(
+                kapanis * 1.005,
+                max(al_alt + (atr * 0.45), ort_destek + (atr * 0.55))
+            ),
+            2
+        )
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.008, 2)
 
@@ -2453,9 +2480,17 @@ def hisse_analiz_et(
 
     else:
         atr_stop_u = kapanis - (atr * 2.20)
-        sma200_stop = sma200 * 0.975 if (not np.isnan(sma200) and sma200 < kapanis) else atr_stop_u
-        dip60_stop = yapi["dip"] * 0.98 if yapi["dip"] < kapanis else atr_stop_u
-        stop_loss = round(max(atr_stop_u, min(sma200_stop, dip60_stop)), 2)
+        sma200_stop = (
+            sma200 * 0.975
+            if (not np.isnan(sma200) and sma200 < kapanis)
+            else atr_stop_u
+        )
+        dip60_stop = (
+            yapi["dip"] * 0.98 if yapi["dip"] < kapanis else atr_stop_u
+        )
+        stop_loss = round(
+            max(atr_stop_u, min(sma200_stop, dip60_stop)), 2
+        )
         if (kapanis - stop_loss) < (atr * 1.50):
             stop_loss = round(kapanis - (atr * 1.80), 2)
 
@@ -2463,37 +2498,62 @@ def hisse_analiz_et(
         al_ust = round(max(al_alt + (atr * 0.50), kapanis + (atr * 0.6)), 2)
         if al_ust <= al_alt:
             al_ust = round(max(al_alt, kapanis) * 1.01, 2)
-        hedef_1 = round(min(max(fib_ext_1272, kapanis + (atr * 3.6)), kapanis * 1.35), 2)
-        hedef_2 = round(min(max(fib_ext_1618, bbu * 1.05, hedef_1 + (atr * 1.5)), kapanis * 1.55), 2)
+        hedef_1 = round(
+            min(max(fib_ext_1272, kapanis + (atr * 3.6)), kapanis * 1.35), 2
+        )
+        hedef_2 = round(
+            min(
+                max(fib_ext_1618, bbu * 1.05, hedef_1 + (atr * 1.5)),
+                kapanis * 1.55
+            ),
+            2
+        )
 
     if kapanis > stop_loss:
-        iz_suren_stop = round(max(iz_suren_stop, stop_loss + (atr * 0.25)), 2)
+        iz_suren_stop = round(
+            max(iz_suren_stop, stop_loss + (atr * 0.25)), 2
+        )
 
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
 
-    toplam_sermaye = float(ayarlar.get('toplam_sermaye', 100000.0))
-    risk_yuzde = float(ayarlar.get('risk_yuzde', 1.5))
+    toplam_sermaye = float(ayarlar.get("toplam_sermaye", 100000.0))
+    risk_yuzde = float(ayarlar.get("risk_yuzde", 1.5))
     risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
-    onerilen_lot = int(max(1, np.floor(risk_tutari_tl / risk))) if (kapanis > stop_loss and rr_oran >= 1.0) else 0
+    onerilen_lot = (
+        int(max(1, np.floor(risk_tutari_tl / risk)))
+        if (kapanis > stop_loss and rr_oran >= 1.0)
+        else 0
+    )
     if kapanis > 0 and (onerilen_lot * kapanis) > (toplam_sermaye * 0.30):
-        onerilen_lot = int(max(1, np.floor((toplam_sermaye * 0.30) / kapanis)))
+        onerilen_lot = int(
+            max(1, np.floor((toplam_sermaye * 0.30) / kapanis))
+        )
 
     if onerilen_lot >= 2:
-        lot_h1 = onerilen_lot // 2
-        lot_h2 = onerilen_lot - lot_h1
-        satis_plani_metin = f"H1 ({hedef_1}₺): {lot_h1} Lot Sat | Kalan {lot_h2} Lot İz Süren Stopla H2 ({hedef_2}₺)"
+        alim_l1 = onerilen_lot // 2
+        alim_l2 = onerilen_lot - alim_l1
+        satis_plani_metin = (
+            f"📥 1. Kademe: {al_ust}₺ ({alim_l1} Lot) | "
+            f"2. Kademe: {al_alt}₺ ({alim_l2} Lot)"
+        )
     elif onerilen_lot == 1:
-        satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
+        satis_plani_metin = (
+            f"📥 Tek Kademe: {al_alt} - {al_ust}₺ aralığından 1 Lot"
+        )
     else:
-        satis_plani_metin = "Pozisyon Önerilmiyor (R/Ö Düşük veya Onay Bekleniyor)"
+        satis_plani_metin = "⏳ Alım Önerilmiyor (Onay Bekleniyor)"
 
     min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
-    if filtre_uygula and ayarlar.get('elit_secici_mod', True) and not rontgen_aktif:
+    if (
+        filtre_uygula
+        and ayarlar.get("elit_secici_mod", True)
+        and not rontgen_aktif
+    ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1 - GÜNCEL v6.8) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1 - v7.5) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2539,10 +2599,16 @@ def hisse_analiz_et(
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
         hizli_ort = max(ema5, ema9)
-        ort_direnc = hizli_ort if kapanis < hizli_ort else max(ema9, aktif_vwap, kapanis)
+        ort_direnc = (
+            hizli_ort
+            if kapanis < hizli_ort
+            else max(ema9, aktif_vwap, kapanis)
+        )
         kontrol_esik_fiyat = round(ort_direnc * 1.004, 2)
     elif vade == "Orta Vade":
-        ort_direnc = max(ema21, sma50) if kapanis < sma50 else max(ema21, kapanis)
+        ort_direnc = (
+            max(ema21, sma50) if kapanis < sma50 else max(ema21, kapanis)
+        )
         kontrol_esik_fiyat = round(ort_direnc * 1.008, 2)
     else:
         uzun_ort = max(sma50, sma200) if not np.isnan(sma200) else sma50
@@ -2550,7 +2616,8 @@ def hisse_analiz_et(
         kontrol_esik_fiyat = round(uzun_ort * 1.01, 2)
 
     aday_direncler = sorted([
-        d for d in (piv_r1, piv_r2, bbu, swing_tepe, fib_tepe, fib_ext_1272)
+        d
+        for d in (piv_r1, piv_r2, bbu, swing_tepe, fib_tepe, fib_ext_1272)
         if d > kontrol_esik_fiyat * 1.015
     ])
     if aday_direncler:
@@ -2562,10 +2629,14 @@ def hisse_analiz_et(
             hedef_2 = round(max(hedef_2, hedef_1 + (atr * 1.2)), 2)
 
     if vade == "Günlük Al-Sat" and kapanis > 0:
-        maks_gunluk_h1 = round(max(kapanis + (atr * 1.8), kapanis * 1.06), 2)
+        maks_gunluk_h1 = round(
+            max(kapanis + (atr * 1.8), kapanis * 1.06), 2
+        )
         if hedef_1 > maks_gunluk_h1:
             hedef_1 = maks_gunluk_h1
-        maks_gunluk_h2 = round(max(hedef_1 + (atr * 1.5), kapanis * 1.11), 2)
+        maks_gunluk_h2 = round(
+            max(hedef_1 + (atr * 1.5), kapanis * 1.11), 2
+        )
         if hedef_2 > maks_gunluk_h2:
             hedef_2 = maks_gunluk_h2
         if hedef_2 <= hedef_1:
@@ -2575,14 +2646,22 @@ def hisse_analiz_et(
         [d for d in (piv_r1, fib_tepe) if d > kapanis],
         default=hedef_1
     )
-    ilk_dirence_uzaklik = ((en_yakin_direnc - kapanis) / kapanis) * 100.0 if kapanis > 0 else 99.0
+    ilk_dirence_uzaklik = (
+        ((en_yakin_direnc - kapanis) / kapanis) * 100.0
+        if kapanis > 0
+        else 99.0
+    )
     ilk_dirence_geldi = bool(0 <= ilk_dirence_uzaklik <= 2.2)
 
     en_yakin_destek = max(
         [d for d in (ema21, sma50, piv_s1, fib_618) if d <= kapanis],
         default=al_alt
     )
-    destege_uzaklik = ((kapanis - en_yakin_destek) / kapanis) * 100.0 if kapanis > 0 else 99.0
+    destege_uzaklik = (
+        ((kapanis - en_yakin_destek) / kapanis) * 100.0
+        if kapanis > 0
+        else 99.0
+    )
     destege_geldi = bool(0 <= destege_uzaklik <= 1.8 and kapanis > stop_loss)
 
     temel_notlar = []
@@ -2610,54 +2689,73 @@ def hisse_analiz_et(
     elif cmf_son >= -0.05:
         para_cumle = "Para akışı dengeli seyrediyor."
     else:
-        para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
+        para_cumle = (
+            "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
+        )
 
     hacim_yuksek_mi = bool(hacim_x >= 1.25)
 
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
-            f"Fiyatta olağandışı boşluk var, düzeltme tamamlanana kadar bekle. "
-            f"{kontrol_esik_fiyat} ₺ seviyesinde tekrar kontrol et."
+            f"Fiyatta olağandışı boşluk var, düzeltme tamamlanana kadar "
+            f"bekle. {kontrol_esik_fiyat} ₺ seviyesinde tekrar kontrol et."
         )
-    elif kapanis < stop_loss or (st_son_yon == -1 and macd_son < sig_son and getiri < 0 and not gunluk_ilk_yukselis):
+    elif kapanis < stop_loss or (
+        st_son_yon == -1
+        and macd_son < sig_son
+        and getiri < 0
+        and not gunluk_ilk_yukselis
+    ):
         if hacim_yuksek_mi:
-            karar = f"🛑 HACİMLİ AŞAĞI KIRILIM ({hacim_x:.1f}x) — SATILABİLİR"
+            karar = (
+                f"🛑 HACİMLİ AŞAĞI KIRILIM ({hacim_x:.1f}x) — SATILABİLİR"
+            )
             ozet = (
-                f"Hacimli düşüş ({hacim_x:.1f}x) ile ana destekler kırıldı, alıma uygun değil; elinde varsa satılabilir. "
-                f"Yeniden değerlendirmek için {kontrol_esik_fiyat} ₺ üzerine hacimli çıkışını bekle."
+                f"Hacimli düşüş ({hacim_x:.1f}x) ile ana destekler kırıldı, "
+                f"alıma uygun değil; elinde varsa satılabilir. Yeniden "
+                f"değerlendirmek için {kontrol_esik_fiyat} ₺ üzerine "
+                f"hacimli çıkışını bekle."
             )
         else:
-            karar = f"🛑 AŞAĞI KIRILIM ({hacim_x:.1f}x Hacim) — SATILABİLİR"
+            karar = f"🛑 AŞAĞI KIRILIM ({hacim_x:.1f}x) — SATILABİLİR"
             ozet = (
-                f"Ana destekler aşağı kırıldı (hacim: {hacim_x:.1f}x), alıma uygun değil; elinde varsa satılabilir. "
+                f"Ana destekler aşağı kırıldı (hacim: {hacim_x:.1f}x), "
+                f"alıma uygun değil; elinde varsa satılabilir. "
                 f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             )
     elif kapanis < iz_suren_stop and getiri < 0 and not gunluk_ilk_yukselis:
         if hacim_yuksek_mi:
-            karar = f"🟠 HACİMLİ DESTEK KAYBI ({hacim_x:.1f}x) — SATILABİLİR"
+            karar = (
+                f"🟠 HACİMLİ DESTEK KAYBI ({hacim_x:.1f}x) — SATILABİLİR"
+            )
             ozet = (
-                f"Hacimli düşüş ({hacim_x:.1f}x) ile kâr koruma desteği aşağı kırıldı, alıma uygun değil. "
-                f"Yeniden alım için {kontrol_esik_fiyat} ₺ üzerini tekrar kontrol et."
+                f"Hacimli düşüş ({hacim_x:.1f}x) ile kâr koruma desteği "
+                f"aşağı kırıldı, alıma uygun değil. Yeniden alım için "
+                f"{kontrol_esik_fiyat} ₺ üzerini tekrar kontrol et."
             )
         else:
             karar = "🟠 AŞAĞI KIRILIM UYARISI — SATILABİLİR"
             ozet = (
-                f"Fiyat kâr koruma desteğinin altına sarktı, kârı korumak için satılabilir. "
-                f"Yeniden alım için {kontrol_esik_fiyat} ₺ üzerini tekrar kontrol et."
+                f"Fiyat kâr koruma desteğinin altına sarktı, kârı korumak "
+                f"için satılabilir. Yeniden alım için {kontrol_esik_fiyat} ₺ "
+                f"üzerini tekrar kontrol et."
             )
     elif getiri <= -2.2 and vade != "Uzun Vade":
         if hacim_yuksek_mi:
-            karar = f"🛑 HACİMLİ AŞAĞI KIRILIM / DÜŞÜŞ ({hacim_x:.1f}x) — SATILABİLİR"
+            karar = f"🛑 HACİMLİ SERT DÜŞÜŞ ({hacim_x:.1f}x) — SATILABİLİR"
             ozet = (
-                f"Hacimli satış baskısı ({hacim_x:.1f}x, %{getiri:.2f}) başladı, alıma uygun değil; elinde varsa satılabilir. "
-                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+                f"Hacimli satış baskısı ({hacim_x:.1f}x, %{getiri:.2f}) "
+                f"başladı, alıma uygun değil; elinde varsa satılabilir. "
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar "
+                f"kontrol et."
             )
         else:
-            karar = f"🔴 AŞAĞI KIRILIM / SERT DÜŞÜŞ (%{getiri:.2f}) — UYGUN DEĞİL"
+            karar = f"🔴 SERT DÜŞÜŞ (%{getiri:.2f}) — UYGUN DEĞİL"
             ozet = (
                 f"Satıcılar çok baskın, düşüş durulmadan uzak dur. "
-                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa "
+                f"tekrar kontrol et."
             )
     elif gap_veya_tavan_riski or getiri >= 8.5:
         karar = "🟡 ÇOK HIZLI YÜKSELDİ — BEKLE"
@@ -2668,20 +2766,23 @@ def hisse_analiz_et(
     elif erken_prim_astimi:
         karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — BEKLE"
         ozet = (
-            f"Hisse günlük %{getiri:+.2f} yükselerek %{maks_gunluk_esik:.1f} erken giriş sınırını aştı, tepeden kovalama. "
-            f"Geri çekilmede {al_alt}-{al_ust} ₺ desteğini bekle."
+            f"Hisse günlük %{getiri:+.2f} yükselerek "
+            f"%{maks_gunluk_esik:.1f} erken giriş sınırını aştı, tepeden "
+            f"kovalama. Geri çekilmede {al_alt}-{al_ust} ₺ desteğini bekle."
         )
     elif rsi >= 78 or (mfi >= 85 and ilk_dirence_geldi):
         karar = "🔴 DİRENCE DAYANDI / ŞİŞTİ — SATILABİLİR"
         ozet = (
-            f"Yükseliş aşırı doygunluğa ulaştı ve direnç bölgesine gelindi, elinde varsa kâr alınabilir. "
-            f"Yeni alım için {al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
+            f"Yükseliş aşırı doygunluğa ulaştı ve direnç bölgesine gelindi, "
+            f"elinde varsa kâr alınabilir. Yeni alım için "
+            f"{al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
         )
     elif (rsi >= 72 or willr_son >= -8.0) and not ilk_dirence_geldi:
         karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — BEKLE"
         ozet = (
-            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana hedef ({hedef_1} ₺) henüz görülmedi. "
-            f"Yeni alım için {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
+            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana "
+            f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için "
+            f"{al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
         )
     elif yanlis_kirilim_riski and al_onay >= 5:
         karar = "🟡 DİRENÇ ZORLANIYOR — BEKLE"
@@ -2694,26 +2795,33 @@ def hisse_analiz_et(
         karar = "🟡 YATAY SEYİR — BEKLE"
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
-            f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
+            f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+            f"{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v7.3) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - v7.5) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
-            f"Yükseliş var ama hisse ilk güçlü dirence ({round(en_yakin_direnc, 2)} ₺) geldi, şimdi alma. "
-            f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle.{temel_cumle}"
+            f"Yükseliş var ama hisse ilk güçlü dirence "
+            f"({round(en_yakin_direnc, 2)} ₺) geldi, şimdi alma. "
+            f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ "
+            f"desteğine gevşemesini bekle.{temel_cumle}"
         )
-    elif gunluk_ilk_yukselis and (not tekil_mod or gun_ici_onay or not gun_ici_veri_tam):
+    elif gunluk_ilk_yukselis and (
+        not tekil_mod or gun_ici_onay or not gun_ici_veri_tam
+    ):
         if hacim_yuksek_mi:
             karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = (
-                f"Hacimli yükseliş ({hacim_x:.1f}x) ile kısa vadeli ortalamalar yukarı kırıldı, alıma uygun. "
+                f"Hacimli yükseliş ({hacim_x:.1f}x) ile kısa vadeli "
+                f"ortalamalar yukarı kırıldı, alıma uygun. "
                 f"{para_cumle}{temel_cumle}"
             )
         else:
             karar = f"🟢 İLK YÜKSELİŞ ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = (
-                f"Hisse kısa vadeli ortalamaların üzerine atarak yükseliş başlattı (hacim: {hacim_x:.1f}x), kademeli alınabilir. "
+                f"Hisse kısa vadeli ortalamaların üzerine atarak yükseliş "
+                f"başlattı (hacim: {hacim_x:.1f}x), kademeli alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
     elif endeks_baskili and al_onay >= 5:
@@ -2722,110 +2830,179 @@ def hisse_analiz_et(
             f"Hisse yukarı dönüyor ama piyasa geneli satıcılı. "
             f"Acele etmeden kademeli olarak alınabilir.{temel_cumle}"
         )
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
+    elif (
+        vade == "Günlük Al-Sat"
+        and tekil_mod
+        and not gun_ici_veri_tam
+        and al_onay >= 5
+    ):
         if gunluk_al_sartlari_guclu:
             if hacim_yuksek_mi:
                 karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
-                ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım başladı, alıma uygun. {para_cumle}{temel_cumle}"
+                ozet = (
+                    f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım "
+                    f"başladı, alıma uygun. {para_cumle}{temel_cumle}"
+                )
             else:
                 karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
-                ozet = f"Yukarı kırılım başladı ve yön yukarı döndü (hacim: {hacim_x:.1f}x). {para_cumle}{temel_cumle}"
+                ozet = (
+                    f"Yukarı kırılım başladı ve yön yukarı döndü "
+                    f"(hacim: {hacim_x:.1f}x). {para_cumle}{temel_cumle}"
+                )
         else:
             karar = "🟡 YÖN POZİTİF — BEKLE"
-            ozet = f"Ana yön yukarı ama gün içi teyit eksik, {al_alt}-{al_ust} ₺ desteğini bekle."
-    elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_onay and al_onay >= 5:
+            ozet = (
+                f"Ana yön yukarı ama gün içi teyit eksik, "
+                f"{al_alt}-{al_ust} ₺ desteğini bekle."
+            )
+    elif (
+        vade == "Günlük Al-Sat"
+        and tekil_mod
+        and not gun_ici_onay
+        and al_onay >= 5
+    ):
         karar = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
         ozet = (
-            f"Günlük görünüm olumlu ama kısa vadeli saatlik onay henüz gelmedi, bekle. "
-            f"Fiyat {al_alt}-{al_ust} ₺ desteğine geldiğinde tekrar kontrol et."
+            f"Günlük görünüm olumlu ama kısa vadeli saatlik onay "
+            f"henüz gelmedi, bekle. Fiyat {al_alt}-{al_ust} ₺ "
+            f"desteğine geldiğinde tekrar kontrol et."
         )
     elif yetersiz_rr and al_onay >= 5:
         karar = "🟡 HEDEFE YAKIN — BEKLE"
         ozet = (
             f"Görünüm olumlu ama mevcut fiyattan stop mesafesi uzak, bekle. "
-            f"Daha güvenli giriş için {al_alt}-{al_ust} ₺ desteğine çekilince tekrar kontrol et."
+            f"Daha güvenli giriş için {al_alt}-{al_ust} ₺ desteğine "
+            f"çekilince tekrar kontrol et."
         )
     elif al_onay >= 5 and zayif_gecmis_riski:
         karar = "🟠 YUKARI DÖNÜŞ — TEMKİNLİ AL"
         ozet = (
-            f"Yukarı kırılım sinyali var ama geçmiş hareketleri dalgalı, düşük miktarla alınabilir.{temel_cumle}"
+            f"Yukarı kırılım sinyali var ama geçmiş hareketleri dalgalı, "
+            f"düşük miktarla alınabilir.{temel_cumle}"
         )
     elif patlama_var and al_onay >= 5:
         karar = f"🚀 HACİMLİ PATLAMA ({hacim_x:.1f}x) — ALINABİLİR"
-        ozet = f"Yatay sıkışma güçlü hacimle ({hacim_x:.1f}x) yukarı kırıldı, hacimli yükseliş alıma uygun. {para_cumle}{temel_cumle}"
+        ozet = (
+            f"Yatay sıkışma güçlü hacimle ({hacim_x:.1f}x) yukarı kırıldı, "
+            f"hacimli yükseliş alıma uygun. {para_cumle}{temel_cumle}"
+        )
     elif al_onay >= 5 and destege_geldi:
-        karar = "🛡️ DESTEKTEN TEPKİ — ALINABİLİR" if getiri > 0.5 else "🛡️ DESTEĞE GELDİ — ALINABİLİR"
+        karar = (
+            "🛡️ DESTEKTEN TEPKİ — ALINABİLİR"
+            if getiri > 0.5
+            else "🛡️ DESTEĞE GELDİ — ALINABİLİR"
+        )
         destek_aksiyon = (
             "güçlü destek bölgesinden yukarı tepki veriyor"
             if getiri > 0.5
             else "güçlü destek bölgesine çekildi ve yukarı tepki veriyor"
         )
-        ozet = f"Hisse {destek_aksiyon}, stopa sadık kalarak alınabilir. {para_cumle}{temel_cumle}"
+        ozet = (
+            f"Hisse {destek_aksiyon}, stopa sadık kalarak alınabilir. "
+            f"{para_cumle}{temel_cumle}"
+        )
     elif al_onay >= 5 and taze_kirilim:
         if hacim_yuksek_mi:
             karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım başladı, alıma uygun. {para_cumle}{temel_cumle}"
+            ozet = (
+                f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım "
+                f"başladı, alıma uygun. {para_cumle}{temel_cumle}"
+            )
         else:
             karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = f"Göstergeler yukarı döndü (hacim: {hacim_x:.1f}x), belirlenen bölgeden kademeli alınabilir. {para_cumle}{temel_cumle}"
+            ozet = (
+                f"Göstergeler yukarı döndü (hacim: {hacim_x:.1f}x), "
+                f"belirlenen bölgeden kademeli alınabilir. "
+                f"{para_cumle}{temel_cumle}"
+            )
     elif al_onay >= 5:
         if hacim_yuksek_mi:
             karar = f"🟢 HACİMLİ TREND ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile trend yukarı kırıldı, alıma uygun. {para_cumle}{temel_cumle}"
+            ozet = (
+                f"Hacimli yükseliş ({hacim_x:.1f}x) ile trend yukarı kırıldı, "
+                f"alıma uygun. {para_cumle}{temel_cumle}"
+            )
         else:
             karar = f"🟢 TREND GÜÇLÜ ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
+            ozet = (
+                f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), "
+                f"belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
+            )
     elif willr_erken_dip and cmf_son > 0:
         karar = "🟡 DİPTEN DÖNÜŞ BAŞLADI — BEKLE"
         ozet = (
-            f"Hisse dip desteğinden yukarı dönmeye başladı ama tam onay için erken, bekle. "
-            f"{kontrol_esik_fiyat} ₺ üzerine çıkınca tekrar kontrol et.{temel_cumle}"
+            f"Hisse dip desteğinden yukarı dönmeye başladı ama tam onay "
+            f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
+            f"tekrar kontrol et.{temel_cumle}"
         )
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
-        ozet = f"Mevcut yükseliş korunuyor, elinde varsa tutulabilir; yeni alım için {al_alt}-{al_ust} ₺ desteğini bekle.{temel_cumle}"
-    elif (kapanis > ema9 and kapanis > ema21 and psar_pozitif) and (mum_formasyon != "Standart" or al_onay >= 4):
+        ozet = (
+            f"Mevcut yükseliş korunuyor, elinde varsa tutulabilir; "
+            f"yeni alım için {al_alt}-{al_ust} ₺ desteğini bekle.{temel_cumle}"
+        )
+    elif (kapanis > ema9 and kapanis > ema21 and psar_pozitif) and (
+        mum_formasyon != "Standart" or al_onay >= 4
+    ):
         karar = "🟡 HACİM ZAYIF — BEKLE"
         ozet = (
-            f"Yukarı dönüş sinyali belirdi ama para girişi henüz zayıf, bekle. "
-            f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış olursa tekrar kontrol et.{temel_cumle}"
+            f"Yukarı dönüş sinyali belirdi ama para girişi henüz zayıf, "
+            f"bekle. {kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış "
+            f"olursa tekrar kontrol et.{temel_cumle}"
         )
     else:
         if getiri > 0.5:
             karar = f"🟡 TEPKİ YÜKSELİŞİ ({hacim_x:.1f}x) — BEKLE"
             ozet = (
-                f"Gün içi tepki yükselişi (%{getiri:+.2f}, hacim: {hacim_x:.1f}x) görülse de "
-                f"ana düşüş trendi henüz kırılmadı, acele etme. "
-                f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
+                f"Gün içi tepki yükselişi (%{getiri:+.2f}, hacim: "
+                f"{hacim_x:.1f}x) görülse de ana düşüş trendi henüz "
+                f"kırılmadı, acele etme. Hisse {kontrol_esik_fiyat} ₺ "
+                f"üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
             )
         else:
             karar = f"🔴 AŞAĞI YÖNLÜ ({hacim_x:.1f}x) — UYGUN DEĞİL"
             ozet = (
-                f"Yükseliş onayı yok ve satıcılar baskın (hacim: {hacim_x:.1f}x), şu an alıma uygun değil. "
-                f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
+                f"Yükseliş onayı yok ve satıcılar baskın (hacim: "
+                f"{hacim_x:.1f}x), şu an alıma uygun değil. Hisse "
+                f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+                f"{temel_cumle}"
             )
 
     if onerilen_lot >= 2:
-        lot_h1 = onerilen_lot // 2
-        lot_h2 = onerilen_lot - lot_h1
-        satis_plani_metin = f"H1 ({hedef_1}₺): {lot_h1} Lot Sat | Kalan {lot_h2} Lot İz Süren Stopla H2 ({hedef_2}₺)"
+        alim_l1 = onerilen_lot // 2
+        alim_l2 = onerilen_lot - alim_l1
+        satis_plani_metin = (
+            f"📥 1. Kademe: {al_ust}₺ ({alim_l1} Lot) | "
+            f"2. Kademe: {al_alt}₺ ({alim_l2} Lot)"
+        )
     elif onerilen_lot == 1:
-        satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
+        satis_plani_metin = (
+            f"📥 Tek Kademe: {al_alt} - {al_ust}₺ aralığından 1 Lot"
+        )
 
     alim_uygun_degil_etiketleri = (
-        "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI", "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
+        "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI",
+        "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
         "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
     )
-    bekleme_etiketleri = ("BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI")
+    bekleme_etiketleri = (
+        "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI"
+    )
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"Tekrar Kontrol: {kontrol_esik_fiyat} ₺ Üstü"
-        satis_plani_metin = f"Uygun Değil ({kontrol_esik_fiyat} ₺ üstü tekrar kontrol et)"
+        satis_plani_metin = (
+            f"📤 Satış/Çıkış Planı: Elinde varsa kademeli azalt | "
+            f"Yeni alım için {kontrol_esik_fiyat} ₺ üstünü bekle"
+        )
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
-        satis_plani_metin = f"Bekle: {al_alt}-{al_ust} ₺ desteğini veya direnç kırılımını izle"
+        satis_plani_metin = (
+            f"⏳ Şu An Alım Yok — {al_alt} - {al_ust} ₺ desteğine "
+            f"gevşemesini bekle"
+        )
     else:
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
 
@@ -2835,9 +3012,17 @@ def hisse_analiz_et(
         iz_suren_stop_metin = f"{iz_suren_stop} ₺"
 
     if vbts_tedbir_suphesi:
-        ozet += " | 🚨 Dikkat: Son günlerde sert hareketler var, tedbir riski olabilir."
+        ozet += (
+            " | 🚨 Dikkat: Son günlerde sert hareketler var, "
+            "tedbir riski olabilir."
+        )
 
-    if vade == "Günlük Al-Sat" and "BEKLE" in karar and haftalik_onay and kapanis > sma200:
+    if (
+        vade == "Günlük Al-Sat"
+        and "BEKLE" in karar
+        and haftalik_onay
+        and kapanis > sma200
+    ):
         ozet += " | 💡 Not: Uzun vadeli görünüm pozitif."
 
     if "Negatif Uyumsuzluk" in uyumsuzluk_durum:
@@ -2969,7 +3154,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v7.3) ====================
+# ==================== PARÇA 16 / 26 (KISIM B - v7.5) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -2996,7 +3181,9 @@ def hisse_analiz_et(
     elif endeks_degisim <= -1.5:
         kalite_endeksi = max(0, kalite_endeksi - 5)
 
-    h_etiket = "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
+    h_etiket = (
+        "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
+    )
     if vade == "Günlük Al-Sat":
         if tekil_mod:
             e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
@@ -3071,9 +3258,15 @@ def hisse_analiz_et(
         or dusuk_hacim_uyari
     ):
         if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
-            sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
+            sonuc_dict["Kalite Endeksi"] = max(
+                0, int(sonuc_dict["Kalite Endeksi"] * 0.90)
+            )
         if (
-            ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
+            (
+                "ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
+                or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
+                or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])
+            )
             and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
         ):
             if kap_skor_etki < 0:
@@ -3090,29 +3283,40 @@ def hisse_analiz_et(
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             sonuc_dict["Robot Özeti"] = (
                 _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
-                + " | 🛡️ Düşük hacim veya risk uyarısı nedeniyle temkinli sınıfa alındı."
+                + " | 🛡️ Düşük hacim veya risk uyarısı nedeniyle "
+                "temkinli sınıfa alındı."
             )
 
     if (
         "Negatif Uyumsuzluk" in uyumsuzluk_durum
-        and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
+        and (
+            "ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
+            or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
+            or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])
+        )
         and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
     ):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
-        sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
+        sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(
+            sonuc_dict["Robot Özeti"]
+        )
 
-    if "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"]) and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2:
+    if (
+        "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"])
+        and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2
+    ):
         yarim_lot = max(1, int(sonuc_dict["Önerilen Lot"]) // 2)
         sonuc_dict["Önerilen Lot"] = yarim_lot
         if yarim_lot >= 2:
-            lh1 = yarim_lot // 2
-            lh2 = yarim_lot - lh1
+            al1 = yarim_lot // 2
+            al2 = yarim_lot - al1
             sonuc_dict["Kademeli Satış Planı"] = (
-                f"Temkinli (%50 Lot) — H1 ({hedef_1}₺): {lh1} Lot Sat | Kalan {lh2} Lot İz Süren Stopla H2 ({hedef_2}₺)"
+                f"Temkinli (%50 Lot) — 📥 1. Kademe: {al_ust}₺ ({al1} Lot) | "
+                f"2. Kademe: {al_alt}₺ ({al2} Lot)"
             )
         else:
             sonuc_dict["Kademeli Satış Planı"] = (
-                f"Temkinli (%50 Lot) — 1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
+                f"Temkinli (%50 Lot) — 📥 Tek Kademe: {al_alt} - {al_ust}₺ (1 Lot)"
             )
 
     return sonuc_dict, df
@@ -4509,10 +4713,10 @@ with sekme2:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v6.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2A - v7.5) ====================
             if bilgi is not None:
-                ozet_txt = bilgi.get('Robot Özeti')
-                sinyal_durum = str(bilgi.get('Karar / Sinyal', ''))
+                ozet_txt = bilgi.get("Robot Özeti")
+                sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
                 ust_mesaj = f"**{temiz_tek}** ({tek_vade}) — {ozet_txt}"
 
                 if (
@@ -4525,7 +4729,11 @@ with sekme2:
                 ):
                     st.error(f"❌ {ust_mesaj}")
                 elif (
-                    ("ALINABİLİR" in sinyal_durum or "DİREKT AL" in sinyal_durum or "GÜÇLÜ AL" in sinyal_durum)
+                    (
+                        "ALINABİLİR" in sinyal_durum
+                        or "DİREKT AL" in sinyal_durum
+                        or "GÜÇLÜ AL" in sinyal_durum
+                    )
                     and "TEMKİNLİ" not in sinyal_durum
                 ):
                     st.success(f"✅ {ust_mesaj}")
@@ -4537,41 +4745,73 @@ with sekme2:
                     t_stop = float(bilgi.get("Stop-Loss") or 0)
                     iz_st = float(bilgi.get("İz Süren Stop") or 0)
                     h1_f = float(bilgi.get("Hedef 1") or 0)
-                    kz_orani = ((g_fiyat - kisisel_maliyet) / kisisel_maliyet) * 100.0
+                    kz_orani = (
+                        ((g_fiyat - kisisel_maliyet) / kisisel_maliyet)
+                        * 100.0
+                    )
                     if g_fiyat < t_stop:
                         st.error(
-                            f"💼 **Kişisel Pozisyon Yorumu ({kisisel_maliyet:.2f} ₺ Maliyet | %{kz_orani:+.2f}):** "
-                            f"Fiyat ({g_fiyat:.2f} ₺) teknik stop-loss ({t_stop:.2f} ₺) seviyesinin altında; "
-                            f"zararı büyütmemek için pozisyonu kapatmayı veya azaltmayı değerlendirin."
+                            f"💼 **Kişisel Pozisyon Yorumu "
+                            f"({kisisel_maliyet:.2f} ₺ Maliyet | "
+                            f"%{kz_orani:+.2f}):** Fiyat ({g_fiyat:.2f} ₺) "
+                            f"teknik stop-loss ({t_stop:.2f} ₺) seviyesinin "
+                            f"altında; zararı büyütmemek için pozisyonu "
+                            f"kapatmayı veya azaltmayı değerlendirin."
                         )
                     elif kz_orani >= 5.0 and iz_st > kisisel_maliyet:
                         st.success(
-                            f"💼 **Kişisel Pozisyon Yorumu ({kisisel_maliyet:.2f} ₺ Maliyet | +%{kz_orani:.2f} Kâr):** "
-                            f"Güzel kârdasınız! Stop seviyenizi maliyetinizin üzerine ({iz_st:.2f} ₺) çekerek "
-                            f"kârınızı garanti altına alabilirsiniz. İlk ana hedef: **{h1_f:.2f} ₺**."
+                            f"💼 **Kişisel Pozisyon Yorumu "
+                            f"({kisisel_maliyet:.2f} ₺ Maliyet | "
+                            f"+%{kz_orani:.2f} Kâr):** Güzel kârdasınız! "
+                            f"Stop seviyenizi maliyetinizin üzerine "
+                            f"({iz_st:.2f} ₺) çekerek kârınızı garanti "
+                            f"altına alabilirsiniz. İlk ana hedef: "
+                            f"**{h1_f:.2f} ₺**."
                         )
                     elif kz_orani >= 0:
                         st.info(
-                            f"💼 **Kişisel Pozisyon Yorumu ({kisisel_maliyet:.2f} ₺ Maliyet | +%{kz_orani:.2f}):** "
-                            f"Pozisyonunuz kârda ve trend korunuyor. Stop-loss seviyesi olarak **{t_stop:.2f} ₺**, "
-                            f"ilk kâr al hedefi olarak **{h1_f:.2f} ₺** izlenebilir."
+                            f"💼 **Kişisel Pozisyon Yorumu "
+                            f"({kisisel_maliyet:.2f} ₺ Maliyet | "
+                            f"+%{kz_orani:.2f}):** Pozisyonunuz kârda ve "
+                            f"trend korunuyor. Stop-loss seviyesi olarak "
+                            f"**{t_stop:.2f} ₺**, ilk kâr al hedefi olarak "
+                            f"**{h1_f:.2f} ₺** izlenebilir."
                         )
                     else:
-                        stop_mesafe = ((g_fiyat - t_stop) / g_fiyat) * 100.0 if g_fiyat > 0 else 0.0
+                        stop_mesafe = (
+                            ((g_fiyat - t_stop) / g_fiyat) * 100.0
+                            if g_fiyat > 0
+                            else 0.0
+                        )
                         st.warning(
-                            f"💼 **Kişisel Pozisyon Yorumu ({kisisel_maliyet:.2f} ₺ Maliyet | %{kz_orani:.2f} Zarar):** "
-                            f"Maliyetinizin altındasınız ancak ana destek (**{t_stop:.2f} ₺**, uzaklık %{stop_mesafe:.1f}) "
-                            f"henüz kırılmadı. Bu seviye korundukça sabırlı olunabilir."
+                            f"💼 **Kişisel Pozisyon Yorumu "
+                            f"({kisisel_maliyet:.2f} ₺ Maliyet | "
+                            f"%{kz_orani:.2f} Zarar):** Maliyetinizin "
+                            f"altındasınız ancak ana destek "
+                            f"(**{t_stop:.2f} ₺**, uzaklık %{stop_mesafe:.1f}) "
+                            f"henüz kırılmadı. Bu seviye korundukça "
+                            f"sabırlı olunabilir."
                         )
 
                 satis_plani_tek = bilgi.get("Kademeli Satış Planı", "")
                 if satis_plani_tek and satis_plani_tek != "Pozisyon Önerilmiyor":
-                    st.info(f"📋 **Kademeli Satış Planı:** {satis_plani_tek}")
+                    if "📥" in satis_plani_tek:
+                        st.success(
+                            f"📋 **Kademeli Alım Planı:** {satis_plani_tek}"
+                        )
+                    elif "📤" in satis_plani_tek:
+                        st.error(
+                            f"📋 **Kademeli Satış / Çıkış Planı:** "
+                            f"{satis_plani_tek}"
+                        )
+                    else:
+                        st.info(f"📋 **İşlem Durumu:** {satis_plani_tek}")
 
                 onerilen_lot_sayi = int(bilgi.get("Önerilen Lot") or 0)
                 if onerilen_lot_sayi > 0:
                     if st.button(
-                        f"➕ {temiz_tek} Hissesini Önerilen Lot ({onerilen_lot_sayi} Lot) ile Portföye Ekle",
+                        f"➕ {temiz_tek} Hissesini Önerilen Lot "
+                        f"({onerilen_lot_sayi} Lot) ile Portföye Ekle",
                         use_container_width=True,
                         key=f"tekil_portfoy_ekle_{temiz_tek}"
                     ):
