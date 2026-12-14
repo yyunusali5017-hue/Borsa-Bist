@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v7.0",
+    page_title="Ünalın BIST Robotu Pro v7.1",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v7.0 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v7.1 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -234,7 +234,7 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None, 0.0
-# ==================== PARÇA 3 / 26 (GÜNCEL v6.5) ====================
+# ==================== PARÇA 3 / 26 (GÜNCEL v7.1) ====================
 BANKA_HISSELERI = {
     "AKBNK", "GARAN", "ISCTR", "YKBNK", "HALKB",
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
@@ -259,7 +259,8 @@ HIZMET_HOLDING_HISSELERI = {
     "THYAO", "PGSUS", "TAVHL", "CLEBI", "BIMAS", "MGROS", "SOKM",
     "TCELL", "TTKOM", "KCHOL", "SAHOL", "DOHOL", "AGHOL", "TKFEN",
     "ALARK", "ENKAI", "MPARK", "LKMNH", "TABGD", "MAVI", "VAKKO",
-    "DESA", "DOAS", "GSDHO", "GLYHO", "NTHOL", "TUKAS"
+    "DESA", "DOAS", "GSDHO", "GLYHO", "NTHOL", "TUKAS", "TRMET",
+    "TRENJ"
 }
 
 BIST100_YEDEK_LISTE = {
@@ -269,12 +270,12 @@ BIST100_YEDEK_LISTE = {
     "BUCIM", "CANTE", "CCOLA", "CEMTS", "CIMSA", "CWENE", "DOAS", "DOHOL",
     "ECILC", "ECZYT", "EGEEN", "EKGYO", "ENERY", "ENJSA", "ENKAI", "EREGL",
     "EUPWR", "EUREN", "FROTO", "GARAN", "GESAN", "GLYHO", "GUBRF", "GWIND",
-    "HALKB", "HEKTS", "IPEKE", "ISCTR", "ISDMR", "ISGYO", "ISMEN", "IZENR",
-    "KAYSE", "KCAER", "KCHOL", "KLSER", "KONTR", "KONYA", "KORDS", "KOZAA",
-    "KOZAL", "KRDMD", "MAVI", "MGROS", "MIATK", "MPARK", "ODAS", "OTKAR",
-    "OYAKC", "PETKM", "PGSUS", "QUAGR", "REEDR", "SAHOL", "SASA", "SDTTR",
-    "SISE", "SKBNK", "SMRTG", "SOKM", "TABGD", "TAVHL", "TCELL", "THYAO",
-    "TKFEN", "TOASO", "TSKB", "TTKOM", "TTRAK", "TUKAS", "TUPRS", "TURSG",
+    "HALKB", "HEKTS", "ISCTR", "ISDMR", "ISGYO", "ISMEN", "IZENR", "KAYSE",
+    "KCAER", "KCHOL", "KLSER", "KONTR", "KONYA", "KORDS", "KRDMD", "MAVI",
+    "MGROS", "MIATK", "MPARK", "ODAS", "OTKAR", "OYAKC", "PETKM", "PGSUS",
+    "QUAGR", "REEDR", "SAHOL", "SASA", "SDTTR", "SISE", "SKBNK", "SMRTG",
+    "SOKM", "TABGD", "TAVHL", "TCELL", "THYAO", "TKFEN", "TOASO", "TRALT",
+    "TRENJ", "TRMET", "TSKB", "TTKOM", "TTRAK", "TUKAS", "TUPRS", "TURSG",
     "ULKER", "VAKBN", "VESBE", "VESTL", "YEOTK", "YKBNK", "YYLGD", "ZOREN"
 }
 
@@ -1099,7 +1100,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.5 TAM) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v7.1) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını tekrarsız şekilde çeker."""
@@ -1256,7 +1257,9 @@ def detayli_temel_analiz_getir(temiz_kod):
 
     for info in bilgi_sozlukleri:
         kaynak = info.get("_kaynak", "")
-        fin_doviz = str(info.get("financialCurrency") or info.get("currency") or "TRY").upper()
+        fin_doviz = str(
+            info.get("financialCurrency") or info.get("currency") or "TRY"
+        ).upper()
         doviz_uyumlu = (kaynak == "bp") or (fin_doviz in ("TRY", "TRL", ""))
 
         if sonuc["fk"] is None and doviz_uyumlu:
@@ -1300,17 +1303,27 @@ def detayli_temel_analiz_getir(temiz_kod):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
     return sonuc
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v6.5) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
+KOD_DONUSUM_HARITASI = {
+    "KOZAA": "TRMET",
+    "KOZAL": "TRALT",
+    "IPEKE": "TRENJ"
+}
+
 @st.cache_data(ttl=21600, show_spinner=False)
 def liste_getir():
-    """Birden fazla kaynaktan BIST sembollerini hızlıca birleştirir."""
+    """Birden fazla kaynaktan güncel BIST sembollerini hızlıca birleştirir."""
     temel_sozluk, hisseler = {}, set()
+    yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL"}
 
-    def _kod_ekle(deger):
+    def _kod_temizle(deger):
         kod = str(deger or "").strip().upper()
         kod = kod.replace(".IS", "").replace("BIST:", "")
         kod = re.sub(r"[^A-Z0-9]", "", kod)
-        yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN"}
+        return KOD_DONUSUM_HARITASI.get(kod, kod)
+
+    def _kod_ekle(deger):
+        kod = _kod_temizle(deger)
         if 2 <= len(kod) <= 6 and kod not in yasak:
             hisseler.add(f"{kod}.IS")
 
@@ -1318,12 +1331,10 @@ def liste_getir():
         df_scr = bp.screen_stocks()
         if df_scr is not None and not df_scr.empty:
             for _, s in df_scr.iterrows():
-                kod = s.get("symbol", s.get("Hisse", ""))
-                _kod_ekle(kod)
-                temiz = (
-                    str(kod or "").strip().upper().replace(".IS", "")
-                )
-                if temiz:
+                ham_kod = s.get("symbol", s.get("Hisse", ""))
+                _kod_ekle(ham_kod)
+                temiz = _kod_temizle(ham_kod)
+                if temiz and temiz not in yasak:
                     temel_sozluk[temiz] = {
                         "fk": (
                             s.get("pe") or s.get("fk")
@@ -1384,20 +1395,20 @@ def liste_getir():
     ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL KARSN KARTN
     KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KGYO KLGYO KLKIM
     KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL
-    KORDS KOZAA KOZAL KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR
-    KUTPO KUYAS KZBGY LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT
-    MAGEN MAKIM MAKTK MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN
-    MERIT METRO MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL
-    MSGYO MTRKS NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE
-    ONCSM ORGE OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL
-    PARSN PASEU PCILT PEKGY PENGD PENTA PETKM PETUN PGSUS PINSU
-    PKART PLTUR PNSUT POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH
-    RAYSG REEDR RGYAS RNPOL RODRG RTALB RYGYO RYSAS SAFKR SAHOL
-    SAMAT SANEL SANFM SANKO SASA SAYAS SDTTR SEGMN SEKFK SEKUR
-    SELEC SELVA SISE SKBNK SKTAS SMART SMRTG SNGYO SNICA SOKM
-    SONME SRVGY SUMAS TATEN TATGD TAVHL TBORG TCELL TCKRC TDGYO
-    TEKTU TERA TETMT TGSAS THYAO TKFEN TKNSA TLMAN TMSN TOASO
-    TRCAS TRENJ TRGYO TRILC TSKB TSPOR TTKOM TTRAK TUCLK TUKAS
+    KORDS KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR KUTPO KUYAS
+    KZBGY LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN MAKIM
+    MAKTK MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN MERIT METRO
+    MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL MSGYO MTRKS
+    NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE ONCSM ORGE
+    OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
+    PCILT PEKGY PENGD PENTA PETKM PETUN PGSUS PINSU PKART PLTUR
+    PNSUT POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR
+    RGYAS RNPOL RODRG RTALB RYGYO RYSAS SAFKR SAHOL SAMAT SANEL
+    SANFM SANKO SASA SAYAS SDTTR SEGMN SEKFK SEKUR SELEC SELVA
+    SISE SKBNK SKTAS SMART SMRTG SNGYO SNICA SOKM SONME SRVGY
+    SUMAS TATEN TATGD TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA
+    TETMT TGSAS THYAO TKFEN TKNSA TLMAN TMSN TOASO TRALT TRCAS
+    TRENJ TRGYO TRILC TRMET TSKB TSPOR TTKOM TTRAK TUCLK TUKAS
     TUPRS TURSG ULAS ULKER ULUSE ULUUN UNLU USAK VAKBN VAKFN
     VAKKO VANGD VBTYZ VERUS VESBE VESTL VKFYO VKGYO YAPRK YATAS
     YAYLA YEOTK YESIL YGGYO YIGIT YKBNK YKSLN YUNSA ZOREN
@@ -1411,6 +1422,7 @@ def liste_getir():
 def sembol_verisi_indir(sembol, period="2y"):
     """Yahoo Finance ve borsapy kaynaklarını sırayla dener."""
     temiz = str(sembol or "").strip().upper().replace(".IS", "")
+    temiz = KOD_DONUSUM_HARITASI.get(temiz, temiz)
     if not temiz:
         return None
 
