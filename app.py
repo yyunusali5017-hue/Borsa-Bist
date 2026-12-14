@@ -1707,6 +1707,184 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
+# ==================== PARÇA 10 / 26 (GÜNCEL v7.7) ====================
+def hisse_analiz_et(
+    sembol,
+    df,
+    temel_veriler,
+    filtre_uygula=True,
+    ayarlar=None,
+    tekil_mod=False,
+    manuel_fiyat=0.0,
+    endeks_degisim=0.0,
+    sektor_degisimleri=None,
+    api_url=""
+):
+    if ayarlar is None:
+        ayarlar = {
+            'vade': 'Günlük Al-Sat',
+            'min_rsi': 40,
+            'max_rsi': 68,
+            'min_hacim': 0.85,
+            'min_tl_hacim': 20_000_000,
+            'fk_aktif': False,
+            'max_fk': 20.0,
+            'trend_sarti': True,
+            'sadece_sikisma': False,
+            'sadece_patlama': False
+        }
+
+    temiz = sembol.replace(".IS", "")
+    vade = ayarlar.get('vade', 'Günlük Al-Sat')
+    tv = temel_veriler.get(temiz, {})
+
+    min_bar = (
+        205 if vade == "Uzun Vade"
+        else (120 if vade == "Orta Vade" else 80)
+    )
+    if df is None or df.empty or len(df) < min_bar:
+        if tekil_mod:
+            veri_periyot = (
+                "5y" if vade == "Uzun Vade"
+                else ("3y" if vade == "Orta Vade" else "2y")
+            )
+            df_yeni = sembol_verisi_indir(temiz, period=veri_periyot)
+            if df_yeni is not None and not df_yeni.empty:
+                df = df_yeni.copy()
+
+    if df is None or df.empty:
+        return None, None
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
+    gerekli = ('Close', 'High', 'Low', 'Open', 'Volume')
+    df = df.dropna(subset=gerekli).sort_index().copy()
+
+    halka_arz_uyari_notu = ""
+    if tekil_mod and len(df) < min_bar and len(df) >= 35:
+        eski_vade = vade
+        if len(df) >= 120:
+            vade = "Orta Vade"
+        else:
+            vade = "Günlük Al-Sat"
+        min_bar = 35
+        halka_arz_uyari_notu = (
+            f"ℹ️ Yeni halka arz / kısa geçmiş ({len(df)} işlem günü) "
+            f"nedeniyle '{eski_vade}' yerine otomatik olarak "
+            f"**{vade}** kriterleriyle analiz edildi."
+        )
+
+    if len(df) < min_bar:
+        return None, None
+
+    if isinstance(df.index, pd.DatetimeIndex):
+        try:
+            son_tarih = pd.Timestamp(df.index.max())
+            if pd.isna(son_tarih):
+                return None, None
+            if son_tarih.tzinfo is not None:
+                son_tarih = (
+                    son_tarih.tz_convert("Europe/Istanbul").tz_localize(None)
+                )
+            gun_farki = (datetime.now() - son_tarih).total_seconds() / 86400.0
+            if gun_farki > 12 and not tekil_mod:
+                return None, None
+            if gun_farki < -1:
+                return None, None
+        except (TypeError, ValueError, OverflowError):
+            return None, None
+
+    canli_fiyat = None
+    resmi_onceki = None
+    canli_hacim = 0.0
+
+    if tekil_mod:
+        tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
+        if tr_son and tr_son > 0:
+            canli_fiyat = tr_son
+        if (
+            tr_onc
+            and tr_onc > 0
+            and tr_son
+            and abs(tr_son - tr_onc) > 0.001
+        ):
+            resmi_onceki = tr_onc
+        if tr_vol and tr_vol > 0:
+            canli_hacim = float(tr_vol)
+
+    try:
+        manuel_fiyat = float(manuel_fiyat or 0.0)
+        if np.isfinite(manuel_fiyat) and manuel_fiyat > 0:
+            canli_fiyat = manuel_fiyat
+    except (TypeError, ValueError):
+        manuel_fiyat = 0.0
+
+    tablo_son = float(df.get("Close").iat[-1])
+    if canli_fiyat is not None and abs(canli_fiyat - tablo_son) > 0.001:
+        son_idx = df.index.max()
+        df.loc[son_idx, "Close"] = canli_fiyat
+        if canli_fiyat > float(df.loc[son_idx, "High"]):
+            df.loc[son_idx, "High"] = canli_fiyat
+        if canli_fiyat < float(df.loc[son_idx, "Low"]):
+            df.loc[son_idx, "Low"] = canli_fiyat
+
+    if canli_hacim > 0:
+        son_idx = df.index.max()
+        mevcut_son_vol = float(df.loc[son_idx, "Volume"])
+        if canli_hacim > mevcut_son_vol * 0.5:
+            df.loc[son_idx, "Volume"] = max(mevcut_son_vol, canli_hacim)
+
+    kapanis = float(df.get("Close").iat[-1])
+    acilis = float(df.get("Open").iat[-1])
+    en_yuksek_gun = float(df.get("High").iat[-1])
+    en_dusuk_gun = float(df.get("Low").iat[-1])
+
+    if resmi_onceki is not None and resmi_onceki > 0 and manuel_fiyat == 0.0:
+        onceki_kapanis = resmi_onceki
+    else:
+        onceki_kapanis = float(df.get("Close").iat[-2])
+
+    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
+    acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100
+    rolatif_guc = getiri - endeks_degisim
+
+    bolunme_temettu_suphesi = bool(
+        (acilis_gap_yuzde <= -14.0 or getiri <= -14.0)
+        and (en_yuksek_gun >= en_dusuk_gun)
+    )
+
+    son_5_getiri = df["Close"].pct_change().tail(5).dropna()
+    vbts_tedbir_suphesi = bool(
+        (son_5_getiri.abs() >= 0.095).sum() >= 3
+        or (
+            en_yuksek_gun == en_dusuk_gun
+            and float(df["Volume"].iat[-1]) > 0
+        )
+    )
+
+    sektor_kodu = sektor_endeks_kodu_bul(temiz, dinamik_sorgu=tekil_mod)
+    sektor_degisim = None
+    if isinstance(sektor_degisimleri, dict):
+        try:
+            aday_sektor = sektor_degisimleri.get(sektor_kodu)
+            if aday_sektor is not None and np.isfinite(float(aday_sektor)):
+                sektor_degisim = float(aday_sektor)
+        except (TypeError, ValueError):
+            sektor_degisim = None
+    sektor_rolatif_guc = (
+        (getiri - sektor_degisim) if sektor_degisim is not None else None
+    )
+
+    bugun_h = float(df.get("Volume").iat[-1])
+    ort_h20 = float(df.get("Volume").iloc[:-1].tail(20).mean())
+    if tekil_mod and bugun_h < (ort_h20 * 0.25) and len(df) >= 2:
+        onceki_h = float(df.get("Volume").iat[-2])
+        hacim_x = seans_hacim_carpani_hesapla(
+            max(bugun_h, onceki_h * 0.8), ort_h20
+        )
+    else:
+        hacim_x = seans_hacim_carpani_hesapla(bugun_h, ort_h20)
+
     momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
     maks_gunluk_esik = (
         7.80 if momentum_avcisi
@@ -1757,7 +1935,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         min_tl_on = ayarlar.get("min_tl_hacim", 10_000_000)
         if not ayarlar.get("sadece_bist100", True) and min_tl_on > 0:
             if etkin_h_on > 0 and (kapanis * etkin_h_on) < min_tl_on:
-                return None, None
+                return None, None    
 # ==================== PARÇA 11 / 26 ====================
     st_carpan = 2.2 if vade == "Orta Vade" else 3.0
     st_cizgi, st_yon = hesapla_supertrend(
