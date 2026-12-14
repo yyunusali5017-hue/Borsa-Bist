@@ -2391,7 +2391,123 @@ def hisse_analiz_et(
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
                 return None, None
-# ==================== PARÇA 14 / 26 (2. YARI - v7.5) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - v7.8) ====================
+    ema5 = float(df.get("EMA5").iat[-1])
+    erken_dip_donusu = bool(
+        ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+        and (cmf_son > 0)
+        and (kapanis > ema9 or kapanis > ema5)
+    )
+    erken_uzun_vade_aday = bool(
+        (kapanis > sma50)
+        and (ema21 > sma50 * 0.98)
+        and (cmf_son > 0)
+    )
+
+    rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
+    momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
+
+    if filtre_uygula:
+        if bolunme_temettu_suphesi and not rontgen_aktif:
+            return None, None
+
+        if ayarlar.get("sadece_bist100", True):
+            if temiz not in BIST100_DERINLIKLI:
+                return None, None
+
+        if ayarlar.get("sadece_patlama", False) and not patlama_var:
+            return None, None
+
+        sikisma_poz = bool(bugun_sikisma and sqz_mom_son > 0)
+        if ayarlar.get("sadece_sikisma", False):
+            if not (sikisma_poz or patlama_var):
+                return None, None
+
+        min_tl_esik = ayarlar.get("min_tl_hacim", 10_000_000)
+        if not rontgen_aktif and not momentum_avcisi:
+            if vade == "Günlük Al-Sat":
+                if gap_veya_tavan_riski or erken_prim_astimi:
+                    return None, None
+                if getiri < -0.5:
+                    return None, None
+            elif vade == "Orta Vade":
+                if getiri <= -3.5:
+                    return None, None
+
+        etkin_hacim_lot = max(bugun_h, ort_h20)
+        if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
+            if etkin_hacim_lot > 0:
+                if (kapanis * etkin_hacim_lot) < min_tl_esik:
+                    return None, None
+
+        if (
+            not rontgen_aktif
+            and not momentum_avcisi
+            and hacim_x < ayarlar.get("min_hacim", 0.75)
+        ):
+            return None, None
+
+        min_r = ayarlar.get("min_rsi", 35)
+        max_r = 82 if momentum_avcisi else ayarlar.get("max_rsi", 75)
+        etkin_min_r = min(min_r, 28) if erken_dip_donusu else min_r
+        aktif_rsi = (
+            haftalik_rsi
+            if (vade == "Uzun Vade" and haftalik_veri_var)
+            else rsi
+        )
+        if not rontgen_aktif:
+            if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r:
+                return None, None
+            if aktif_rsi > max_r:
+                return None, None
+
+        if ayarlar.get("trend_sarti", True) and not rontgen_aktif:
+            if vade == "Günlük Al-Sat":
+                ort_ust = kapanis > ema5 or kapanis > ema9
+                yon_ust = (
+                    kapanis > vwap or psar_pozitif or st_son_yon == 1
+                )
+                if not (ort_ust and yon_ust):
+                    return None, None
+            elif vade == "Orta Vade":
+                hafta_ok = (
+                    st_son_yon == 1
+                    or haftalik_onay
+                    or haftalik_st_pozitif
+                )
+                if not ((kapanis > ema21 and hafta_ok) or erken_dip_donusu):
+                    return None, None
+            elif vade == "Uzun Vade":
+                bulut_ok = kapanis > ichi_ust or kapanis > sma50
+                if not (
+                    (kapanis > sma200 and bulut_ok)
+                    or erken_uzun_vade_aday
+                ):
+                    return None, None
+
+        if ayarlar.get("fk_aktif", False):
+            max_fk = ayarlar.get("max_fk", 20.0)
+            if fk is None or fk > max_fk:
+                return None, None
+
+        if ayarlar.get("sadece_yuksek_karne", False):
+            _, g_oran_on, _, _, g_puan_on = (
+                gecmis_sinyal_karnesi_hesapla(df, vade=vade)
+            )
+            if g_oran_on < 55.0 or g_puan_on < 55:
+                return None, None
+
+        if (
+            ayarlar.get("elit_secici_mod", True)
+            and not rontgen_aktif
+            and not momentum_avcisi
+        ):
+            if yanlis_kirilim_riski or ortalamadan_uzak_riski:
+                return None, None
+            if vade == "Orta Vade" and direnc_yakin_riski:
+                return None, None
+# ==================== PARÇA 14 / 26 (2. YARI - v7.8) ====================
+    ema5 = float(df.get("EMA5").iat[-1])
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
