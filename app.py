@@ -1099,7 +1099,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.5) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v6.5 TAM) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını tekrarsız şekilde çeker."""
@@ -1204,6 +1204,102 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         not_parcalari.append(f"🚨 KAP Riskli ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def detayli_temel_analiz_getir(temiz_kod):
+    """
+    Orta ve Uzun Vade için borsapy ve Yahoo Finance kaynaklarını birleştirerek
+    para birimi uyumlu ROE, Borç/Özsermaye, Satış Büyümesi ve Nakit Akışı verilerini çeker.
+    """
+    sonuc = {
+        "fk": None,
+        "pddd": None,
+        "roe": None,
+        "borc_ozsermaye": None,
+        "gelir_buyume": None,
+        "kar_marji": None,
+        "nakit_akisi_pozitif": None,
+        "bilanco_eksik": True
+    }
+
+    def _temiz_oran(val, yuzde_cevir=False, min_sinir=-500.0, max_sinir=1000.0):
+        try:
+            if val is None or pd.isna(val):
+                return None
+            f = float(val)
+            if not np.isfinite(f):
+                return None
+            if yuzde_cevir and abs(f) <= 5.0:
+                f = f * 100.0
+            if f < min_sinir or f > max_sinir:
+                return None
+            return round(f, 2)
+        except Exception:
+            return None
+
+    bilgi_sozlukleri = []
+    try:
+        bp_info = bp.Ticker(temiz_kod).info
+        if isinstance(bp_info, dict) and bp_info:
+            bp_info["_kaynak"] = "bp"
+            bilgi_sozlukleri.append(bp_info)
+    except Exception:
+        pass
+
+    try:
+        yf_info = yf.Ticker(f"{temiz_kod}.IS").info
+        if isinstance(yf_info, dict) and yf_info:
+            yf_info["_kaynak"] = "yf"
+            bilgi_sozlukleri.append(yf_info)
+    except Exception:
+        pass
+
+    for info in bilgi_sozlukleri:
+        kaynak = info.get("_kaynak", "")
+        fin_doviz = str(info.get("financialCurrency") or info.get("currency") or "TRY").upper()
+        doviz_uyumlu = (kaynak == "bp") or (fin_doviz in ("TRY", "TRL", ""))
+
+        if sonuc["fk"] is None and doviz_uyumlu:
+            sonuc["fk"] = _temiz_oran(
+                info.get("trailingPE") or info.get("forwardPE") or info.get("pe"),
+                min_sinir=0.1, max_sinir=250.0
+            )
+        if sonuc["pddd"] is None and doviz_uyumlu:
+            sonuc["pddd"] = _temiz_oran(
+                info.get("priceToBook") or info.get("pb"),
+                min_sinir=0.05, max_sinir=100.0
+            )
+        if sonuc["roe"] is None:
+            sonuc["roe"] = _temiz_oran(
+                info.get("returnOnEquity") or info.get("roe"),
+                yuzde_cevir=True, min_sinir=-200.0, max_sinir=300.0
+            )
+        if sonuc["borc_ozsermaye"] is None:
+            sonuc["borc_ozsermaye"] = _temiz_oran(
+                info.get("debtToEquity"),
+                min_sinir=0.0, max_sinir=2000.0
+            )
+        if sonuc["gelir_buyume"] is None:
+            sonuc["gelir_buyume"] = _temiz_oran(
+                info.get("revenueGrowth"),
+                yuzde_cevir=True, min_sinir=-100.0, max_sinir=1000.0
+            )
+        if sonuc["kar_marji"] is None:
+            sonuc["kar_marji"] = _temiz_oran(
+                info.get("profitMargins"),
+                yuzde_cevir=True, min_sinir=-200.0, max_sinir=100.0
+            )
+        if sonuc["nakit_akisi_pozitif"] is None:
+            fcf = info.get("freeCashflow") or info.get("operatingCashflow")
+            if fcf is not None and not pd.isna(fcf):
+                sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
+
+    dolu_sayisi = sum(
+        1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
+        if sonuc[k] is not None
+    )
+    sonuc["bilanco_eksik"] = dolu_sayisi < 2
+    return sonuc
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v6.5) ====================
 @st.cache_data(ttl=21600, show_spinner=False)
 def liste_getir():
