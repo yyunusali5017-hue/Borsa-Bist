@@ -2684,7 +2684,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.8) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.9) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2779,11 +2779,19 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış olursa tekrar kontrol et.{temel_cumle}"
         )
     else:
-        karar = f"🔴 AŞAĞI YÖNLÜ / UYGUN DEĞİL ({hacim_x:.1f}x Hacim)"
-        ozet = (
-            f"Yükseliş onayı yok ve satıcılar baskın (hacim: {hacim_x:.1f}x), şu an alıma uygun değil. "
-            f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-        )
+        if getiri > 0.5:
+            karar = f"🟡 TEPKİ YÜKSELİŞİ / ANA TREND AŞAĞI ({hacim_x:.1f}x Hacim)"
+            ozet = (
+                f"Gün içi tepki yükselişi (%{getiri:+.2f}, hacim: {hacim_x:.1f}x) görülse de "
+                f"ana düşüş trendi henüz kırılmadı, acele etme. "
+                f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
+            )
+        else:
+            karar = f"🔴 AŞAĞI YÖNLÜ / UYGUN DEĞİL ({hacim_x:.1f}x Hacim)"
+            ozet = (
+                f"Yükseliş onayı yok ve satıcılar baskın (hacim: {hacim_x:.1f}x), şu an alıma uygun değil. "
+                f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
+            )
 
     if onerilen_lot >= 2:
         lot_h1 = onerilen_lot // 2
@@ -2793,7 +2801,7 @@ def hisse_analiz_et(
         satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
 
     alim_uygun_degil_etiketleri = (
-        "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
+        "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI", "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
         "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
     )
     bekleme_etiketleri = ("BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI")
@@ -2830,6 +2838,7 @@ def hisse_analiz_et(
             "BÖLÜNME",
             "AŞAĞI KIRILIM",
             "AŞAĞI YÖNLÜ",
+            "ANA TREND AŞAĞI",
             "DESTEK KAYBI",
             "SATILABİLİR",
             "UYGUN DEĞİL",
