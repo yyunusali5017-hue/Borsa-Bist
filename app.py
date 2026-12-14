@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v7.5",
+    page_title="Ünalın BIST Robotu Pro v8.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v7.5 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v8.2 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -234,7 +234,18 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None, 0.0
-# ==================== PARÇA 3 / 26 (GÜNCEL v7.1) ====================
+# ==================== PARÇA 3 / 26 (GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
+def _zaman_asimli_calistir(fn, sure=3.5, varsayilan=None):
+    """Dış kütüphane çağrılarının (borsapy/yfinance) sonsuz beklemesini önler."""
+    havuz = ThreadPoolExecutor(max_workers=1)
+    gelecek = havuz.submit(fn)
+    try:
+        return gelecek.result(timeout=sure)
+    except Exception:
+        return varsayilan
+    finally:
+        havuz.shutdown(wait=False, cancel_futures=True)
+
 BANKA_HISSELERI = {
     "AKBNK", "GARAN", "ISCTR", "YKBNK", "HALKB",
     "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
@@ -309,23 +320,25 @@ def guncel_bist100_getir():
 
 BIST100_DERINLIKLI = guncel_bist100_getir()
 
+def _sektor_metinden_coz(info):
+    if not isinstance(info, dict):
+        return "XUSIN"
+    sektor_metin = f"{info.get('sector', '')} {info.get('industry', '')}".lower()
+    if any(k in sektor_metin for k in ("bank", "banka")):
+        return "XBANK"
+    if any(k in sektor_metin for k in ("tech", "software", "yazılım", "bilişim", "elektronik", "telekom")):
+        return "XUTEK"
+    if any(k in sektor_metin for k in ("real estate", "gyo", "insurance", "sigorta", "financial", "yatırım", "finans")):
+        return "XUMAL"
+    if any(k in sektor_metin for k in ("retail", "airline", "hava", "perakende", "holding", "turizm", "hizmet", "sağlık")):
+        return "XUHIZ"
+    return "XUSIN"
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def _dinamik_sektor_bul_cached(kod):
-    """Bilinmeyen hisselerin sektör bilgisini günde 1 kez internetten bulup önbelleğe alır."""
-    try:
-        info = bp.Ticker(kod).info or {}
-        sektor_metin = f"{info.get('sector', '')} {info.get('industry', '')}".lower()
-        if any(k in sektor_metin for k in ("bank", "banka")):
-            return "XBANK"
-        if any(k in sektor_metin for k in ("tech", "software", "yazılım", "bilişim", "elektronik", "telekom")):
-            return "XUTEK"
-        if any(k in sektor_metin for k in ("real estate", "gyo", "insurance", "sigorta", "financial", "yatırım", "finans")):
-            return "XUMAL"
-        if any(k in sektor_metin for k in ("retail", "airline", "hava", "perakende", "holding", "turizm", "hizmet", "sağlık")):
-            return "XUHIZ"
-    except Exception:
-        pass
-    return "XUSIN"
+    """Bilinmeyen hisselerin sektör bilgisini en fazla 3 saniye içinde bulup önbelleğe alır."""
+    info = _zaman_asimli_calistir(lambda: bp.Ticker(kod).info or {}, sure=3.0, varsayilan={})
+    return _sektor_metinden_coz(info)
 
 def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False):
     """Hissenin ana sektör endeksini hızlıca bulur; dinamik sorgu aktifse 24 saatlik önbellekten döner."""
@@ -450,7 +463,7 @@ def intraday_veri_getir(sembol, periyot="1h"):
             interval=periyot,
             auto_adjust=True,
             progress=False,
-            timeout=5
+            timeout=4
         )
         if df_intra is not None and not df_intra.empty:
             if isinstance(df_intra.columns, pd.MultiIndex):
@@ -460,7 +473,6 @@ def intraday_veri_getir(sembol, periyot="1h"):
                 return df_intra
     except Exception:
         pass
-    return None
 # ==================== PARÇA 4 / 26 (HIZLI VEKTÖREL v5.7) ====================
 def hesapla_rsi(seri, periyot=14):
     fark = seri.diff()
@@ -1100,13 +1112,13 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v7.1) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
-    """Hissenin en önemli son 2 KAP bildirim başlığını tekrarsız şekilde çeker."""
-    haberler = []
-    gorulen_basliklar = set()
-    try:
+    """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
+    def _kap_cek():
+        haberler = []
+        gorulen_basliklar = set()
         t = bp.Ticker(temiz_kod)
         kap_df = getattr(t, "news", None)
         if kap_df is None or (isinstance(kap_df, pd.DataFrame) and kap_df.empty):
@@ -1143,9 +1155,9 @@ def son_kap_haberleri_getir(temiz_kod, adet=2):
             haberler.append({"tarih": tarih, "baslik": baslik})
             if len(haberler) >= adet:
                 break
-    except Exception:
-        pass
-    return haberler
+        return haberler
+
+    return _zaman_asimli_calistir(_kap_cek, sure=3.0, varsayilan=[])
 
 def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
     """En önemli 2 KAP başlığındaki kritik kelimeleri ve yönlü devre kesicileri analiz eder."""
@@ -1207,10 +1219,11 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
     return skor_etki, " | ".join(not_parcalari), haberler
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def detayli_temel_analiz_getir(temiz_kod):
+def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     """
-    Orta ve Uzun Vade için borsapy ve Yahoo Finance kaynaklarını birleştirerek
-    para birimi uyumlu ROE, Borç/Özsermaye, Satış Büyümesi ve Nakit Akışı verilerini çeker.
+    Zaman aşımı korumalı temel analiz:
+    - Toplu taramada (hizli_mod=True) yalnızca hızlı borsapy verisini 3 sn içinde çeker.
+    - Tekil analizde (hizli_mod=False) eksik oranlar için Yahoo Finance yedeğini de sorgular.
     """
     sonuc = {
         "fk": None,
@@ -1220,7 +1233,8 @@ def detayli_temel_analiz_getir(temiz_kod):
         "gelir_buyume": None,
         "kar_marji": None,
         "nakit_akisi_pozitif": None,
-        "bilanco_eksik": True
+        "bilanco_eksik": True,
+        "sektor_kodu": None
     }
 
     def _temiz_oran(val, yuzde_cevir=False, min_sinir=-500.0, max_sinir=1000.0):
@@ -1239,21 +1253,23 @@ def detayli_temel_analiz_getir(temiz_kod):
             return None
 
     bilgi_sozlukleri = []
-    try:
-        bp_info = bp.Ticker(temiz_kod).info
-        if isinstance(bp_info, dict) and bp_info:
-            bp_info["_kaynak"] = "bp"
-            bilgi_sozlukleri.append(bp_info)
-    except Exception:
-        pass
+    bp_info = _zaman_asimli_calistir(
+        lambda: bp.Ticker(temiz_kod).info, sure=3.0, varsayilan=None
+    )
+    if isinstance(bp_info, dict) and bp_info:
+        bp_info["_kaynak"] = "bp"
+        bilgi_sozlukleri.append(bp_info)
+        sonuc["sektor_kodu"] = _sektor_metinden_coz(bp_info)
 
-    try:
-        yf_info = yf.Ticker(f"{temiz_kod}.IS").info
+    if not hizli_mod:
+        yf_info = _zaman_asimli_calistir(
+            lambda: yf.Ticker(f"{temiz_kod}.IS").info, sure=3.0, varsayilan=None
+        )
         if isinstance(yf_info, dict) and yf_info:
             yf_info["_kaynak"] = "yf"
             bilgi_sozlukleri.append(yf_info)
-    except Exception:
-        pass
+            if not sonuc["sektor_kodu"]:
+                sonuc["sektor_kodu"] = _sektor_metinden_coz(yf_info)
 
     for info in bilgi_sozlukleri:
         kaynak = info.get("_kaynak", "")
@@ -1468,7 +1484,7 @@ def sembol_verisi_indir(sembol, period="2y"):
         except Exception:
             pass
     return None
-# ==================== PARÇA 9 / 26 (GÜNCEL v6.8) ====================
+# ==================== PARÇA 9 / 26 (GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
     Orta ve Uzun Vade analizinde günlük gürültüyü temizlemek için
@@ -1503,11 +1519,11 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
     return df_haftalik
 
 
-def gun_ici_coklu_onay_kontrol_et(temiz_kod):
+def gun_ici_coklu_onay_kontrol_et(temiz_kod, sadece_1h=False):
     """
     Esnek Gün İçi Onay Kontrolü (1 Saatlik Odaklı):
     - Ana onay kararı yalnızca 1 saatlik (1h) grafikteki EMA9 ve Seans VWAP uyumuna göre verilir.
-    - 15 dakikalık (15m) grafik sadece tabloda bilgi amaçlı gösterilir, alım sinyalini bloklamaz.
+    - Toplu taramada (sadece_1h=True) hız için 15m verisi indirilmez; Tekil Analizde bilgi amaçlı çekilir.
     """
     df_1h = intraday_veri_getir(temiz_kod, periyot="1h")
     veri_1h_var = False
@@ -1525,21 +1541,22 @@ def gun_ici_coklu_onay_kontrol_et(temiz_kod):
         seans_vwap_son = round(svwap_1h, 2)
         onay_1h = (son_1h >= ema9_1h * 0.996) and (son_1h >= svwap_1h * 0.996) and (42 <= rsi_1h <= 76)
 
-    df_15m = intraday_veri_getir(temiz_kod, periyot="15m")
     veri_15m_var = False
     onay_15m = False
     rsi_15m = 0.0
 
-    if df_15m is not None and len(df_15m) >= 30:
-        veri_15m_var = True
-        kap_15m = df_15m["Close"]
-        ema9_15m = float(kap_15m.ewm(span=9, adjust=False).mean().iat[-1])
-        svwap_15m = float(hesapla_seans_vwap(df_15m, periyot="15m").iat[-1])
-        rsi_15m = float(hesapla_rsi(kap_15m, 14).iat[-1])
-        son_15m = float(kap_15m.iat[-1])
-        if seans_vwap_son == 0.0:
-            seans_vwap_son = round(svwap_15m, 2)
-        onay_15m = (son_15m >= ema9_15m) and (42 <= rsi_15m <= 78)
+    if not sadece_1h:
+        df_15m = intraday_veri_getir(temiz_kod, periyot="15m")
+        if df_15m is not None and len(df_15m) >= 30:
+            veri_15m_var = True
+            kap_15m = df_15m["Close"]
+            ema9_15m = float(kap_15m.ewm(span=9, adjust=False).mean().iat[-1])
+            svwap_15m = float(hesapla_seans_vwap(df_15m, periyot="15m").iat[-1])
+            rsi_15m = float(hesapla_rsi(kap_15m, 14).iat[-1])
+            son_15m = float(kap_15m.iat[-1])
+            if seans_vwap_son == 0.0:
+                seans_vwap_son = round(svwap_15m, 2)
+            onay_15m = (son_15m >= ema9_15m) and (42 <= rsi_15m <= 78)
 
     veri_tam = veri_1h_var
     tam_onay = onay_1h if veri_1h_var else False
@@ -4409,8 +4426,12 @@ with sekme1:
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.5) ====================
-                    gercek_sektor = sektor_endeks_kodu_bul(kod_h, dinamik_sorgu=True)
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
+                    detay_t = detayli_temel_analiz_getir(kod_h, hizli_mod=True)
+                    gercek_sektor = (
+                        detay_t.get("sektor_kodu")
+                        or sektor_endeks_kodu_bul(kod_h, dinamik_sorgu=False)
+                    )
                     if isinstance(sektor_degisim_haritasi, dict):
                         sek_deg = sektor_degisim_haritasi.get(gercek_sektor)
                         guncel_get = float(satir_dict.get("Günlük (%)", 0.0))
@@ -4418,7 +4439,6 @@ with sekme1:
                             sek_rol = guncel_get - float(sek_deg)
                             satir_dict["Sektör Gücü (%)"] = f"{gercek_sektor}: {sek_rol:+.2f}%"
 
-                    detay_t = detayli_temel_analiz_getir(kod_h)
                     if satir_dict.get("F/K") is None and detay_t.get("fk") is not None:
                         satir_dict["F/K"] = detay_t.get("fk")
                     if satir_dict.get("PD/DD") is None and detay_t.get("pddd") is not None:
@@ -4496,16 +4516,15 @@ with sekme1:
                             rsi_1h,
                             rsi_15m,
                             svwap_son
-                        ) = gun_ici_coklu_onay_kontrol_et(kod_h)
+                        ) = gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
 
                         h_kisim = (
                             satir_dict.get("Zaman Dilimi Onay", "")
                             .split("1H:")[-1].split(" ")[0]
                         )
                         e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
-                        e_15d = "✅" if onay_15m else ("⏳" if veri_15m_var else "❓")
                         satir_dict["Zaman Dilimi Onay"] = (
-                            f"1S:{e_1s} | 15D:{e_15d} | 1H:{h_kisim}"
+                            f"1S:{e_1s} | 1H:{h_kisim}"
                         )
 
                         if veri_tam and not gun_ici_onay:
@@ -4515,16 +4534,18 @@ with sekme1:
                             )
                             al_b = satir_dict.get("Al Bölgesi", "-")
                             satir_dict["Robot Özeti"] = (
-                                "Günlük görünüm pozitif ancak saatlik ve 15 dakikalık "
-                                f"teyit henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
+                                "Günlük görünüm pozitif ancak saatlik teyit "
+                                f"henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
                             )
                     return satir_dict
-# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v7.2) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
-                with ThreadPoolExecutor(max_workers=6) as havuz:
+                dogrulama_baslangic = time.time()
+                with ThreadPoolExecutor(max_workers=10) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
+                dogrulama_suresi = round(time.time() - dogrulama_baslangic, 1)
 
                 guncel_sonuclar = [s for s in ham_sonuclar if s is not None]
 
@@ -4570,7 +4591,7 @@ with sekme1:
                     st.session_state["tarama_son_toplam"] = len(toplu_veri)
                     st.session_state["tarama_son_vade"] = vade_secimi
                     durum_kutusu.update(
-                        label="✅ Tarama başarıyla tamamlandı!",
+                        label=f"✅ Tarama tamamlandı! (Aday doğrulama: {dogrulama_suresi} sn)",
                         state="complete",
                         expanded=False
                     )
@@ -4579,7 +4600,7 @@ with sekme1:
                     st.session_state.pop("tarama_son_df", None)
                     st.session_state.pop("tarama_son_grafikler", None)
                     durum_kutusu.update(
-                        label="⚠️ Kriterlere uygun aday bulunamadı",
+                        label=f"⚠️ Kriterlere uygun aday bulunamadı ({dogrulama_suresi} sn)",
                         state="complete",
                         expanded=False
                     )
