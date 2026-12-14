@@ -3795,7 +3795,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - HIZLI v5.7) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - HIZLI v7.2) ====================
     @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -3836,14 +3836,14 @@ with sekme1:
     def _sinyal_oncelik_puani(sinyal_metin):
         metin = str(sinyal_metin or "")
         if "SATILABİLİR" in metin or "AŞAĞI KIRILIM" in metin or "UYGUN DEĞİL" in metin:
-            return 1
+            return 1.0
         if "TEMKİNLİ" in metin:
-            return 4
+            return 3.5
         if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
-            return 5
+            return 5.0
         if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
-            return 3
-        return 2
+            return 3.0
+        return 2.0
 
     def _erken_asama_adayi_mi(satir):
         sp = str(satir.get("Sıkışma / Patlama", ""))
@@ -3919,7 +3919,7 @@ with sekme1:
                     )
                     if satir_bilgi is not None:
                         sinyal_kontrol = str(satir_bilgi.get("Karar / Sinyal", ""))
-                        if sadece_al_bolgesi and _sinyal_oncelik_puani(sinyal_kontrol) != 5:
+                        if sadece_al_bolgesi and _sinyal_oncelik_puani(sinyal_kontrol) != 5.0:
                             continue
                         sonuclar.append(satir_bilgi)
                 except Exception:
@@ -3932,10 +3932,10 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v6.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v7.2) ====================
             if sonuclar:
-                on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
-                yarim_kota = max(5, on_eleme_limiti // 2)
+                on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
+                kota_dilim = max(6, on_eleme_limiti // 3)
                 st.write(
                     f"🔎 En güçlü **{min(len(sonuclar), on_eleme_limiti)}** "
                     "aday canlı fiyat, KAP haberi ve bilanço ile doğrulanıyor..."
@@ -3952,19 +3952,24 @@ with sekme1:
                 df_kalite_havuz = df_tum_adaylar.sort_values(
                     by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
                     ascending=[False, False, False, False]
-                ).head(yarim_kota)
+                ).head(kota_dilim)
+
+                df_hacim_havuz = df_tum_adaylar.sort_values(
+                    by=["_oncelik", "CMF Para Girişi", "Günlük (%)"],
+                    ascending=[False, False, False]
+                ).head(kota_dilim)
 
                 df_erken_havuz = (
                     df_tum_adaylar[df_tum_adaylar["_erken"]]
                     .sort_values(
-                        by=["_oncelik", "CMF Para Girişi", "Kalite Endeksi"],
+                        by=["_oncelik", "Kalite Endeksi", "CMF Para Girişi"],
                         ascending=[False, False, False]
                     )
-                    .head(yarim_kota)
+                    .head(kota_dilim)
                 )
 
                 df_on_eleme = (
-                    pd.concat([df_kalite_havuz, df_erken_havuz], ignore_index=True)
+                    pd.concat([df_kalite_havuz, df_hacim_havuz, df_erken_havuz], ignore_index=True)
                     .drop_duplicates(subset=["Hisse"], keep="first")
                     .head(on_eleme_limiti)
                     .drop(columns=["_oncelik", "_erken"], errors="ignore")
@@ -4178,9 +4183,9 @@ with sekme1:
                                 f"teyit henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
                             )
                     return satir_dict
-# ==================== PARÇA 21 / 26 (KISIM B2 - DÜZELTİLMİŞ v5.8) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v7.2) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
-                with ThreadPoolExecutor(max_workers=4) as havuz:
+                with ThreadPoolExecutor(max_workers=6) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
@@ -4190,7 +4195,7 @@ with sekme1:
                 if sadece_al_bolgesi:
                     guncel_sonuclar = [
                         s for s in guncel_sonuclar
-                        if _sinyal_oncelik_puani(s.get("Karar / Sinyal", "")) == 5
+                        if _sinyal_oncelik_puani(s.get("Karar / Sinyal", "")) == 5.0
                     ]
 
                 if guncel_sonuclar:
@@ -4352,7 +4357,7 @@ with sekme1:
         st.download_button(
             "📥 Excel Olarak İndir",
             data=buffer.getvalue(),
-            file_name="unalin_bist_robotu_pro_v5_tarama.xlsx",
+            file_name="unalin_bist_robotu_pro_v7_tarama.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="tarama_excel_btn"
         )
