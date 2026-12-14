@@ -234,6 +234,120 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         pass
 
     return None, None, 0.0
+# ==================== PARÇA 3 / 26 (KISIM A - TAM BLOK) ====================
+def _zaman_asimli_calistir(fn, sure=3.5, varsayilan=None):
+    """Dış kütüphane çağrılarının (borsapy/yfinance) sonsuz beklemesini önler."""
+    havuz = ThreadPoolExecutor(max_workers=1)
+    gelecek = havuz.submit(fn)
+    try:
+        return gelecek.result(timeout=sure)
+    except Exception:
+        return varsayilan
+    finally:
+        havuz.shutdown(wait=False, cancel_futures=True)
+
+BANKA_HISSELERI = {
+    "AKBNK", "GARAN", "ISCTR", "YKBNK", "HALKB",
+    "VAKBN", "TSKB", "SKBNK", "ALBRK", "ICBCT", "QNBFB", "KLNMA"
+}
+
+TEKNOLOJI_HISSELERI = {
+    "ASELS", "MIATK", "REEDR", "ARDYZ", "LOGO", "FONET", "VBTYZ",
+    "INDES", "NETAS", "KAREL", "KRONT", "LINK", "OBASE", "PENTA",
+    "EDATA", "HTTBT", "INGRM", "MTRKS", "PAPIL", "PKART", "SMART",
+    "ATATP", "DGATE", "DESPC", "ARENA", "ESCOM", "KFEIN", "AZTEK"
+}
+
+GYO_SIGORTA_HISSELERI = {
+    "EKGYO", "ISGYO", "TRGYO", "RGYAS", "AVPGY", "OZKGY", "ALGYO",
+    "AKFGY", "AKSGY", "HLGYO", "KLGYO", "KZBGY", "NUGYO", "PEKGY",
+    "RYGYO", "SNGYO", "SRVGY", "VKGYO", "YGGYO", "ZRGYO", "TURSG",
+    "ANSGR", "ANHYT", "AKGRT", "AGESA", "RAYSG", "ISMEN", "INFO",
+    "GEDIK", "UNLU", "OSMEN", "TERA", "INVEO", "GLBMD", "ISYAT"
+}
+
+HIZMET_HOLDING_HISSELERI = {
+    "THYAO", "PGSUS", "TAVHL", "CLEBI", "BIMAS", "MGROS", "SOKM",
+    "TCELL", "TTKOM", "KCHOL", "SAHOL", "DOHOL", "AGHOL", "TKFEN",
+    "ALARK", "ENKAI", "MPARK", "LKMNH", "TABGD", "MAVI", "VAKKO",
+    "DESA", "DOAS", "GSDHO", "GLYHO", "NTHOL", "TUKAS", "TRMET",
+    "TRENJ"
+}
+
+BIST100_YEDEK_LISTE = {
+    "AEFES", "AGHOL", "AHGAZ", "AKBNK", "AKCNS", "AKFGY", "AKFYE", "AKSA",
+    "AKSEN", "ALARK", "ALBRK", "ALFAS", "ANSGR", "ARCLK", "ARDYZ", "ASELS",
+    "ASTOR", "AYDEM", "BAGFS", "BERA", "BIMAS", "BIOEN", "BRSAN", "BRYAT",
+    "BUCIM", "CANTE", "CCOLA", "CEMTS", "CIMSA", "CWENE", "DOAS", "DOHOL",
+    "ECILC", "ECZYT", "EGEEN", "EKGYO", "ENERY", "ENJSA", "ENKAI", "EREGL",
+    "EUPWR", "EUREN", "FROTO", "GARAN", "GESAN", "GLYHO", "GUBRF", "GWIND",
+    "HALKB", "HEKTS", "ISCTR", "ISDMR", "ISGYO", "ISMEN", "IZENR", "KAYSE",
+    "KCAER", "KCHOL", "KLSER", "KONTR", "KONYA", "KORDS", "KRDMD", "MAVI",
+    "MGROS", "MIATK", "MPARK", "ODAS", "OTKAR", "OYAKC", "PETKM", "PGSUS",
+    "QUAGR", "REEDR", "SAHOL", "SASA", "SDTTR", "SISE", "SKBNK", "SMRTG",
+    "SOKM", "TABGD", "TAVHL", "TCELL", "THYAO", "TKFEN", "TOASO", "TRALT",
+    "TRENJ", "TRMET", "TSKB", "TTKOM", "TTRAK", "TUKAS", "TUPRS", "TURSG",
+    "ULKER", "VAKBN", "VESBE", "VESTL", "YEOTK", "YKBNK", "YYLGD", "ZOREN"
+}
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def guncel_bist100_getir():
+    dinamik_set = set()
+    try:
+        idx = bp.Index("XU100")
+        bilesenler = getattr(idx, "components", None) or getattr(idx, "stocks", None)
+        if bilesenler is not None:
+            if isinstance(bilesenler, pd.DataFrame) and not bilesenler.empty:
+                for col in ("symbol", "code", "Hisse", "Kod"):
+                    if col in bilesenler.columns:
+                        for v in bilesenler[col].dropna():
+                            kod = str(v).strip().upper().replace(".IS", "")
+                            if 2 <= len(kod) <= 6:
+                                dinamik_set.add(kod)
+                        break
+            elif isinstance(bilesenler, (list, tuple, set)):
+                for v in bilesenler:
+                    kod = str(v).strip().upper().replace(".IS", "")
+                    if 2 <= len(kod) <= 6:
+                        dinamik_set.add(kod)
+    except Exception:
+        pass
+    return dinamik_set if len(dinamik_set) >= 80 else BIST100_YEDEK_LISTE
+
+BIST100_DERINLIKLI = guncel_bist100_getir()
+
+def _sektor_metinden_coz(info):
+    if not isinstance(info, dict):
+        return "XUSIN"
+    sektor_metin = f"{info.get('sector', '')} {info.get('industry', '')}".lower()
+    if any(k in sektor_metin for k in ("bank", "banka")):
+        return "XBANK"
+    if any(k in sektor_metin for k in ("tech", "software", "yazılım", "bilişim", "elektronik", "telekom")):
+        return "XUTEK"
+    if any(k in sektor_metin for k in ("real estate", "gyo", "insurance", "sigorta", "financial", "yatırım", "finans")):
+        return "XUMAL"
+    if any(k in sektor_metin for k in ("retail", "airline", "hava", "perakende", "holding", "turizm", "hizmet", "sağlık")):
+        return "XUHIZ"
+    return "XUSIN"
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _dinamik_sektor_bul_cached(kod):
+    info = _zaman_asimli_calistir(lambda: bp.Ticker(kod).info or {}, sure=3.0, varsayilan={})
+    return _sektor_metinden_coz(info)
+
+def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False):
+    kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
+    if kod in BANKA_HISSELERI:
+        return "XBANK"
+    if kod in TEKNOLOJI_HISSELERI:
+        return "XUTEK"
+    if kod in GYO_SIGORTA_HISSELERI:
+        return "XUMAL"
+    if kod in HIZMET_HOLDING_HISSELERI:
+        return "XUHIZ"
+    if not dinamik_sorgu:
+        return "XUSIN"
+    return _dinamik_sektor_bul_cached(kod)
 # ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v8.4) ====================
 def _bp_endeks_gecmis_cek(endeks_kodu):
     """borsapy Index modülünden endeks kapanış serisini döner."""
