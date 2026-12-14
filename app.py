@@ -2667,7 +2667,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.6) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2675,11 +2675,18 @@ def hisse_analiz_et(
             f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle.{temel_cumle}"
         )
     elif gunluk_ilk_yukselis and (not tekil_mod or gun_ici_onay or not gun_ici_veri_tam):
-        karar = "🟢 İLK YÜKSELİŞ BAŞLADI — ALINABİLİR"
-        ozet = (
-            f"Hisse kısa vadeli ortalamaların üzerine atarak ilk yükseliş tepkisini başlattı, erken aşamada alınabilir. "
-            f"{para_cumle}{temel_cumle}"
-        )
+        if hacim_yuksek_mi:
+            karar = f"🟢 HACİMLİ YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+            ozet = (
+                f"Hacimli yükseliş ({hacim_x:.1f}x) ile kısa vadeli ortalamalar yukarı kırıldı, alıma uygun. "
+                f"{para_cumle}{temel_cumle}"
+            )
+        else:
+            karar = f"🟢 İLK YÜKSELİŞ / YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+            ozet = (
+                f"Hisse kısa vadeli ortalamaların üzerine atarak yükseliş başlattı (hacim: {hacim_x:.1f}x), kademeli alınabilir. "
+                f"{para_cumle}{temel_cumle}"
+            )
     elif endeks_baskili and al_onay >= 5:
         karar = "🟠 ENDEKS BASKILI — TEMKİNLİ ALINABİLİR"
         ozet = (
@@ -2728,8 +2735,12 @@ def hisse_analiz_et(
             karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x Hacim) — ALINABİLİR"
             ozet = f"Göstergeler yukarı döndü (hacim: {hacim_x:.1f}x), belirlenen bölgeden kademeli alınabilir. {para_cumle}{temel_cumle}"
     elif al_onay >= 5:
-        karar = "🟢 TREND GÜÇLÜ — ALINABİLİR"
-        ozet = f"Yükseliş trendi sağlam ve yön yukarı, belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
+        if hacim_yuksek_mi:
+            karar = f"🟢 HACİMLİ YUKARI KIRILIM / GÜÇLÜ TREND ({hacim_x:.1f}x) — ALINABİLİR"
+            ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile trend yukarı kırıldı, alıma uygun. {para_cumle}{temel_cumle}"
+        else:
+            karar = f"🟢 TREND GÜÇLÜ ({hacim_x:.1f}x Hacim) — ALINABİLİR"
+            ozet = f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
     elif willr_erken_dip and cmf_son > 0:
         karar = "🟡 DİPTEN DÖNÜŞ BAŞLADI — BEKLE"
         ozet = (
@@ -2746,9 +2757,9 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış olursa tekrar kontrol et.{temel_cumle}"
         )
     else:
-        karar = "🔴 UYGUN DEĞİL — UZAK DUR"
+        karar = f"🔴 AŞAĞI YÖNLÜ / UYGUN DEĞİL ({hacim_x:.1f}x Hacim)"
         ozet = (
-            f"Yükseliş onayı yok ve satıcılar baskın, şu an alıma uygun değil. "
+            f"Yükseliş onayı yok ve satıcılar baskın (hacim: {hacim_x:.1f}x), şu an alıma uygun değil. "
             f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
 
@@ -2760,7 +2771,7 @@ def hisse_analiz_et(
         satis_plani_metin = f"1 Lot: H1 ({hedef_1}₺) ulaşınca İz Süren Stopu maliyete çek"
 
     alim_uygun_degil_etiketleri = (
-        "BÖLÜNME", "AŞAĞI KIRILIM", "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
+        "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
         "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
     )
     bekleme_etiketleri = ("BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI")
@@ -2796,6 +2807,7 @@ def hisse_analiz_et(
         olumsuz_etiketler = (
             "BÖLÜNME",
             "AŞAĞI KIRILIM",
+            "AŞAĞI YÖNLÜ",
             "DESTEK KAYBI",
             "SATILABİLİR",
             "UYGUN DEĞİL",
@@ -3995,7 +4007,7 @@ with sekme1:
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - ERKEN KIRILIM v6.2) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v6.6) ====================
             if sonuclar:
                 on_eleme_limiti = min(maks_aday_sayisi + 3, 15)
                 yarim_kota = max(5, on_eleme_limiti // 2)
@@ -4054,6 +4066,8 @@ with sekme1:
                         stop_deger = float(satir_dict.get("Stop-Loss", 0))
                         stop_kirildi = stop_deger > 0 and canli_f <= stop_deger
                         sert_dusus = canli_getiri <= -3.0 and vade_secimi != "Uzun Vade"
+                        h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
+                        hacimli_mi = h_oran_val >= 1.25
 
                         if not piyasa_rontgeni:
                             if stop_kirildi:
@@ -4067,11 +4081,18 @@ with sekme1:
                                 return None
 
                         if stop_kirildi or sert_dusus:
-                            satir_dict["Karar / Sinyal"] = (
-                                "🛑 AŞAĞI KIRILIM BAŞLADI — SATILABİLİR"
-                                if stop_kirildi
-                                else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL"
-                            )
+                            if hacimli_mi:
+                                satir_dict["Karar / Sinyal"] = (
+                                    f"🛑 HACİMLİ AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR"
+                                    if stop_kirildi
+                                    else f"🔴 HACİMLİ SERT DÜŞÜŞ ({h_oran_val:.1f}x) — UYGUN DEĞİL"
+                                )
+                            else:
+                                satir_dict["Karar / Sinyal"] = (
+                                    f"🛑 AŞAĞI KIRILIM ({h_oran_val:.1f}x Hacim) — SATILABİLİR"
+                                    if stop_kirildi
+                                    else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL"
+                                )
                             satir_dict["Önerilen Lot"] = 0
                             satir_dict["Al Bölgesi"] = (
                                 f"Tekrar Kontrol: {round(stop_deger * 1.02, 2)} ₺ Üstü"
@@ -4083,7 +4104,7 @@ with sekme1:
                                 0, int(satir_dict["Kalite Endeksi"] * 0.50)
                             )
                             satir_dict["Robot Özeti"] = (
-                                f"Canlı seansta fiyat {canli_f} ₺ seviyesine gerileyerek "
+                                f"Canlı seansta {'hacimli düşüş ile ' if hacimli_mi else ''}fiyat {canli_f} ₺ seviyesine gerileyerek "
                                 f"stop-loss ({stop_deger} ₺) sınırını bozdu, alıma uygun değil."
                             )
                             return satir_dict
@@ -4122,7 +4143,7 @@ with sekme1:
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
- # ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.5) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v6.5) ====================
                     gercek_sektor = sektor_endeks_kodu_bul(kod_h, dinamik_sorgu=True)
                     if isinstance(sektor_degisim_haritasi, dict):
                         sek_deg = sektor_degisim_haritasi.get(gercek_sektor)
