@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v7.2",
+    page_title="Ünalın BIST Robotu Pro v7.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v7.2 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v7.3 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -2696,7 +2696,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v6.9) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2 - GÜNCEL v7.3) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         ozet = (
@@ -2705,19 +2705,19 @@ def hisse_analiz_et(
         )
     elif gunluk_ilk_yukselis and (not tekil_mod or gun_ici_onay or not gun_ici_veri_tam):
         if hacim_yuksek_mi:
-            karar = f"🟢 HACİMLİ YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+            karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = (
                 f"Hacimli yükseliş ({hacim_x:.1f}x) ile kısa vadeli ortalamalar yukarı kırıldı, alıma uygun. "
                 f"{para_cumle}{temel_cumle}"
             )
         else:
-            karar = f"🟢 İLK YÜKSELİŞ / YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+            karar = f"🟢 İLK YÜKSELİŞ ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = (
                 f"Hisse kısa vadeli ortalamaların üzerine atarak yükseliş başlattı (hacim: {hacim_x:.1f}x), kademeli alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
     elif endeks_baskili and al_onay >= 5:
-        karar = "🟠 ENDEKS BASKILI — TEMKİNLİ ALINABİLİR"
+        karar = "🟠 ENDEKS BASKILI — TEMKİNLİ AL"
         ozet = (
             f"Hisse yukarı dönüyor ama piyasa geneli satıcılı. "
             f"Acele etmeden kademeli olarak alınabilir.{temel_cumle}"
@@ -2725,10 +2725,10 @@ def hisse_analiz_et(
     elif vade == "Günlük Al-Sat" and tekil_mod and not gun_ici_veri_tam and al_onay >= 5:
         if gunluk_al_sartlari_guclu:
             if hacim_yuksek_mi:
-                karar = f"🟢 HACİMLİ YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+                karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
                 ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım başladı, alıma uygun. {para_cumle}{temel_cumle}"
             else:
-                karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x Hacim) — ALINABİLİR"
+                karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
                 ozet = f"Yukarı kırılım başladı ve yön yukarı döndü (hacim: {hacim_x:.1f}x). {para_cumle}{temel_cumle}"
         else:
             karar = "🟡 YÖN POZİTİF — BEKLE"
@@ -2746,12 +2746,12 @@ def hisse_analiz_et(
             f"Daha güvenli giriş için {al_alt}-{al_ust} ₺ desteğine çekilince tekrar kontrol et."
         )
     elif al_onay >= 5 and zayif_gecmis_riski:
-        karar = "🟠 YUKARI DÖNÜŞ VAR — TEMKİNLİ ALINABİLİR"
+        karar = "🟠 YUKARI DÖNÜŞ — TEMKİNLİ AL"
         ozet = (
             f"Yukarı kırılım sinyali var ama geçmiş hareketleri dalgalı, düşük miktarla alınabilir.{temel_cumle}"
         )
     elif patlama_var and al_onay >= 5:
-        karar = f"🚀 HACİMLİ SIKIŞMA PATLAMASI ({hacim_x:.1f}x) — ALINABİLİR"
+        karar = f"🚀 HACİMLİ PATLAMA ({hacim_x:.1f}x) — ALINABİLİR"
         ozet = f"Yatay sıkışma güçlü hacimle ({hacim_x:.1f}x) yukarı kırıldı, hacimli yükseliş alıma uygun. {para_cumle}{temel_cumle}"
     elif al_onay >= 5 and destege_geldi:
         karar = "🛡️ DESTEKTEN TEPKİ — ALINABİLİR" if getiri > 0.5 else "🛡️ DESTEĞE GELDİ — ALINABİLİR"
@@ -2763,17 +2763,17 @@ def hisse_analiz_et(
         ozet = f"Hisse {destek_aksiyon}, stopa sadık kalarak alınabilir. {para_cumle}{temel_cumle}"
     elif al_onay >= 5 and taze_kirilim:
         if hacim_yuksek_mi:
-            karar = f"🟢 HACİMLİ YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
+            karar = f"🟢 HACİMLİ KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile yukarı kırılım başladı, alıma uygun. {para_cumle}{temel_cumle}"
         else:
-            karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x Hacim) — ALINABİLİR"
+            karar = f"🟢 YUKARI KIRILIM ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = f"Göstergeler yukarı döndü (hacim: {hacim_x:.1f}x), belirlenen bölgeden kademeli alınabilir. {para_cumle}{temel_cumle}"
     elif al_onay >= 5:
         if hacim_yuksek_mi:
-            karar = f"🟢 HACİMLİ YUKARI KIRILIM / GÜÇLÜ TREND ({hacim_x:.1f}x) — ALINABİLİR"
+            karar = f"🟢 HACİMLİ TREND ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = f"Hacimli yükseliş ({hacim_x:.1f}x) ile trend yukarı kırıldı, alıma uygun. {para_cumle}{temel_cumle}"
         else:
-            karar = f"🟢 TREND GÜÇLÜ ({hacim_x:.1f}x Hacim) — ALINABİLİR"
+            karar = f"🟢 TREND GÜÇLÜ ({hacim_x:.1f}x) — ALINABİLİR"
             ozet = f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
     elif willr_erken_dip and cmf_son > 0:
         karar = "🟡 DİPTEN DÖNÜŞ BAŞLADI — BEKLE"
@@ -2792,14 +2792,14 @@ def hisse_analiz_et(
         )
     else:
         if getiri > 0.5:
-            karar = f"🟡 TEPKİ YÜKSELİŞİ / ANA TREND AŞAĞI ({hacim_x:.1f}x Hacim)"
+            karar = f"🟡 TEPKİ YÜKSELİŞİ ({hacim_x:.1f}x) — BEKLE"
             ozet = (
                 f"Gün içi tepki yükselişi (%{getiri:+.2f}, hacim: {hacim_x:.1f}x) görülse de "
                 f"ana düşüş trendi henüz kırılmadı, acele etme. "
                 f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
             )
         else:
-            karar = f"🔴 AŞAĞI YÖNLÜ / UYGUN DEĞİL ({hacim_x:.1f}x Hacim)"
+            karar = f"🔴 AŞAĞI YÖNLÜ ({hacim_x:.1f}x) — UYGUN DEĞİL"
             ozet = (
                 f"Yükseliş onayı yok ve satıcılar baskın (hacim: {hacim_x:.1f}x), şu an alıma uygun değil. "
                 f"Hisse {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
@@ -2969,7 +2969,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v7.0) ====================
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v7.3) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3062,26 +3062,42 @@ def hisse_analiz_et(
             .replace("alıma uygun", "kademeli izlemeye uygun")
         )
 
-    if kontrol["Kontrol Zekası Puanı"] < 48 or vbts_tedbir_suphesi or cmf_son < -0.05 or kap_skor_etki < 0:
+    dusuk_hacim_uyari = bool(hacim_x < 0.85)
+    if (
+        kontrol["Kontrol Zekası Puanı"] < 48
+        or vbts_tedbir_suphesi
+        or cmf_son < -0.05
+        or kap_skor_etki < 0
+        or dusuk_hacim_uyari
+    ):
         if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
-        if ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
+        if (
+            ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
+            and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
+        ):
             if kap_skor_etki < 0:
                 neden_etiket = "KAP Riskli Haber"
             elif vbts_tedbir_suphesi:
-                neden_etiket = "Tedbir / Oynaklık Uyarılı"
+                neden_etiket = "Tedbir / Oynaklık"
             elif cmf_son < -0.05:
                 neden_etiket = "Para Çıkışı Var"
+            elif dusuk_hacim_uyari:
+                neden_etiket = f"Düşük Hacim {hacim_x:.1f}x"
             else:
-                neden_etiket = "Kontrol Zekâsı Uyarılı"
+                neden_etiket = "Kontrol Zekâsı"
 
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             sonuc_dict["Robot Özeti"] = (
                 _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
-                + " | 🛡️ Kontrol Zekâsı ikinci onayı nedeniyle temkinli sınıfa alındı."
+                + " | 🛡️ Düşük hacim veya risk uyarısı nedeniyle temkinli sınıfa alındı."
             )
 
-    if "Negatif Uyumsuzluk" in uyumsuzluk_durum and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])) and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"]):
+    if (
+        "Negatif Uyumsuzluk" in uyumsuzluk_durum
+        and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"]) or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"]) or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
+        and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
+    ):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
         sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
 
@@ -3504,15 +3520,15 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v7.3) ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width=36),
-        "Hisse": st.column_config.TextColumn("Hisse", width=66),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=260),
-        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=80),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=34),
+        "Hisse": st.column_config.TextColumn("Hisse", width=62),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=315),
+        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=78),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=80),
+        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=78),
         "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
         "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
         "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
