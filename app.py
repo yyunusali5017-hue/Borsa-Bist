@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v8.9",
+    page_title="Ünalın BIST Robotu Pro v9.1",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v8.9 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.1 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1180,7 +1180,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.1) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
@@ -1285,14 +1285,61 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         not_parcalari.append(f"🚨 KAP Riskli ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
+def _bigpara_ve_tablo_temel_cek(temiz_kod):
+    """Şirketin kendi Bigpara temel oranlarını ve borsapy finansal tablolarını okur."""
+    ek = {}
+    bp_ana = "https://bigpara." + "hurriyet.com.tr"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": bp_ana + "/"
+    }
+    try:
+        r = requests.get(
+            f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}",
+            headers=headers,
+            timeout=2.5
+        )
+        if r.status_code == 200:
+            v = r.json().get("data", {}).get("hisseYuzeysel", {})
+            if isinstance(v, dict):
+                ek["fk"] = v.get("fiyatKazanc") or v.get("fk")
+                ek["pddd"] = v.get("piyasaDegeriDefterDegeri") or v.get("pddd")
+    except Exception:
+        pass
+
+    try:
+        t = bp.Ticker(temiz_kod)
+        bs = getattr(t, "balance_sheet", None)
+        inc = getattr(t, "income_stmt", None)
+
+        def _kalem_bul(df_tablo, anahtarlar):
+            if not isinstance(df_tablo, pd.DataFrame) or df_tablo.empty:
+                return None
+            for idx_ad in df_tablo.index:
+                ad_kucuk = str(idx_ad).lower()
+                if any(k in ad_kucuk for k in anahtarlar):
+                    seri = pd.to_numeric(df_tablo.loc[idx_ad], errors="coerce").dropna()
+                    if not seri.empty:
+                        return float(seri.iloc[0])
+            return None
+
+        ozsermaye = _kalem_bul(bs, ("özkaynak", "ozkaynak", "özsermaye", "equity"))
+        toplam_borc = _kalem_bul(bs, ("toplam yükümlülük", "toplam borç", "total liabilities", "total debt"))
+        net_kar = _kalem_bul(inc, ("dönem net kârı", "net kâr", "ana ortaklık payları", "net income"))
+
+        if ozsermaye and ozsermaye > 0:
+            if net_kar is not None:
+                ek["roe"] = (net_kar / ozsermaye) * 100.0
+            if toplam_borc is not None and toplam_borc >= 0:
+                ek["borc_ozsermaye"] = (toplam_borc / ozsermaye) * 100.0
+    except Exception:
+        pass
+
+    return ek
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
-    """
-    Zaman aşımı korumalı temel analiz:
-    - Toplu taramada (hizli_mod=True) yalnızca hızlı borsapy verisini 3 sn içinde çeker.
-    - Tekil analizde (hizli_mod=False) eksik oranlar için Yahoo Finance yedeğini de sorgular.
-    """
     sonuc = {
         "fk": None,
         "pddd": None,
@@ -1309,6 +1356,8 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         try:
             if val is None or pd.isna(val):
                 return None
+            if isinstance(val, str):
+                val = val.replace(",", ".").replace("%", "").strip()
             f = float(val)
             if not np.isfinite(f):
                 return None
@@ -1380,6 +1429,24 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
             fcf = info.get("freeCashflow") or info.get("operatingCashflow")
             if fcf is not None and not pd.isna(fcf):
                 sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
+
+    if not hizli_mod and any(
+        sonuc[k] is None for k in ("fk", "pddd", "roe", "borc_ozsermaye")
+    ):
+        ek_temel = _zaman_asimli_calistir(
+            lambda: _bigpara_ve_tablo_temel_cek(temiz_kod),
+            sure=3.5,
+            varsayilan={}
+        )
+        if isinstance(ek_temel, dict):
+            if sonuc["fk"] is None:
+                sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
+            if sonuc["pddd"] is None:
+                sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
+            if sonuc["roe"] is None:
+                sonuc["roe"] = _temiz_oran(ek_temel.get("roe"), yuzde_cevir=False, min_sinir=-200.0, max_sinir=300.0)
+            if sonuc["borc_ozsermaye"] is None:
+                sonuc["borc_ozsermaye"] = _temiz_oran(ek_temel.get("borc_ozsermaye"), min_sinir=0.0, max_sinir=2000.0)
 
     dolu_sayisi = sum(
         1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
