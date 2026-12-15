@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v8.8",
+    page_title="Ünalın BIST Robotu Pro v8.9",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v8.8 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v8.9 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -2241,7 +2241,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v8.3 - VADE BAZLI YAPI) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v8.9 - VADE BAZLI YAPI) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2330,7 +2330,11 @@ def hisse_analiz_et(
         gelir_buyume = detay_temel.get("gelir_buyume")
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
 
-    if fk is not None and (abs(fk - kapanis) < 0.05 or fk > 250):
+    if fk is not None and (
+        abs(fk - kapanis) < 0.05
+        or abs(fk - onceki_kapanis) < 0.05
+        or fk > 250
+    ):
         fk = None
 
     dolu_oran_sayisi = sum(
@@ -3948,7 +3952,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 (GÜNCEL v7.6) ====================
+# ==================== PARÇA 20 / 26 (GÜNCEL v8.9 - 15 SABİT) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -4201,23 +4205,8 @@ with sekme1:
                 key="tarama_sikisma_chk"
             )
 
-    c_sl1, c_sl2 = st.columns(2)
-    with c_sl1:
-        maks_aday_sayisi = st.slider(
-            "Listelenecek Maksimum Hisse Sayısı",
-            min_value=3,
-            max_value=30,
-            value=10,
-            key="tarama_maks_aday"
-        )
-    with c_sl2:
-        grafik_sayisi = st.slider(
-            "Çizilecek Grafik Sayısı",
-            min_value=1,
-            max_value=15,
-            value=3,
-            key="tarama_grafik_sayisi"
-        )
+    maks_aday_sayisi = 15
+    grafik_sayisi = 15
 
     ayarlar_sozluk = {
         'vade': vade_secimi,
@@ -4376,7 +4365,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.8) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.9) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4433,9 +4422,13 @@ with sekme1:
                         satir_dict["Güncel Fiyat"] = canli_f
 
                         fk_mevcut = satir_dict.get("F/K")
-                        if (
-                            fk_mevcut is not None
-                            and abs(float(fk_mevcut) - canli_f) < 0.05
+                        if fk_mevcut is not None and (
+                            abs(float(fk_mevcut) - canli_f) < 0.05
+                            or (
+                                tr_onc
+                                and tr_onc > 0
+                                and abs(float(fk_mevcut) - float(tr_onc)) < 0.05
+                            )
                         ):
                             satir_dict["F/K"] = None
 
@@ -4858,7 +4851,7 @@ with sekme1:
                     config={"scrollZoom": True, "displayModeBar": True},
                     key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                 )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v8.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v8.9) ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -4899,6 +4892,7 @@ with sekme2:
     with col_t3:
         banka_fiyat_str = st.text_input(
             "Banka Fiyatı (Opsiyonel)", value="",
+            placeholder="Anlık aracı kurum fiyatı",
             key="tekil_banka_fiyat"
         ).strip()
     with col_t4:
@@ -4913,6 +4907,26 @@ with sekme2:
         tek_buton = st.button(
             "🔎 Analiz Et", use_container_width=True,
             key="tekil_analiz_btn"
+        )
+
+    col_ek1, col_ek2 = st.columns((2.5, 1.5))
+    with col_ek1:
+        tek_max_getiri = st.slider(
+            "🎯 Erken Giriş Yükseliş Sınırı (% — Günlük Al-Sat)",
+            min_value=2.0,
+            max_value=9.5,
+            value=4.2,
+            step=0.2,
+            help="Günlük Al-Sat modunda hissenin 'Tepeden Kovalama (BEKLE)' uyarısına takılmadan alınabileceği maksimum günlük prim yüzdesi.",
+            key="tekil_max_gunluk_slider"
+        )
+    with col_ek2:
+        st.write("")
+        tek_momentum_mod = st.checkbox(
+            "⚡ Tavan / Momentum İzni (%10.5'e kadar)",
+            value=False,
+            help="İşaretlenirse sert yükselen hisselerde erken giriş sınırını devre dışı bırakır.",
+            key="tekil_momentum_chk"
         )
 
     if tek_buton:
@@ -4957,6 +4971,8 @@ with sekme2:
             tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
+                'max_gunluk_getiri': tek_max_getiri,
+                'momentum_avcisi': tek_momentum_mod,
                 'toplam_sermaye': toplam_sermaye_input,
                 'risk_yuzde': risk_yuzde_input
             }
