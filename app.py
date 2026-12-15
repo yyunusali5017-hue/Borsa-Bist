@@ -156,7 +156,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v10.2 - TRADINGVIEW ÖNCEKİ KAPANIŞ DESTEKLİ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v10.3 - TRADINGVIEW BİREBİR SENKRON) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -169,7 +169,7 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         havuz.shutdown(wait=False, cancel_futures=True)
 
 def _tradingview_tekil_fiyat_cek(temiz_kod):
-    """TradingView Türkiye üzerinden anlık fiyat, değişim yüzdesi ve hacim çeker."""
+    """TradingView Türkiye üzerinden anlık fiyat, gerçek önceki kapanış ve hacmi çeker."""
     try:
         tv_url = "https://scanner." + "https://tradingview.com"
         payload = {
@@ -189,7 +189,7 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
                 degisim = float(d[1]) if d[1] is not None else None
                 hacim = float(d[2]) if d[2] is not None else None
                 onceki = None
-                if son and son > 0 and degisim is not None and abs(degisim) > 0.001:
+                if son and son > 0 and degisim is not None:
                     onceki = round(son / (1.0 + (degisim / 100.0)), 4)
                 return son, onceki, hacim
     except Exception:
@@ -211,6 +211,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     onceki_fiyat = None
     hacim_deger = None
 
+    # 1. Özel API tanımlıysa ilk olarak onu dene
     if api_url and api_url.strip():
         try:
             url = api_url.strip().replace("{SEMBOL}", temiz_kod)
@@ -233,7 +234,18 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    if son_fiyat is None or onceki_fiyat is None or abs(float(son_fiyat or 0) - float(onceki_fiyat or 0)) <= 0.005:
+    # 2. TradingView Türkiye (Seans açık/kapalı fark etmeksizin aracı kurumlarla birebir uyumlu)
+    if son_fiyat is None or onceki_fiyat is None:
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if tv_son and tv_son > 0:
+            son_fiyat = tv_son
+        if tv_onc and tv_onc > 0:
+            onceki_fiyat = tv_onc
+        if tv_vol and tv_vol > 0:
+            hacim_deger = tv_vol
+
+    # 3. Bigpara Yedek Kaynak
+    if son_fiyat is None or onceki_fiyat is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
             bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
@@ -252,29 +264,18 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
                             break
                     for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
                         if veri.get(ok) is not None and float(veri[ok]) > 0:
-                            onceki_fiyat = float(veri[ok])
+                            if onceki_fiyat is None:
+                                onceki_fiyat = float(veri[ok])
                             break
                     for hk in ("hacimlot", "hacim", "toplamhacim"):
                         if veri.get(hk) is not None and float(veri[hk]) > 0:
-                            hacim_deger = float(veri[hk])
+                            if hacim_deger is None:
+                                hacim_deger = float(veri[hk])
                             break
         except Exception:
             pass
 
-    if (
-        son_fiyat is None
-        or onceki_fiyat is None
-        or abs(float(son_fiyat) - float(onceki_fiyat)) <= 0.005
-    ):
-        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
-        if tv_son and tv_son > 0:
-            if son_fiyat is None:
-                son_fiyat = tv_son
-            if tv_onc and tv_onc > 0 and abs(float(son_fiyat) - float(tv_onc)) > 0.005:
-                onceki_fiyat = tv_onc
-        if hacim_deger is None and tv_vol and tv_vol > 0:
-            hacim_deger = tv_vol
-
+    # 4. borsapy Son Yedek
     if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_cek():
             t = bp.Ticker(temiz_kod)
@@ -295,10 +296,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         )
         if son_fiyat is None and bp_son and bp_son > 0:
             son_fiyat = bp_son
-        if (
-            (onceki_fiyat is None or abs(float(son_fiyat or 0) - float(onceki_fiyat)) <= 0.005)
-            and bp_onc and bp_onc > 0
-        ):
+        if onceki_fiyat is None and bp_onc and bp_onc > 0:
             onceki_fiyat = bp_onc
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
