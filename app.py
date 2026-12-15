@@ -156,7 +156,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v10.5 - TRADINGVIEW URL DÜZELTİLDİ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v10.6 - ÇALIŞAN TV TABLOSUNA BAĞLI) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -169,34 +169,19 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         havuz.shutdown(wait=False, cancel_futures=True)
 
 def _tradingview_tekil_fiyat_cek(temiz_kod):
-    """TradingView Türkiye üzerinden anlık fiyat, gerçek önceki kapanış ve hacmi çeker."""
+    """Çalışan TradingView BIST tablosundan gerçek kapanış ve önceki kapanışı okur."""
     try:
-        tv_url = "https://" + "https://tradingview.com"
-        payload = {
-            "symbols": {"tickers": [f"BIST:{temiz_kod}"]},
-            "columns": ["close", "change", "volume"]
-        }
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-            "Content-Type": "application/json"
-        }
-        r = requests.post(tv_url, json=payload, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            data = r.json().get("data", [])
-            if data and isinstance(data[0].get("d"), list):
-                d = data[0]["d"]
-                son = float(d[0]) if d[0] is not None else None
-                degisim = float(d[1]) if d[1] is not None else None
-                hacim = float(d[2]) if d[2] is not None else 0.0
-                onceki = None
-                if son and son > 0 and degisim is not None:
-                    onceki = round(son / (1.0 + (degisim / 100.0)), 4)
-                return son, onceki, hacim
+        tv_map = _tradingview_bist_temel_cek()
+        kayit = tv_map.get(temiz_kod, {})
+        son = kayit.get("son_fiyat")
+        onceki = kayit.get("onceki_fiyat")
+        if son and son > 0 and onceki and onceki > 0:
+            return son, onceki, 0.0
     except Exception:
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     """BIST hisseleri için canlı fiyatı, gerçek önceki kapanışı ve hacmi çeker."""
     headers = {
@@ -247,7 +232,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     # 3. Bigpara Yedek Kaynak
     if son_fiyat is None or onceki_fiyat is None:
         try:
-            bp_ana = "https://" + "https://hurriyet.com.tr"
+            bp_ana = "https://bigpara." + "hurriyet.com.tr"
             bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
             r = requests.get(
                 bp_url,
@@ -1516,16 +1501,16 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
     return sonuc
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v9.7 - TRADINGVIEW BİLANÇO) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v10.6 - TRADINGVIEW BİLANÇO & FİYAT) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
     "KOZAL": "TRALT",
     "IPEKE": "TRENJ"
 }
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def _tradingview_bist_temel_cek():
-    """BIST hisselerinin gerçek F/K, PD/DD, ROE ve Borç/Özsermaye oranlarını tek istekte çeker."""
+    """BIST hisselerinin gerçek F/K, PD/DD, ROE, Borç/Özsermaye ve kapanış/değişim verilerini tek istekte çeker."""
     sonuc_map = {}
     try:
         url = "https://scanner." + "tradingview.com" + "/turkey/scan"
@@ -1541,7 +1526,9 @@ def _tradingview_bist_temel_cek():
                 "price_book_fq",
                 "return_on_equity_fq",
                 "debt_to_equity_fq",
-                "market_cap_basic"
+                "market_cap_basic",
+                "close",
+                "change"
             ],
             "range": [0, 800]
         }
@@ -1557,12 +1544,17 @@ def _tradingview_bist_temel_cek():
                 if len(d) >= 6 and d[0]:
                     kod = str(d[0]).strip().upper()
                     kod = KOD_DONUSUM_HARITASI.get(kod, kod)
+                    son_f = float(d[6]) if len(d) > 6 and d[6] is not None and float(d[6]) > 0 else None
+                    deg_f = float(d[7]) if len(d) > 7 and d[7] is not None else None
+                    onc_f = round(son_f / (1.0 + (deg_f / 100.0)), 4) if (son_f and deg_f is not None) else None
                     sonuc_map[kod] = {
                         "fk": round(float(d[1]), 2) if d[1] is not None and float(d[1]) > 0 else None,
                         "pddd": round(float(d[2]), 2) if d[2] is not None and float(d[2]) > 0 else None,
                         "roe": round(float(d[3]), 2) if d[3] is not None else None,
                         "borc_ozsermaye": round(float(d[4]) * 100.0, 2) if d[4] is not None and float(d[4]) >= 0 else None,
-                        "piyasa_degeri": float(d[5]) if d[5] is not None else None
+                        "piyasa_degeri": float(d[5]) if d[5] is not None else None,
+                        "son_fiyat": son_f,
+                        "onceki_fiyat": onc_f
                     }
     except Exception:
         pass
