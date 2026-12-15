@@ -1792,7 +1792,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v8.6 - MOMENTUM AVCISI) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v8.7 - TAVAN KORUMALI) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1972,12 +1972,12 @@ def hisse_analiz_et(
 
     momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
     maks_gunluk_esik = (
-        9.60 if momentum_avcisi
+        10.50 if momentum_avcisi
         else float(ayarlar.get("max_gunluk_getiri", 4.20))
     )
-    tavan_kilitleme_siniri = 9.85 if momentum_avcisi else 8.0
+    tavan_kilitleme_siniri = 10.50 if momentum_avcisi else 8.0
     gap_veya_tavan_riski = bool(
-        (acilis_gap_yuzde >= 7.5) or (getiri >= tavan_kilitleme_siniri)
+        (acilis_gap_yuzde >= 9.5) or (getiri >= tavan_kilitleme_siniri)
     )
     erken_prim_astimi = bool(
         (vade == "Günlük Al-Sat")
@@ -2000,7 +2000,7 @@ def hisse_analiz_et(
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
         if momentum_avcisi:
-            if getiri < 1.50 or getiri > 9.60 or hacim_x < 1.15:
+            if getiri < 1.00 or getiri > 10.50 or hacim_x < 1.15:
                 return None, None
             gun_zirve_uzaklik = (
                 ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0
@@ -4376,7 +4376,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.7 - TAVAN KORUMALI) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4455,7 +4455,7 @@ with sekme1:
                         h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
                         hacimli_mi = h_oran_val >= 1.25
                         etkin_canli_tavan = (
-                            9.60 if momentum_avcisi else max_gunluk_getiri
+                            10.50 if momentum_avcisi else max_gunluk_getiri
                         )
 
                         if not piyasa_rontgeni:
@@ -4472,7 +4472,7 @@ with sekme1:
                                 return None
                             if (
                                 momentum_avcisi
-                                and (canli_getiri < 1.50 or canli_getiri > 9.60)
+                                and (canli_getiri < 1.0 or canli_getiri > 10.50)
                             ):
                                 return None
                             if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
@@ -4553,7 +4553,7 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | "
                                     f"Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
-                                )
+                                )                 
 # ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
