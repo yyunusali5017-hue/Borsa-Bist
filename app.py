@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.8",
+    page_title="Ünalın BIST Robotu Pro v10.0",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.8 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v10.0 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1882,7 +1882,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v9.7 - TAVAN / MOMENTUM EŞİKLERİ UYUMLU) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v10.0 - TEKİL & TARAMA FİYAT SENKRONİZASYONU) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1977,11 +1977,12 @@ def hisse_analiz_et(
         tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
             canli_fiyat = tr_son
+        # Borsa kapalıyken API son ve önceki fiyatı aynı (%0.00) döndürürse sahte sıfırı yoksay
         if (
             tr_onc
             and tr_onc > 0
             and tr_son
-            and abs(tr_son - tr_onc) > 0.001
+            and abs(tr_son - tr_onc) > 0.005
         ):
             resmi_onceki = tr_onc
         if tr_vol and tr_vol > 0:
@@ -4455,8 +4456,7 @@ with sekme1:
                 )
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-                )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v9.8) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.0) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4511,18 +4511,27 @@ with sekme1:
                         canli_f = round(float(tr_son), 2)
                         satir_dict["Güncel Fiyat"] = canli_f
 
+                        gecerli_onceki = bool(
+                            tr_onc and tr_onc > 0 and abs(float(tr_son) - float(tr_onc)) > 0.005
+                        )
+
                         fk_mevcut = satir_dict.get("F/K")
                         if fk_mevcut is not None and (
                             abs(float(fk_mevcut) - canli_f) < 0.05
-                            or (tr_onc and tr_onc > 0 and abs(float(fk_mevcut) - float(tr_onc)) < 0.05)
+                            or (gecerli_onceki and abs(float(fk_mevcut) - float(tr_onc)) < 0.05)
                         ):
                             satir_dict["F/K"] = None
 
                         canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
-                        if tr_onc and tr_onc > 0:
+                        if gecerli_onceki:
                             canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
                             satir_dict["Günlük (%)"] = canli_getiri
+                        else:
+                            mevcut_onc = float(satir_dict.get("Önceki Fiyat") or 0.0)
+                            if mevcut_onc > 0 and abs(canli_f - mevcut_onc) > 0.005:
+                                canli_getiri = round(((canli_f - mevcut_onc) / mevcut_onc) * 100.0, 2)
+                                satir_dict["Günlük (%)"] = canli_getiri
 
                         stop_deger = float(satir_dict.get("Stop-Loss", 0))
                         stop_kirildi = stop_deger > 0 and canli_f <= stop_deger
@@ -5632,7 +5641,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v5.4) ====================
+# ==================== PARÇA 25 / 26 (GÜNCEL v10.0) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -5655,7 +5664,6 @@ with sekme4:
         temiz_kayit.to_csv(kayit_dosyasi, index=False)
         st.session_state.portfoy_df = temiz_kayit
 
-        # Canlı oto-yenilemede hız için ağır KAP/Bilanço sorgularını atla; manuel tıklamada tam çalıştır
         detayli_sorgu_aktif = bool(portfoy_tara)
 
         with st.spinner(
@@ -5712,7 +5720,7 @@ with sekme4:
 
                 if tr_son and tr_son > 0:
                     bilgi["Güncel Fiyat"] = round(float(tr_son), 2)
-                    if tr_onc and tr_onc > 0:
+                    if tr_onc and tr_onc > 0 and abs(float(tr_son) - float(tr_onc)) > 0.005:
                         bilgi["Önceki Fiyat"] = round(float(tr_onc), 2)
                         bilgi["Günlük (%)"] = round(
                             ((tr_son - tr_onc) / tr_onc) * 100.0, 2
