@@ -1882,7 +1882,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v10.0 - TEKİL & TARAMA FİYAT SENKRONİZASYONU) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v10.1 - TEKİL & TARAMA FİYAT SENKRONİZASYONU) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1977,12 +1977,11 @@ def hisse_analiz_et(
         tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
             canli_fiyat = tr_son
-        # Borsa kapalıyken API son ve önceki fiyatı aynı (%0.00) döndürürse sahte sıfırı yoksay
         if (
             tr_onc
             and tr_onc > 0
             and tr_son
-            and abs(tr_son - tr_onc) > 0.005
+            and abs(float(tr_son) - float(tr_onc)) > 0.005
         ):
             resmi_onceki = tr_onc
         if tr_vol and tr_vol > 0:
@@ -2019,6 +2018,8 @@ def hisse_analiz_et(
         onceki_kapanis = resmi_onceki
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
+        if abs(kapanis - onceki_kapanis) <= 0.005 and len(df) >= 3:
+            onceki_kapanis = float(df.get("Close").iat[-3])
 
     getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
     acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100
