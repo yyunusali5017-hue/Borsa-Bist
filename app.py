@@ -4320,7 +4320,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v8.1) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v10.0) ====================
     @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4456,6 +4456,7 @@ with sekme1:
                 )
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
+                )
 # ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.0) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
