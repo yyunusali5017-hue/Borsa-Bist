@@ -4514,7 +4514,6 @@ with sekme1:
                         gecerli_onceki = bool(
                             tr_onc and tr_onc > 0 and abs(float(tr_son) - float(tr_onc)) > 0.005
                         )
-
                         fk_mevcut = satir_dict.get("F/K")
                         if fk_mevcut is not None and (
                             abs(float(fk_mevcut) - canli_f) < 0.05
@@ -4554,25 +4553,18 @@ with sekme1:
                                     return None
 
                         if stop_kirildi or sert_dusus:
-                            if hacimli_mi:
-                                satir_dict["Karar / Sinyal"] = (
-                                    f"🛑 HACİMLİ AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR"
-                                    if stop_kirildi
-                                    else f"🔴 HACİMLİ SERT DÜŞÜŞ ({h_oran_val:.1f}x) — UYGUN DEĞİL"
-                                )
-                            else:
-                                satir_dict["Karar / Sinyal"] = (
-                                    f"🛑 AŞAĞI KIRILIM ({h_oran_val:.1f}x Hacim) — SATILABİLİR"
-                                    if stop_kirildi
-                                    else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL"
-                                )
+                            satir_dict["Karar / Sinyal"] = (
+                                (f"🛑 HACİMLİ AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR" if hacimli_mi else f"🛑 AŞAĞI KIRILIM ({h_oran_val:.1f}x Hacim) — SATILABİLİR")
+                                if stop_kirildi
+                                else (f"🔴 HACİMLİ SERT DÜŞÜŞ ({h_oran_val:.1f}x) — UYGUN DEĞİL" if hacimli_mi else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL")
+                            )
                             satir_dict["Önerilen Lot"] = 0
                             satir_dict["Al Bölgesi"] = f"Tekrar Kontrol: {round(stop_deger * 1.02, 2)} ₺ Üstü"
                             satir_dict["Kademeli Satış Planı"] = "Uygun Değil (Canlı fiyatta stop veya sert düşüş oluştu)"
                             satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.50))
                             satir_dict["Robot Özeti"] = (
-                                f"Canlı seansta {'hacimli düşüş ile ' if hacimli_mi else ''}"
-                                f"fiyat {canli_f} ₺ seviyesine gerileyerek stop-loss ({stop_deger} ₺) sınırını bozdu, alıma uygun değil."
+                                f"Canlı seansta fiyat {canli_f} ₺ seviyesine gerileyerek "
+                                f"stop-loss ({stop_deger} ₺) sınırını bozdu, alıma uygun değil."
                             )
                             return satir_dict
 
@@ -4603,7 +4595,7 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v8.9) ====================
+ # ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v10.0) ====================
                     detay_t = detayli_temel_analiz_getir(kod_h, hizli_mod=True)
                     gercek_sektor = (
                         detay_t.get("sektor_kodu")
@@ -4689,11 +4681,11 @@ with sekme1:
                             veri_tam,
                             onay_1h,
                             veri_1h_var,
-                            onay_15m,
-                            veri_15m_var,
-                            rsi_1h,
-                            rsi_15m,
-                            svwap_son
+                            _,
+                            _,
+                            _,
+                            _,
+                            _
                         ) = gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
 
                         h_kisim = (
@@ -4701,9 +4693,7 @@ with sekme1:
                             .split("1H:")[-1].split(" ")[0]
                         )
                         e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
-                        satir_dict["Zaman Dilimi Onay"] = (
-                            f"1S:{e_1s} | 1H:{h_kisim}"
-                        )
+                        satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 1H:{h_kisim}"
 
                         if veri_tam and not gun_ici_onay:
                             satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
@@ -4716,7 +4706,7 @@ with sekme1:
                                 f"henüz gelmedi, bekle. {al_b} ₺ desteğini izle."
                             )
 
-                    return satir_dict                                
+                    return satir_dict                               
 # ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v9.6) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
