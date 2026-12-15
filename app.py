@@ -156,7 +156,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v10.3 - TRADINGVIEW BİREBİR SENKRON) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v10.5 - TRADINGVIEW URL DÜZELTİLDİ) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -171,7 +171,7 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
 def _tradingview_tekil_fiyat_cek(temiz_kod):
     """TradingView Türkiye üzerinden anlık fiyat, gerçek önceki kapanış ve hacmi çeker."""
     try:
-        tv_url = "https://scanner." + "https://tradingview.com"
+        tv_url = "https://" + "https://tradingview.com"
         payload = {
             "symbols": {"tickers": [f"BIST:{temiz_kod}"]},
             "columns": ["close", "change", "volume"]
@@ -187,14 +187,14 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
                 d = data[0]["d"]
                 son = float(d[0]) if d[0] is not None else None
                 degisim = float(d[1]) if d[1] is not None else None
-                hacim = float(d[2]) if d[2] is not None else None
+                hacim = float(d[2]) if d[2] is not None else 0.0
                 onceki = None
                 if son and son > 0 and degisim is not None:
                     onceki = round(son / (1.0 + (degisim / 100.0)), 4)
                 return son, onceki, hacim
     except Exception:
         pass
-    return None, None, None
+    return None, None, 0.0
 
 @st.cache_data(ttl=120, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
@@ -247,7 +247,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     # 3. Bigpara Yedek Kaynak
     if son_fiyat is None or onceki_fiyat is None:
         try:
-            bp_ana = "https://bigpara." + "hurriyet.com.tr"
+            bp_ana = "https://" + "https://hurriyet.com.tr"
             bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
             r = requests.get(
                 bp_url,
