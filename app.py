@@ -156,96 +156,154 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL - EN TAZE FİYAT) ====================
-def _canli_fiyat_sorgula_ham(sembol, api_url=""):
-    temiz = sembol.replace(".IS", "").strip().upper()
-    bp_ana = "https://bigpara." + "hurriyet.com.tr"
-    is_ana = "https://www." + "isyatirim.com.tr"
-    nocache_ts = int(time.time())
+# ==================== PARÇA 2 / 26 (GÜNCEL v10.2 - TRADINGVIEW ÖNCEKİ KAPANIŞ DESTEKLİ) ====================
+def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
+    """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
+    havuz = ThreadPoolExecutor(max_workers=1)
+    islem = havuz.submit(fn)
+    try:
+        return islem.result(timeout=sure)
+    except Exception:
+        return varsayilan
+    finally:
+        havuz.shutdown(wait=False, cancel_futures=True)
 
+def _tradingview_tekil_fiyat_cek(temiz_kod):
+    """TradingView Türkiye üzerinden anlık fiyat, değişim yüzdesi ve hacim çeker."""
+    try:
+        tv_url = "https://scanner." + "https://tradingview.com"
+        payload = {
+            "symbols": {"tickers": [f"BIST:{temiz_kod}"]},
+            "columns": ["close", "change", "volume"]
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+            "Content-Type": "application/json"
+        }
+        r = requests.post(tv_url, json=payload, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            data = r.json().get("data", [])
+            if data and isinstance(data[0].get("d"), list):
+                d = data[0]["d"]
+                son = float(d[0]) if d[0] is not None else None
+                degisim = float(d[1]) if d[1] is not None else None
+                hacim = float(d[2]) if d[2] is not None else None
+                onceki = None
+                if son and son > 0 and degisim is not None and abs(degisim) > 0.001:
+                    onceki = round(son / (1.0 + (degisim / 100.0)), 4)
+                return son, onceki, hacim
+    except Exception:
+        pass
+    return None, None, None
+
+@st.cache_data(ttl=120, show_spinner=False)
+def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
+    """BIST hisseleri için canlı fiyatı, gerçek önceki kapanışı ve hacmi çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
         ),
-        "Accept": "application/json, text/plain, */*",
-        "Cache-Control": "no-cache, no-store, must-revalidate",
-        "Pragma": "no-cache",
-        "Referer": bp_ana + "/"
+        "Accept": "application/json, text/plain, */*"
     }
+
+    son_fiyat = None
+    onceki_fiyat = None
+    hacim_deger = None
 
     if api_url and api_url.strip():
         try:
-            hedef = api_url.strip().replace("{SEMBOL}", temiz)
-            r = requests.get(hedef, headers=headers, timeout=2.5)
+            url = api_url.strip().replace("{SEMBOL}", temiz_kod)
+            r = requests.get(url, headers=headers, timeout=2.5)
             if r.status_code == 200:
-                j = r.json()
-                son = float(j.get("son") or j.get("last") or 0)
-                onc = float(j.get("onceki") or j.get("prev") or 0)
-                hacim = float(j.get("hacim") or j.get("volume") or 0)
-                if son > 0 and onc > 0:
-                    return son, onc, hacim
+                veri = r.json()
+                if isinstance(veri, dict):
+                    for anahtar in ("son", "fiyat", "price", "last", "close", "c"):
+                        if veri.get(anahtar) is not None:
+                            val = float(str(veri[anahtar]).replace(",", "."))
+                            if val > 0:
+                                son_fiyat = val
+                                break
+                    for onc_k in ("onceki", "oncekiKapanis", "prev_close", "previousClose"):
+                        if veri.get(onc_k) is not None:
+                            oval = float(str(veri[onc_k]).replace(",", "."))
+                            if oval > 0:
+                                onceki_fiyat = oval
+                                break
         except Exception:
             pass
 
-    adaylar = []
+    if son_fiyat is None or onceki_fiyat is None or abs(float(son_fiyat or 0) - float(onceki_fiyat or 0)) <= 0.005:
+        try:
+            bp_ana = "https://bigpara." + "hurriyet.com.tr"
+            bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
+            r = requests.get(
+                bp_url,
+                headers={**headers, "Referer": bp_ana + "/"},
+                timeout=2.5
+            )
+            if r.status_code == 200:
+                veri = r.json().get("data", {}).get("hisseYuzeysel", {})
+                if isinstance(veri, dict):
+                    for k in ("son", "alis", "kapanis"):
+                        if veri.get(k) is not None and float(veri[k]) > 0:
+                            if son_fiyat is None:
+                                son_fiyat = float(veri[k])
+                            break
+                    for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
+                        if veri.get(ok) is not None and float(veri[ok]) > 0:
+                            onceki_fiyat = float(veri[ok])
+                            break
+                    for hk in ("hacimlot", "hacim", "toplamhacim"):
+                        if veri.get(hk) is not None and float(veri[hk]) > 0:
+                            hacim_deger = float(veri[hk])
+                            break
+        except Exception:
+            pass
 
-    try:
-        bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz}?_={nocache_ts}"
-        r = requests.get(bp_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            veri = r.json().get("data", {}).get("hisseYuzeysel", {})
-            son = float(veri.get("son") or veri.get("alis") or 0)
-            onc = float(veri.get("oncekiKapanis") or 0)
-            hacim = float(veri.get("hacimlot") or veri.get("hacim") or 0)
-            if son > 0 and onc > 0:
-                adaylar.append((son, onc, hacim))
-    except Exception:
-        pass
+    if (
+        son_fiyat is None
+        or onceki_fiyat is None
+        or abs(float(son_fiyat) - float(onceki_fiyat)) <= 0.005
+    ):
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if tv_son and tv_son > 0:
+            if son_fiyat is None:
+                son_fiyat = tv_son
+            if tv_onc and tv_onc > 0 and abs(float(son_fiyat) - float(tv_onc)) > 0.005:
+                onceki_fiyat = tv_onc
+        if hacim_deger is None and tv_vol and tv_vol > 0:
+            hacim_deger = tv_vol
 
-    try:
-        is_url = (
-            f"{is_ana}/_layouts/15/Isyatirim.Website/Common/Data.aspx/"
-            f"OneEndeks?endeks={temiz}&_={nocache_ts}"
-        )
-        r = requests.get(is_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            liste = r.json()
-            if isinstance(liste, list) and len(liste) > 0:
-                son = float(liste[0].get("last") or 0)
-                yuzde = float(liste[0].get("dailyChangePercentage") or 0)
-                if son > 0:
-                    onc = son / (1 + (yuzde / 100.0))
-                    adaylar.append((son, round(onc, 4), 0.0))
-    except Exception:
-        pass
-
-    if adaylar:
-        adaylar.sort(key=lambda x: (x[2] > 0, x[0]), reverse=True)
-        return adaylar[0]
-
-    try:
-        df_bp = bp.Ticker(temiz).history(period="5d")
-        if df_bp is not None and not df_bp.empty:
-            df_bp = df_bp.dropna(subset=["Close"])
-            if len(df_bp) >= 2:
-                son = float(df_bp["Close"].iat[-1])
-                onc = float(df_bp["Close"].iat[-2])
-                hacim = (
-                    float(df_bp["Volume"].iat[-1])
-                    if "Volume" in df_bp.columns else 0.0
+    if son_fiyat is None or onceki_fiyat is None:
+        def _borsapy_cek():
+            t = bp.Ticker(temiz_kod)
+            fi = getattr(t, "fast_info", None)
+            if fi is not None:
+                s = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
+                o = getattr(fi, "previous_close", None) or getattr(fi, "previousClose", None)
+                v = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
+                return (
+                    float(s) if s else None,
+                    float(o) if o else None,
+                    float(v) if v else None
                 )
-                if son > 0 and onc > 0:
-                    return son, onc, hacim
-    except Exception:
-        pass
+            return None, None, None
 
-    return None, None, 0.0
+        bp_son, bp_onc, bp_vol = _zaman_asimli_calistir(
+            _borsapy_cek, sure=2.5, varsayilan=(None, None, None)
+        )
+        if son_fiyat is None and bp_son and bp_son > 0:
+            son_fiyat = bp_son
+        if (
+            (onceki_fiyat is None or abs(float(son_fiyat or 0) - float(onceki_fiyat)) <= 0.005)
+            and bp_onc and bp_onc > 0
+        ):
+            onceki_fiyat = bp_onc
+        if hacim_deger is None and bp_vol and bp_vol > 0:
+            hacim_deger = bp_vol
 
-
-@st.cache_data(ttl=20, show_spinner=False)
-def turk_kaynak_fiyat_getir(sembol, api_url=""):
-    return _canli_fiyat_sorgula_ham(sembol, api_url)
+    return son_fiyat, onceki_fiyat, hacim_deger
 # ==================== PARÇA 3 / 26 (KISIM A - TAM BLOK) ====================
 def _zaman_asimli_calistir(fn, sure=3.5, varsayilan=None):
     """Dış kütüphane çağrılarının (borsapy/yfinance) sonsuz beklemesini önler."""
