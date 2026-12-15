@@ -1286,37 +1286,44 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
 
     return skor_etki, " | ".join(not_parcalari), haberler
 def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """İş Yatırım Şirket Kartı ve Bigpara üzerinden hissenin gerçek F/K ve PD/DD oranlarını çeker."""
+    """İş Yatırım Şirket Kartı, Mynet/Bigpara ve Yahoo Finance üzerinden gerçek F/K ve PD/DD çeker."""
     ek = {}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
         "Accept": "text/html,application/json,text/plain,*/*"
     }
 
+    # 1. Kaynak: İş Yatırım Hisse Kartı HTML Tablosu
     try:
         is_ana = "https://www." + "isyatirim.com.tr"
         is_url = f"{is_ana}/tr-tr/analiz/hisse/Sayfalar/sirket-karti.aspx?hisse={temiz_kod}"
         r_is = requests.get(is_url, headers=headers, timeout=4.0)
         if r_is.status_code == 200:
-            html_metin = r_is.text
-            fk_eslesme = re.search(
-                r"F/K\s*</t[hd]>\s*<td[^>]*>\s*([0-9.,]+)",
-                html_metin,
-                re.IGNORECASE | re.DOTALL
-            )
-            if fk_eslesme:
-                ek["fk"] = fk_eslesme.group(1)
-
-            pddd_eslesme = re.search(
-                r"PD/DD\s*</t[hd]>\s*<td[^>]*>\s*([0-9.,]+)",
-                html_metin,
-                re.IGNORECASE | re.DOTALL
-            )
-            if pddd_eslesme:
-                ek["pddd"] = pddd_eslesme.group(1)
+            soup = BeautifulSoup(r_is.text, "html.parser")
+            for tr in soup.find_all("tr"):
+                hucreler = [h.get_text(strip=True) for h in tr.find_all(["th", "td"])]
+                for idx, metin in enumerate(hucreler[:-1]):
+                    if metin == "F/K" and ek.get("fk") is None:
+                        ek["fk"] = hucreler[idx + 1]
+                    elif metin == "PD/DD" and ek.get("pddd") is None:
+                        ek["pddd"] = hucreler[idx + 1]
     except Exception:
         pass
 
+    # 2. Kaynak: Yahoo Finance fast_info / quoteSummary
+    if ek.get("fk") is None or ek.get("pddd") is None:
+        try:
+            t_yf = yf.Ticker(f"{temiz_kod}.IS")
+            fi = getattr(t_yf, "fast_info", None)
+            if fi is not None:
+                if ek.get("fk") is None:
+                    ek["fk"] = getattr(fi, "pe_ratio", None) or (fi.get("trailingPE") if hasattr(fi, "get") else None)
+                if ek.get("pddd") is None:
+                    ek["pddd"] = getattr(fi, "price_to_book", None) or (fi.get("priceToBook") if hasattr(fi, "get") else None)
+        except Exception:
+            pass
+
+    # 3. Kaynak: Bigpara Yüzeysel API
     if ek.get("fk") is None or ek.get("pddd") is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -1358,8 +1365,8 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
             if val is None or pd.isna(val):
                 return None
             if isinstance(val, str):
-                val = val.replace(",", ".").replace("%", "").strip()
-                if val in ("", "-", "A/D", "N/A", "None", "nan"):
+                val = val.replace(".", "").replace(",", ".").replace("%", "").strip() if val.count(",") == 1 and val.count(".") >= 1 else val.replace(",", ".").replace("%", "").strip()
+                if val in ("", "-", "A/D", "N/A", "None", "nan", "A.D."):
                     return None
             f = float(val)
             if not np.isfinite(f):
@@ -1440,7 +1447,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc
+    return sonuc                
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
@@ -4901,7 +4908,7 @@ with sekme1:
                     config={"scrollZoom": True, "displayModeBar": True},
                     key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                 )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v8.9) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v9.5) ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -4959,26 +4966,6 @@ with sekme2:
             key="tekil_analiz_btn"
         )
 
-    col_ek1, col_ek2 = st.columns((2.5, 1.5))
-    with col_ek1:
-        tek_max_getiri = st.slider(
-            "🎯 Erken Giriş Yükseliş Sınırı (% — Günlük Al-Sat)",
-            min_value=2.0,
-            max_value=9.5,
-            value=4.2,
-            step=0.2,
-            help="Günlük Al-Sat modunda hissenin 'Tepeden Kovalama (BEKLE)' uyarısına takılmadan alınabileceği maksimum günlük prim yüzdesi.",
-            key="tekil_max_gunluk_slider"
-        )
-    with col_ek2:
-        st.write("")
-        tek_momentum_mod = st.checkbox(
-            "⚡ Tavan / Momentum İzni (%10.5'e kadar)",
-            value=False,
-            help="İşaretlenirse sert yükselen hisselerde erken giriş sınırını devre dışı bırakır.",
-            key="tekil_momentum_chk"
-        )
-
     if tek_buton:
         turk_kaynak_fiyat_getir.clear()
         st.session_state["tekil_aktif_kod"] = tek_kod
@@ -5021,8 +5008,8 @@ with sekme2:
             tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
-                'max_gunluk_getiri': tek_max_getiri,
-                'momentum_avcisi': tek_momentum_mod,
+                'max_gunluk_getiri': 4.2,
+                'momentum_avcisi': False,
                 'toplam_sermaye': toplam_sermaye_input,
                 'risk_yuzde': risk_yuzde_input
             }
