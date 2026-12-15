@@ -1439,7 +1439,8 @@ def _tradingview_bist_temel_cek():
     """BIST hisselerinin gerçek F/K, PD/DD, ROE ve Borç/Özsermaye oranlarını tek istekte çeker."""
     sonuc_map = {}
     try:
-        url = "https://tradingview.com"
+        url = "https://scanner." + "tradingview.com" + "/turkey/scan"
+
         payload = {
             "filter": [{"left": "exchange", "operation": "equal", "right": "BIST"}],
             "options": {"lang": "tr"},
