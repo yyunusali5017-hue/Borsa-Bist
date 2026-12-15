@@ -156,12 +156,12 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 ====================
-@st.cache_data(ttl=60, show_spinner=False)
-def turk_kaynak_fiyat_getir(sembol, api_url=""):
+# ==================== PARÇA 2 / 26 (GÜNCEL - EN TAZE FİYAT) ====================
+def _canli_fiyat_sorgula_ham(sembol, api_url=""):
     temiz = sembol.replace(".IS", "").strip().upper()
     bp_ana = "https://bigpara." + "hurriyet.com.tr"
     is_ana = "https://www." + "isyatirim.com.tr"
+    nocache_ts = int(time.time())
 
     headers = {
         "User-Agent": (
@@ -169,6 +169,8 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
             "AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
         ),
         "Accept": "application/json, text/plain, */*",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
         "Referer": bp_ana + "/"
     }
 
@@ -186,6 +188,42 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
         except Exception:
             pass
 
+    adaylar = []
+
+    try:
+        bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz}?_={nocache_ts}"
+        r = requests.get(bp_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            veri = r.json().get("data", {}).get("hisseYuzeysel", {})
+            son = float(veri.get("son") or veri.get("alis") or 0)
+            onc = float(veri.get("oncekiKapanis") or 0)
+            hacim = float(veri.get("hacimlot") or veri.get("hacim") or 0)
+            if son > 0 and onc > 0:
+                adaylar.append((son, onc, hacim))
+    except Exception:
+        pass
+
+    try:
+        is_url = (
+            f"{is_ana}/_layouts/15/Isyatirim.Website/Common/Data.aspx/"
+            f"OneEndeks?endeks={temiz}&_={nocache_ts}"
+        )
+        r = requests.get(is_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            liste = r.json()
+            if isinstance(liste, list) and len(liste) > 0:
+                son = float(liste[0].get("last") or 0)
+                yuzde = float(liste[0].get("dailyChangePercentage") or 0)
+                if son > 0:
+                    onc = son / (1 + (yuzde / 100.0))
+                    adaylar.append((son, round(onc, 4), 0.0))
+    except Exception:
+        pass
+
+    if adaylar:
+        adaylar.sort(key=lambda x: (x[2] > 0, x[0]), reverse=True)
+        return adaylar[0]
+
     try:
         df_bp = bp.Ticker(temiz).history(period="5d")
         if df_bp is not None and not df_bp.empty:
@@ -202,38 +240,12 @@ def turk_kaynak_fiyat_getir(sembol, api_url=""):
     except Exception:
         pass
 
-    try:
-        bp_url = bp_ana + "/api/v1/borsa/hisseyuzeysel/" + temiz
-        r = requests.get(bp_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            veri = r.json().get("data", {}).get("hisseYuzeysel", {})
-            son = float(veri.get("son") or veri.get("alis") or 0)
-            onc = float(veri.get("oncekiKapanis") or 0)
-            hacim = float(veri.get("hacimlot") or veri.get("hacim") or 0)
-            if son > 0 and onc > 0:
-                return son, onc, hacim
-    except Exception:
-        pass
-
-    try:
-        is_url = (
-            is_ana
-            + "/_layouts/15/Isyatirim.Website/Common/Data.aspx/OneEndeks?endeks="
-            + temiz
-        )
-        r = requests.get(is_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            liste = r.json()
-            if isinstance(liste, list) and len(liste) > 0:
-                son = float(liste[0].get("last") or 0)
-                yuzde = float(liste[0].get("dailyChangePercentage") or 0)
-                if son > 0:
-                    onc = son / (1 + (yuzde / 100.0))
-                    return son, round(onc, 4), 0.0
-    except Exception:
-        pass
-
     return None, None, 0.0
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def turk_kaynak_fiyat_getir(sembol, api_url=""):
+    return _canli_fiyat_sorgula_ham(sembol, api_url)
 # ==================== PARÇA 3 / 26 (KISIM A - TAM BLOK) ====================
 def _zaman_asimli_calistir(fn, sure=3.5, varsayilan=None):
     """Dış kütüphane çağrılarının (borsapy/yfinance) sonsuz beklemesini önler."""
@@ -4851,7 +4863,7 @@ with sekme1:
                     config={"scrollZoom": True, "displayModeBar": True},
                     key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                 )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v5.3) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v8.5) ====================
 with sekme2:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -4909,6 +4921,7 @@ with sekme2:
         )
 
     if tek_buton:
+        turk_kaynak_fiyat_getir.clear()
         st.session_state["tekil_aktif_kod"] = tek_kod
 
     calisacak_tek_kod = (
