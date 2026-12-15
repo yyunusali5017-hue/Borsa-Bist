@@ -1930,7 +1930,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v10.1 - TEKİL & TARAMA FİYAT SENKRONİZASYONU) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v10.7 - GERÇEK %0.00 KAPANIŞ UYUMLU) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2025,12 +2025,7 @@ def hisse_analiz_et(
         tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
             canli_fiyat = tr_son
-        if (
-            tr_onc
-            and tr_onc > 0
-            and tr_son
-            and abs(float(tr_son) - float(tr_onc)) > 0.005
-        ):
+        if tr_onc and tr_onc > 0:
             resmi_onceki = tr_onc
         if tr_vol and tr_vol > 0:
             canli_hacim = float(tr_vol)
@@ -2066,8 +2061,6 @@ def hisse_analiz_et(
         onceki_kapanis = resmi_onceki
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
-        if abs(kapanis - onceki_kapanis) <= 0.005 and len(df) >= 3:
-            onceki_kapanis = float(df.get("Close").iat[-3])
 
     getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
     acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100
@@ -4506,7 +4499,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.0) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.7) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4561,9 +4554,7 @@ with sekme1:
                         canli_f = round(float(tr_son), 2)
                         satir_dict["Güncel Fiyat"] = canli_f
 
-                        gecerli_onceki = bool(
-                            tr_onc and tr_onc > 0 and abs(float(tr_son) - float(tr_onc)) > 0.005
-                        )
+                        gecerli_onceki = bool(tr_onc and tr_onc > 0)
                         fk_mevcut = satir_dict.get("F/K")
                         if fk_mevcut is not None and (
                             abs(float(fk_mevcut) - canli_f) < 0.05
@@ -4578,7 +4569,7 @@ with sekme1:
                             satir_dict["Günlük (%)"] = canli_getiri
                         else:
                             mevcut_onc = float(satir_dict.get("Önceki Fiyat") or 0.0)
-                            if mevcut_onc > 0 and abs(canli_f - mevcut_onc) > 0.005:
+                            if mevcut_onc > 0:
                                 canli_getiri = round(((canli_f - mevcut_onc) / mevcut_onc) * 100.0, 2)
                                 satir_dict["Günlük (%)"] = canli_getiri
 
@@ -4645,7 +4636,7 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
- # ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v10.0) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v10.0) ====================
                     detay_t = detayli_temel_analiz_getir(kod_h, hizli_mod=True)
                     gercek_sektor = (
                         detay_t.get("sektor_kodu")
@@ -5681,7 +5672,7 @@ with sekme4:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v10.0) ====================
+# ==================== PARÇA 25 / 26 (GÜNCEL v10.7) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -5760,7 +5751,7 @@ with sekme4:
 
                 if tr_son and tr_son > 0:
                     bilgi["Güncel Fiyat"] = round(float(tr_son), 2)
-                    if tr_onc and tr_onc > 0 and abs(float(tr_son) - float(tr_onc)) > 0.005:
+                    if tr_onc and tr_onc > 0:
                         bilgi["Önceki Fiyat"] = round(float(tr_onc), 2)
                         bilgi["Günlük (%)"] = round(
                             ((tr_son - tr_onc) / tr_onc) * 100.0, 2
