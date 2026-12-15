@@ -2866,7 +2866,7 @@ def hisse_analiz_et(
         para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.25)
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v8.3) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v8.8) ====================
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
@@ -2925,7 +2925,7 @@ def hisse_analiz_et(
                 f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa "
                 f"tekrar kontrol et."
             )
-    elif gap_veya_tavan_riski or getiri >= 8.5:
+    elif (gap_veya_tavan_riski or getiri >= 8.5) and not momentum_avcisi:
         karar = "🟡 ÇOK HIZLI YÜKSELDİ — BEKLE"
         ozet = (
             f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
@@ -2965,7 +2965,7 @@ def hisse_analiz_et(
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
-        )        
+        )
 # ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v8.5) ====================
     elif ilk_dirence_geldi and al_onay >= 5:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
@@ -4376,7 +4376,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.7 - TAVAN KORUMALI) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.8) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4454,25 +4454,16 @@ with sekme1:
                         )
                         h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
                         hacimli_mi = h_oran_val >= 1.25
-                        etkin_canli_tavan = (
-                            10.50 if momentum_avcisi else max_gunluk_getiri
-                        )
 
-                        if not piyasa_rontgeni:
+                        if not piyasa_rontgeni and not momentum_avcisi:
                             if stop_kirildi:
                                 return None
                             if (
                                 vade_secimi == "Günlük Al-Sat"
-                                and not momentum_avcisi
                                 and (
                                     canli_getiri < -0.5
-                                    or canli_getiri > etkin_canli_tavan
+                                    or canli_getiri > max_gunluk_getiri
                                 )
-                            ):
-                                return None
-                            if (
-                                momentum_avcisi
-                                and (canli_getiri < 1.0 or canli_getiri > 10.50)
                             ):
                                 return None
                             if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
