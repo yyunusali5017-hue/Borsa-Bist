@@ -1285,8 +1285,8 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         not_parcalari.append(f"🚨 KAP Riskli ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
-def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """Şirketin kendi Bigpara temel oranlarını ve borsapy finansal tablolarını okur."""
+   def _bigpara_ve_tablo_temel_cek(temiz_kod):
+    """Şirketin kendi F/K, PD/DD ve bilanço oranlarını çoklu kaynaktan okur."""
     ek = {}
     bp_ana = "https://bigpara." + "hurriyet.com.tr"
     headers = {
@@ -1304,11 +1304,41 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
         if r.status_code == 200:
             v = r.json().get("data", {}).get("hisseYuzeysel", {})
             if isinstance(v, dict):
-                ek["fk"] = v.get("fiyatKazanc") or v.get("fk") or v.get("fiyatKazancOrani")
-                ek["pddd"] = v.get("piyasaDegeriDefterDegeri") or v.get("pddd")
-                pd_ham = v.get("piyasaDegeri") or v.get("pDegeri")
-                if pd_ham is not None:
-                    piyasa_degeri = float(str(pd_ham).replace(".", "").replace(",", "."))
+                for anahtar, deger in v.items():
+                    ak = str(anahtar).lower()
+                    if ("kazanc" in ak or ak in ("fk", "pe")) and ek.get("fk") is None:
+                        ek["fk"] = deger
+                    if ("defter" in ak or ak in ("pddd", "pb")) and ek.get("pddd") is None:
+                        ek["pddd"] = deger
+                    if ("piyasadegeri" in ak or ak == "pdegeri") and piyasa_degeri is None and deger:
+                        try:
+                            piyasa_degeri = float(str(deger).replace(".", "").replace(",", "."))
+                        except Exception:
+                            pass
+    except Exception:
+        pass
+
+    try:
+        df_scr = bp.screen_stocks()
+        if isinstance(df_scr, pd.DataFrame) and not df_scr.empty:
+            for _, row in df_scr.iterrows():
+                kod_s = str(row.get("symbol") or row.get("Hisse") or "").strip().upper().replace(".IS", "")
+                if kod_s == temiz_kod:
+                    for col in df_scr.columns:
+                        cl = str(col).lower()
+                        val = row.get(col)
+                        if val is None or pd.isna(val):
+                            continue
+                        if ek.get("fk") is None and any(k in cl for k in ("pe", "fk", "f/k", "kazanc")):
+                            ek["fk"] = val
+                        if ek.get("pddd") is None and any(k in cl for k in ("pb", "pddd", "pd/dd", "book")):
+                            ek["pddd"] = val
+                        if piyasa_degeri is None and any(k in cl for k in ("market_cap", "piyasa", "cap")):
+                            try:
+                                piyasa_degeri = float(val)
+                            except Exception:
+                                pass
+                    break
     except Exception:
         pass
 
@@ -1317,8 +1347,13 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
         bs = getattr(t, "balance_sheet", None)
         inc = getattr(t, "income_stmt", None)
         info_bp = getattr(t, "info", None) or {}
-        if piyasa_degeri is None and isinstance(info_bp, dict):
-            piyasa_degeri = info_bp.get("marketCap") or info_bp.get("piyasa_degeri")
+        if isinstance(info_bp, dict):
+            if ek.get("fk") is None:
+                ek["fk"] = info_bp.get("trailingPE") or info_bp.get("pe") or info_bp.get("fk")
+            if ek.get("pddd") is None:
+                ek["pddd"] = info_bp.get("priceToBook") or info_bp.get("pb") or info_bp.get("pddd")
+            if piyasa_degeri is None:
+                piyasa_degeri = info_bp.get("marketCap") or info_bp.get("piyasa_degeri")
 
         def _kalem_bul(df_tablo, anahtarlar):
             if not isinstance(df_tablo, pd.DataFrame) or df_tablo.empty:
@@ -1344,7 +1379,8 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
                 ek["pddd"] = piyasa_degeri / ozsermaye
 
         if ek.get("fk") is None and piyasa_degeri and piyasa_degeri > 0 and net_kar and net_kar > 0:
-            ek["fk"] = piyasa_degeri / net_kar
+            hesap_fk = piyasa_degeri / net_kar
+            ek["fk"] = (hesap_fk / 4.0) if hesap_fk > 60.0 else hesap_fk
     except Exception:
         pass
 
@@ -1401,20 +1437,14 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
                 sonuc["sektor_kodu"] = _sektor_metinden_coz(yf_info)
 
     for info in bilgi_sozlukleri:
-        kaynak = info.get("_kaynak", "")
-        fin_doviz = str(
-            info.get("financialCurrency") or info.get("currency") or "TRY"
-        ).upper()
-        doviz_uyumlu = (kaynak == "bp") or (fin_doviz in ("TRY", "TRL", ""))
-
-        if sonuc["fk"] is None and doviz_uyumlu:
+        if sonuc["fk"] is None:
             sonuc["fk"] = _temiz_oran(
-                info.get("trailingPE") or info.get("forwardPE") or info.get("pe"),
+                info.get("trailingPE") or info.get("forwardPE") or info.get("pe") or info.get("fk"),
                 min_sinir=0.1, max_sinir=250.0
             )
-        if sonuc["pddd"] is None and doviz_uyumlu:
+        if sonuc["pddd"] is None:
             sonuc["pddd"] = _temiz_oran(
-                info.get("priceToBook") or info.get("pb"),
+                info.get("priceToBook") or info.get("pb") or info.get("pddd"),
                 min_sinir=0.05, max_sinir=100.0
             )
         if sonuc["roe"] is None:
@@ -1447,7 +1477,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     ):
         ek_temel = _zaman_asimli_calistir(
             lambda: _bigpara_ve_tablo_temel_cek(temiz_kod),
-            sure=3.5,
+            sure=4.0,
             varsayilan={}
         )
         if isinstance(ek_temel, dict):
@@ -1465,7 +1495,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc
+    return sonuc     
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
