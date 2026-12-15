@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.2",
+    page_title="Ünalın BIST Robotu Pro v9.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.2 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.3 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1180,7 +1180,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.2) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.3) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
@@ -1226,6 +1226,7 @@ def son_kap_haberleri_getir(temiz_kod, adet=2):
         return haberler
 
     return _zaman_asimli_calistir(_kap_cek, sure=3.0, varsayilan=[])
+
 
 def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
     """En önemli 2 KAP başlığındaki kritik kelimeleri ve yönlü devre kesicileri analiz eder."""
@@ -1285,7 +1286,7 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         not_parcalari.append(f"🚨 KAP Riskli ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
-   def _bigpara_ve_tablo_temel_cek(temiz_kod):
+def _bigpara_ve_tablo_temel_cek(temiz_kod):
     """Şirketin kendi F/K, PD/DD ve bilanço oranlarını çoklu kaynaktan okur."""
     ek = {}
     bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -1385,6 +1386,7 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         pass
 
     return ek
+
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
@@ -1495,7 +1497,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc     
+    return sonuc
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
