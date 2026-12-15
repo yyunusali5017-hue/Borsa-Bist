@@ -2241,7 +2241,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v8.9 - VADE BAZLI YAPI) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v8.9 - F/K DÜZELTMELİ) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2330,11 +2330,7 @@ def hisse_analiz_et(
         gelir_buyume = detay_temel.get("gelir_buyume")
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
 
-    if fk is not None and (
-        abs(fk - kapanis) < 0.05
-        or abs(fk - onceki_kapanis) < 0.05
-        or fk > 250
-    ):
+    if fk is not None and (abs(fk - kapanis) < 0.05 or abs(fk - onceki_kapanis) < 0.05 or fk > 250):
         fk = None
 
     dolu_oran_sayisi = sum(
