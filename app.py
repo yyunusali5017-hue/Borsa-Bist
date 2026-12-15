@@ -1286,61 +1286,47 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
 
     return skor_etki, " | ".join(not_parcalari), haberler
 def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """İş Yatırım Şirket Kartı, Mynet/Bigpara ve Yahoo Finance üzerinden gerçek F/K ve PD/DD çeker."""
+    """İş Yatırım JSON API ve Bigpara üzerinden hissenin F/K, PD/DD ve özkaynak oranlarını hızlıca çeker."""
     ek = {}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/json,text/plain,*/*"
+        "Accept": "application/json, text/plain, */*"
     }
 
-    # 1. Kaynak: İş Yatırım Hisse Kartı HTML Tablosu
+    # 1. Hızlı Kaynak: İş Yatırım Şirket Kartı HTML (Doğrudan F/K, PD/DD, Net Kar / Özsermaye)
     try:
         is_ana = "https://www." + "isyatirim.com.tr"
         is_url = f"{is_ana}/tr-tr/analiz/hisse/Sayfalar/sirket-karti.aspx?hisse={temiz_kod}"
-        r_is = requests.get(is_url, headers=headers, timeout=4.0)
+        r_is = requests.get(is_url, headers=headers, timeout=2.5)
         if r_is.status_code == 200:
-            soup = BeautifulSoup(r_is.text, "html.parser")
-            for tr in soup.find_all("tr"):
-                hucreler = [h.get_text(strip=True) for h in tr.find_all(["th", "td"])]
-                for idx, metin in enumerate(hucreler[:-1]):
-                    if metin == "F/K" and ek.get("fk") is None:
-                        ek["fk"] = hucreler[idx + 1]
-                    elif metin == "PD/DD" and ek.get("pddd") is None:
-                        ek["pddd"] = hucreler[idx + 1]
+            metin = r_is.text
+            fk_m = re.search(r"F/K\s*</t[hd]>\s*<td[^>]*>\s*([-0-9.,]+)", metin, re.IGNORECASE | re.DOTALL)
+            if fk_m:
+                ek["fk"] = fk_m.group(1)
+            pd_m = re.search(r"PD/DD\s*</t[hd]>\s*<td[^>]*>\s*([-0-9.,]+)", metin, re.IGNORECASE | re.DOTALL)
+            if pd_m:
+                ek["pddd"] = pd_m.group(1)
     except Exception:
         pass
 
-    # 2. Kaynak: Yahoo Finance fast_info / quoteSummary
-    if ek.get("fk") is None or ek.get("pddd") is None:
-        try:
-            t_yf = yf.Ticker(f"{temiz_kod}.IS")
-            fi = getattr(t_yf, "fast_info", None)
-            if fi is not None:
-                if ek.get("fk") is None:
-                    ek["fk"] = getattr(fi, "pe_ratio", None) or (fi.get("trailingPE") if hasattr(fi, "get") else None)
-                if ek.get("pddd") is None:
-                    ek["pddd"] = getattr(fi, "price_to_book", None) or (fi.get("priceToBook") if hasattr(fi, "get") else None)
-        except Exception:
-            pass
-
-    # 3. Kaynak: Bigpara Yüzeysel API
+    # 2. Hızlı Kaynak: Bigpara Yüzeysel API
     if ek.get("fk") is None or ek.get("pddd") is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
             r_bp = requests.get(
                 f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}",
                 headers={**headers, "Referer": bp_ana + "/"},
-                timeout=2.5
+                timeout=2.0
             )
             if r_bp.status_code == 200:
                 v = r_bp.json().get("data", {}).get("hisseYuzeysel", {})
                 if isinstance(v, dict):
-                    for anahtar, deger in v.items():
-                        ak = str(anahtar).lower()
-                        if ("kazanc" in ak or ak in ("fk", "pe")) and ek.get("fk") is None:
-                            ek["fk"] = deger
-                        if ("defter" in ak or ak in ("pddd", "pb")) and ek.get("pddd") is None:
-                            ek["pddd"] = deger
+                    for k, val in v.items():
+                        kl = str(k).lower()
+                        if ("kazanc" in kl or kl in ("fk", "pe")) and ek.get("fk") is None:
+                            ek["fk"] = val
+                        if ("defter" in kl or kl in ("pddd", "pb")) and ek.get("pddd") is None:
+                            ek["pddd"] = val
         except Exception:
             pass
 
@@ -1365,9 +1351,14 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
             if val is None or pd.isna(val):
                 return None
             if isinstance(val, str):
-                val = val.replace(".", "").replace(",", ".").replace("%", "").strip() if val.count(",") == 1 and val.count(".") >= 1 else val.replace(",", ".").replace("%", "").strip()
-                if val in ("", "-", "A/D", "N/A", "None", "nan", "A.D."):
+                s = val.replace("%", "").strip()
+                if s in ("", "-", "A/D", "N/A", "None", "nan", "A.D."):
                     return None
+                if "," in s and "." in s:
+                    s = s.replace(".", "").replace(",", ".")
+                else:
+                    s = s.replace(",", ".")
+                val = s
             f = float(val)
             if not np.isfinite(f):
                 return None
@@ -1379,75 +1370,63 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         except Exception:
             return None
 
-    bilgi_sozlukleri = []
-    bp_info = _zaman_asimli_calistir(
-        lambda: bp.Ticker(temiz_kod).info, sure=3.0, varsayilan=None
-    )
-    if isinstance(bp_info, dict) and bp_info:
-        bp_info["_kaynak"] = "bp"
-        bilgi_sozlukleri.append(bp_info)
-        sonuc["sektor_kodu"] = _sektor_metinden_coz(bp_info)
-
-    if not hizli_mod:
-        yf_info = _zaman_asimli_calistir(
-            lambda: yf.Ticker(f"{temiz_kod}.IS").info, sure=3.0, varsayilan=None
+    # Tekil analizde borsapy ve web kaynaklarını PARALEL çalıştır (bekleme süresini 2.5 sn'ye düşürür)
+    if hizli_mod:
+        bp_info = _zaman_asimli_calistir(
+            lambda: bp.Ticker(temiz_kod).info, sure=2.0, varsayilan=None
         )
-        if isinstance(yf_info, dict) and yf_info:
-            yf_info["_kaynak"] = "yf"
-            bilgi_sozlukleri.append(yf_info)
-            if not sonuc["sektor_kodu"]:
-                sonuc["sektor_kodu"] = _sektor_metinden_coz(yf_info)
+        ek_temel = {}
+    else:
+        with ThreadPoolExecutor(max_workers=2) as h_temel:
+            f_bp = h_temel.submit(
+                _zaman_asimli_calistir, lambda: bp.Ticker(temiz_kod).info, 2.5, None
+            )
+            f_web = h_temel.submit(_bigpara_ve_tablo_temel_cek, temiz_kod)
+            bp_info = f_bp.result()
+            ek_temel = f_web.result() or {}
 
-    for info in bilgi_sozlukleri:
+    if isinstance(bp_info, dict) and bp_info:
+        sonuc["sektor_kodu"] = _sektor_metinden_coz(bp_info)
+        sonuc["fk"] = _temiz_oran(
+            bp_info.get("trailingPE") or bp_info.get("forwardPE") or bp_info.get("pe") or bp_info.get("fk"),
+            min_sinir=0.1, max_sinir=250.0
+        )
+        sonuc["pddd"] = _temiz_oran(
+            bp_info.get("priceToBook") or bp_info.get("pb") or bp_info.get("pddd"),
+            min_sinir=0.05, max_sinir=100.0
+        )
+        sonuc["roe"] = _temiz_oran(
+            bp_info.get("returnOnEquity") or bp_info.get("roe"),
+            yuzde_cevir=True, min_sinir=-200.0, max_sinir=300.0
+        )
+        sonuc["borc_ozsermaye"] = _temiz_oran(
+            bp_info.get("debtToEquity"),
+            min_sinir=0.0, max_sinir=2000.0
+        )
+        sonuc["gelir_buyume"] = _temiz_oran(
+            bp_info.get("revenueGrowth"),
+            yuzde_cevir=True, min_sinir=-100.0, max_sinir=1000.0
+        )
+        sonuc["kar_marji"] = _temiz_oran(
+            bp_info.get("profitMargins"),
+            yuzde_cevir=True, min_sinir=-200.0, max_sinir=100.0
+        )
+        fcf = bp_info.get("freeCashflow") or bp_info.get("operatingCashflow")
+        if fcf is not None and not pd.isna(fcf):
+            sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
+
+    if isinstance(ek_temel, dict):
         if sonuc["fk"] is None:
-            sonuc["fk"] = _temiz_oran(
-                info.get("trailingPE") or info.get("forwardPE") or info.get("pe") or info.get("fk"),
-                min_sinir=0.1, max_sinir=250.0
-            )
+            sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
         if sonuc["pddd"] is None:
-            sonuc["pddd"] = _temiz_oran(
-                info.get("priceToBook") or info.get("pb") or info.get("pddd"),
-                min_sinir=0.05, max_sinir=100.0
-            )
-        if sonuc["roe"] is None:
-            sonuc["roe"] = _temiz_oran(
-                info.get("returnOnEquity") or info.get("roe"),
-                yuzde_cevir=True, min_sinir=-200.0, max_sinir=300.0
-            )
-        if sonuc["borc_ozsermaye"] is None:
-            sonuc["borc_ozsermaye"] = _temiz_oran(
-                info.get("debtToEquity"),
-                min_sinir=0.0, max_sinir=2000.0
-            )
-        if sonuc["gelir_buyume"] is None:
-            sonuc["gelir_buyume"] = _temiz_oran(
-                info.get("revenueGrowth"),
-                yuzde_cevir=True, min_sinir=-100.0, max_sinir=1000.0
-            )
-        if sonuc["kar_marji"] is None:
-            sonuc["kar_marji"] = _temiz_oran(
-                info.get("profitMargins"),
-                yuzde_cevir=True, min_sinir=-200.0, max_sinir=100.0
-            )
-        if sonuc["nakit_akisi_pozitif"] is None:
-            fcf = info.get("freeCashflow") or info.get("operatingCashflow")
-            if fcf is not None and not pd.isna(fcf):
-                sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
-
-    if not hizli_mod and (sonuc["fk"] is None or sonuc["pddd"] is None):
-        ek_temel = _bigpara_ve_tablo_temel_cek(temiz_kod)
-        if isinstance(ek_temel, dict):
-            if sonuc["fk"] is None:
-                sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
-            if sonuc["pddd"] is None:
-                sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
+            sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
 
     dolu_sayisi = sum(
         1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
         if sonuc[k] is not None
     )
-    sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc                
+    sonuc["bilanco_eksik"] = dolu_sayisi < 1
+    return sonuc           
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
@@ -2440,7 +2419,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v8.6) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v9.6 - SIKIŞMA/PATLAMA NET) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2455,6 +2434,8 @@ def hisse_analiz_et(
 
     rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
     momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
+    patlama_filtre_aktif = bool(ayarlar.get("sadece_patlama", False))
+    sikisma_filtre_aktif = bool(ayarlar.get("sadece_sikisma", False))
 
     if filtre_uygula and not rontgen_aktif:
         if bolunme_temettu_suphesi:
@@ -2464,16 +2445,19 @@ def hisse_analiz_et(
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
 
-        if ayarlar.get("sadece_patlama", False) and not patlama_var:
-            return None, None
+        # Onaylı Patlama filtresi: Sıkışmayı hacimle yukarı kıranlar (henüz tavan olmamış %8.5'e kadar)
+        if patlama_filtre_aktif:
+            if not patlama_var:
+                return None, None
 
-        sikisma_poz = bool(bugun_sikisma and sqz_mom_son > 0)
-        if ayarlar.get("sadece_sikisma", False):
-            if not (sikisma_poz or patlama_var):
+        # Sadece Sıkışma Adayları: Henüz patlamamış, yatay bantta sıkışmış patlama adayları
+        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son > 0 and not patlama_var)
+        if sikisma_filtre_aktif:
+            if not sikisma_hazirlik:
                 return None, None
 
         min_tl_esik = ayarlar.get("min_tl_hacim", 10_000_000)
-        if not momentum_avcisi:
+        if not momentum_avcisi and not patlama_filtre_aktif:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
                     return None, None
@@ -2489,11 +2473,11 @@ def hisse_analiz_et(
                 if (kapanis * etkin_hacim_lot) < min_tl_esik:
                     return None, None
 
-        if not momentum_avcisi and hacim_x < ayarlar.get("min_hacim", 0.75):
+        if not momentum_avcisi and not sikisma_filtre_aktif and hacim_x < ayarlar.get("min_hacim", 0.75):
             return None, None
 
         min_r = ayarlar.get("min_rsi", 35)
-        max_r = 88 if momentum_avcisi else ayarlar.get("max_rsi", 75)
+        max_r = 88 if (momentum_avcisi or patlama_filtre_aktif) else ayarlar.get("max_rsi", 75)
         etkin_min_r = min(min_r, 28) if erken_dip_donusu else min_r
         aktif_rsi = (
             haftalik_rsi
@@ -2541,7 +2525,7 @@ def hisse_analiz_et(
             if g_oran_on < 55.0 or g_puan_on < 55:
                 return None, None
 
-        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi:
+        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif:
             if yanlis_kirilim_riski or ortalamadan_uzak_riski:
                 return None, None
             if vade == "Orta Vade" and direnc_yakin_riski:
