@@ -2298,7 +2298,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v8.9 - F/K DÜZELTMELİ) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v9.8 - YEREL BIST F/K ÖNCELİKLİ) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2369,23 +2369,28 @@ def hisse_analiz_et(
         except Exception:
             return None
 
-    fk = _temel_sayi(tv.get('fk'))
-    pddd = _temel_sayi(tv.get('pddd'))
-    roe = None
-    borc_ozsermaye = None
+    fk = None
+    pddd = None
+    roe = _temel_sayi(tv.get('roe'))
+    borc_ozsermaye = _temel_sayi(tv.get('borc_ozsermaye'))
     gelir_buyume = None
     nakit_akisi_pozitif = None
 
     if tekil_mod:
         detay_temel = detayli_temel_analiz_getir(temiz)
-        if fk is None:
-            fk = detay_temel.get("fk")
-        if pddd is None:
-            pddd = detay_temel.get("pddd")
-        roe = detay_temel.get("roe")
-        borc_ozsermaye = detay_temel.get("borc_ozsermaye")
+        fk = detay_temel.get("fk")
+        pddd = detay_temel.get("pddd")
+        if detay_temel.get("roe") is not None:
+            roe = detay_temel.get("roe")
+        if detay_temel.get("borc_ozsermaye") is not None:
+            borc_ozsermaye = detay_temel.get("borc_ozsermaye")
         gelir_buyume = detay_temel.get("gelir_buyume")
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
+
+    if fk is None:
+        fk = _temel_sayi(tv.get('fk'))
+    if pddd is None:
+        pddd = _temel_sayi(tv.get('pddd'))
 
     if fk is not None and (abs(fk - kapanis) < 0.05 or abs(fk - onceki_kapanis) < 0.05 or fk > 250):
         fk = None
