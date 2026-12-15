@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.6",
+    page_title="Ünalın BIST Robotu Pro v9.7",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.6 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.7 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -829,7 +829,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
     except Exception:
         pass
     return "Yok"    
-# ==================== PARÇA 6 / 26 ====================
+# ==================== PARÇA 6 / 26 (GÜNCEL v9.7 - İZ SÜREN STOP DÜZELTİLDİ) ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
     d_arr = dusuk.to_numpy()
@@ -899,6 +899,7 @@ def hesapla_iz_suren_stop(
     n = len(kap_arr)
     iz_stop = np.full(n, np.nan)
     aktif_zirve = kap_arr[0]
+    trend_aktif = True
 
     for i in range(n):
         if np.isnan(atr_arr[i]) or atr_arr[i] <= 0:
@@ -909,16 +910,23 @@ def hesapla_iz_suren_stop(
         if i == 0 or np.isnan(iz_stop[i - 1]):
             aktif_zirve = max(kap_arr[i], yuk_arr[i])
             iz_stop[i] = aktif_zirve - (atr_arr[i] * atr_carpan)
+            trend_aktif = yon_arr[i] == 1
         else:
-            # Fiyat önceki iz süren stopun altına indiyse eski zirveyi sıfırla
-            # ve güncel kapanış fiyatının altından yeni bir iz süren stop başlat
-            if kap_arr[i] < iz_stop[i - 1]:
+            # Stop kırıldıysa veya SuperTrend düşüşe geçtiyse trend sıfırlanır;
+            # tekrar yükseliş onaylanana kadar stop güncel kapanışı aşağıdan takip eder.
+            if kap_arr[i] < iz_stop[i - 1] or yon_arr[i] == -1:
+                trend_aktif = False
                 aktif_zirve = kap_arr[i]
                 iz_stop[i] = kap_arr[i] - (atr_arr[i] * atr_carpan)
             else:
-                aktif_zirve = max(aktif_zirve, yuk_arr[i])
-                yeni_seviye = aktif_zirve - (atr_arr[i] * atr_carpan)
-                iz_stop[i] = max(yeni_seviye, iz_stop[i - 1])
+                if not trend_aktif:
+                    trend_aktif = True
+                    aktif_zirve = max(kap_arr[i], yuk_arr[i])
+                    iz_stop[i] = aktif_zirve - (atr_arr[i] * atr_carpan)
+                else:
+                    aktif_zirve = max(aktif_zirve, yuk_arr[i])
+                    yeni_seviye = aktif_zirve - (atr_arr[i] * atr_carpan)
+                    iz_stop[i] = max(yeni_seviye, iz_stop[i - 1])
 
         if yon_arr[i] == 1 and not np.isnan(st_arr[i]) and st_arr[i] < kap_arr[i]:
             iz_stop[i] = max(iz_stop[i], st_arr[i])
@@ -964,11 +972,12 @@ def hesapla_piyasa_yapisi_ve_hedefler(yuksek, dusuk, kapanis, periyot=60):
         "r2": r2,
         "s1": s1
     }
-# ==================== PARÇA 7 / 26 ====================
+# ==================== PARÇA 7 / 26 (GÜNCEL v9.7 - CANLI MOTORLA UYUMLU BACKTEST) ====================
 def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     """
-    Yeni Piyasa Yapısı (Swing Dip, Pivot ve ADX Uyumlu Hedef) kurallarıyla
-    birebir uyumlu gerçekçi geçmiş performans (Backtest) motoru.
+    Canlı karar motorundaki indikatörlerle (SuperTrend, PSAR, OBV, CHOP, Ichimoku)
+    ve Piyasa Yapısı (Swing Dip, ADX Uyumlu Hedef) kurallarıyla uyumlu gerçekçi
+    geçmiş performans (Backtest) motoru.
     """
     if len(df) < 105:
         return 0, 0.0, 0.0, "Yetersiz Veri", 35
@@ -1002,7 +1011,13 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     psar = df["PSAR"].to_numpy()
     ema9 = df["EMA9"].to_numpy()
     ema21 = df["EMA21"].to_numpy()
+    sma50 = df["SMA50"].to_numpy()
     sma200 = df["SMA200"].to_numpy()
+    obv = df["OBV"].to_numpy()
+    obv_ema = df["OBV_EMA"].to_numpy()
+    chop = df["CHOP"].to_numpy()
+    ichi_a = df["ICHI_A"].to_numpy()
+    ichi_b = df["ICHI_B"].to_numpy()
 
     basarili, basarisiz = 0, 0
     getiriler = []
@@ -1017,6 +1032,14 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
         if np.isnan(atr[i]) or np.isnan(rsi[i]) or atr[i] <= 0:
             continue
 
+        obv_poz = obv[i] > obv_ema[i]
+        chop_uygun = np.isnan(chop[i]) or chop[i] < 61.5
+        ichi_ust_i = (
+            max(ichi_a[i], ichi_b[i])
+            if (np.isfinite(ichi_a[i]) and np.isfinite(ichi_b[i]))
+            else sma50[i]
+        )
+
         if vade == "Günlük Al-Sat":
             hacim_uygun = (
                 np.isfinite(ort_vol_20[i])
@@ -1030,26 +1053,36 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
                 and kap[i] > aktif_v_test
                 and kap[i] > psar[i]
                 and kap[i] > acilis[i]
+                and obv_poz
                 and hacim_uygun
-                and cmf[i] > 0.05
-                and 48 <= rsi[i] <= 70
+                and cmf[i] > 0.04
+                and 46 <= rsi[i] <= 70
             )
         elif vade == "Orta Vade":
             sinyal_kosulu = (
                 st_yon[i] == 1
                 and kap[i] > ema21[i]
                 and kap[i] > vwap[i]
-                and cmf[i] > 0.04
-                and adx[i] >= 20
+                and kap[i] > psar[i]
+                and obv_poz
+                and chop_uygun
+                and cmf[i] > 0.03
+                and adx[i] >= 19
                 and 40 <= rsi[i] <= 68
             )
         else:
             if np.isnan(sma200[i]):
                 continue
+            bulut_veya_sma50 = (
+                (np.isfinite(ichi_ust_i) and kap[i] > ichi_ust_i)
+                or (np.isfinite(sma50[i]) and kap[i] > sma50[i])
+            )
             sinyal_kosulu = (
                 st_yon[i] == 1
                 and kap[i] > sma200[i]
                 and kap[i] > ema21[i]
+                and bulut_veya_sma50
+                and obv_poz
                 and cmf[i] > 0.02
                 and 38 <= rsi[i] <= 68
             )
@@ -1849,7 +1882,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v8.7 - TAVAN KORUMALI) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v9.7 - TAVAN / MOMENTUM EŞİKLERİ UYUMLU) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2029,12 +2062,12 @@ def hisse_analiz_et(
 
     momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
     maks_gunluk_esik = (
-        10.50 if momentum_avcisi
+        7.80 if momentum_avcisi
         else float(ayarlar.get("max_gunluk_getiri", 4.20))
     )
-    tavan_kilitleme_siniri = 10.50 if momentum_avcisi else 8.0
+    tavan_kilitleme_siniri = 8.20 if momentum_avcisi else 8.0
     gap_veya_tavan_riski = bool(
-        (acilis_gap_yuzde >= 9.5) or (getiri >= tavan_kilitleme_siniri)
+        (acilis_gap_yuzde >= 8.5) or (getiri >= tavan_kilitleme_siniri)
     )
     erken_prim_astimi = bool(
         (vade == "Günlük Al-Sat")
@@ -2057,13 +2090,13 @@ def hisse_analiz_et(
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
         if momentum_avcisi:
-            if getiri < 1.00 or getiri > 10.50 or hacim_x < 1.15:
+            if getiri < 2.00 or getiri > 7.80 or hacim_x < 1.65:
                 return None, None
             gun_zirve_uzaklik = (
                 ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0
                 if en_yuksek_gun > 0 else 99.0
             )
-            if gun_zirve_uzaklik > 3.50:
+            if gun_zirve_uzaklik > 2.50:
                 return None, None
         else:
             if vade == "Günlük Al-Sat":
@@ -4424,7 +4457,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v9.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v9.7) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4507,19 +4540,23 @@ with sekme1:
                         h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
                         hacimli_mi = h_oran_val >= 1.25
 
-                        if not piyasa_rontgeni and not momentum_avcisi and not sadece_patlama:
+                        if not piyasa_rontgeni and not sadece_patlama:
                             if stop_kirildi:
                                 return None
-                            if (
-                                vade_secimi == "Günlük Al-Sat"
-                                and (
-                                    canli_getiri < -0.5
-                                    or canli_getiri > max_gunluk_getiri
-                                )
-                            ):
-                                return None
-                            if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
-                                return None
+                            if momentum_avcisi:
+                                if canli_getiri < 2.00 or canli_getiri > 7.80:
+                                    return None
+                            else:
+                                if (
+                                    vade_secimi == "Günlük Al-Sat"
+                                    and (
+                                        canli_getiri < -0.5
+                                        or canli_getiri > max_gunluk_getiri
+                                    )
+                                ):
+                                    return None
+                                if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
+                                    return None
 
                         if stop_kirildi or sert_dusus:
                             if hacimli_mi:
