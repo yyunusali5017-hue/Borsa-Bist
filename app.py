@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.5",
+    page_title="Ünalın BIST Robotu Pro v9.6",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.5 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.6 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -2445,16 +2445,12 @@ def hisse_analiz_et(
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
 
-        # Onaylı Patlama filtresi: Sıkışmayı hacimle yukarı kıranlar (henüz tavan olmamış %8.5'e kadar)
-        if patlama_filtre_aktif:
-            if not patlama_var:
-                return None, None
+        if patlama_filtre_aktif and not patlama_var:
+            return None, None
 
-        # Sadece Sıkışma Adayları: Henüz patlamamış, yatay bantta sıkışmış patlama adayları
         sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son > 0 and not patlama_var)
-        if sikisma_filtre_aktif:
-            if not sikisma_hazirlik:
-                return None, None
+        if sikisma_filtre_aktif and not sikisma_hazirlik:
+            return None, None
 
         min_tl_esik = ayarlar.get("min_tl_hacim", 10_000_000)
         if not momentum_avcisi and not patlama_filtre_aktif:
@@ -4406,7 +4402,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v8.9) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v9.6) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4489,7 +4485,7 @@ with sekme1:
                         h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
                         hacimli_mi = h_oran_val >= 1.25
 
-                        if not piyasa_rontgeni and not momentum_avcisi:
+                        if not piyasa_rontgeni and not momentum_avcisi and not sadece_patlama:
                             if stop_kirildi:
                                 return None
                             if (
@@ -4693,7 +4689,7 @@ with sekme1:
                             )
 
                     return satir_dict                                
-# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v9.6) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=10) as havuz:
@@ -4715,15 +4711,33 @@ with sekme1:
                     df_sonuc["_oncelik"] = df_sonuc["Karar / Sinyal"].apply(
                         _sinyal_oncelik_puani
                     )
-                    df_sonuc = (
-                        df_sonuc.sort_values(
-                            by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
-                            ascending=[False, False, False, False]
+                    if piyasa_rontgeni and not sadece_al_bolgesi:
+                        df_al = df_sonuc[df_sonuc["_oncelik"] >= 3.5].sort_values(
+                            by=["_oncelik", "Kalite Endeksi"], ascending=[False, False]
+                        ).head(5)
+                        df_bekle = df_sonuc[(df_sonuc["_oncelik"] >= 2.0) & (df_sonuc["_oncelik"] < 3.5)].sort_values(
+                            by=["Kalite Endeksi"], ascending=[False]
+                        ).head(5)
+                        df_sat = df_sonuc[df_sonuc["_oncelik"] < 2.0].sort_values(
+                            by=["Günlük (%)"], ascending=[True]
+                        ).head(5)
+                        df_sonuc = (
+                            pd.concat([df_al, df_bekle, df_sat], ignore_index=True)
+                            .drop_duplicates(subset=["Hisse"], keep="first")
+                            .drop(columns=["_oncelik"])
+                            .head(maks_aday_sayisi)
+                            .reset_index(drop=True)
                         )
-                        .drop(columns=["_oncelik"])
-                        .head(maks_aday_sayisi)
-                        .reset_index(drop=True)
-                    )
+                    else:
+                        df_sonuc = (
+                            df_sonuc.sort_values(
+                                by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
+                                ascending=[False, False, False, False]
+                            )
+                            .drop(columns=["_oncelik"])
+                            .head(maks_aday_sayisi)
+                            .reset_index(drop=True)
+                        )
 
                     secili_grafikler = {}
                     for _, g_satir in df_sonuc.head(grafik_sayisi).iterrows():
@@ -4778,7 +4792,6 @@ with sekme1:
                     "aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) "
                     "veya RSI aralığını esnetip tekrar deneyin."
                 )
-
     st.caption(
         "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı olasılığı değildir. "
         "Canlı seans verileri geçici olabilir; işlem kararı öncesi kapanış teyidi gerekir."
