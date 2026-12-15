@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.1",
+    page_title="Ünalın BIST Robotu Pro v9.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.1 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.2 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1180,7 +1180,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.1) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.2) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
@@ -1294,6 +1294,7 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
         "Accept": "application/json, text/plain, */*",
         "Referer": bp_ana + "/"
     }
+    piyasa_degeri = None
     try:
         r = requests.get(
             f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}",
@@ -1303,8 +1304,11 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
         if r.status_code == 200:
             v = r.json().get("data", {}).get("hisseYuzeysel", {})
             if isinstance(v, dict):
-                ek["fk"] = v.get("fiyatKazanc") or v.get("fk")
+                ek["fk"] = v.get("fiyatKazanc") or v.get("fk") or v.get("fiyatKazancOrani")
                 ek["pddd"] = v.get("piyasaDegeriDefterDegeri") or v.get("pddd")
+                pd_ham = v.get("piyasaDegeri") or v.get("pDegeri")
+                if pd_ham is not None:
+                    piyasa_degeri = float(str(pd_ham).replace(".", "").replace(",", "."))
     except Exception:
         pass
 
@@ -1312,6 +1316,9 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
         t = bp.Ticker(temiz_kod)
         bs = getattr(t, "balance_sheet", None)
         inc = getattr(t, "income_stmt", None)
+        info_bp = getattr(t, "info", None) or {}
+        if piyasa_degeri is None and isinstance(info_bp, dict):
+            piyasa_degeri = info_bp.get("marketCap") or info_bp.get("piyasa_degeri")
 
         def _kalem_bul(df_tablo, anahtarlar):
             if not isinstance(df_tablo, pd.DataFrame) or df_tablo.empty:
@@ -1333,6 +1340,11 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
                 ek["roe"] = (net_kar / ozsermaye) * 100.0
             if toplam_borc is not None and toplam_borc >= 0:
                 ek["borc_ozsermaye"] = (toplam_borc / ozsermaye) * 100.0
+            if ek.get("pddd") is None and piyasa_degeri and piyasa_degeri > 0:
+                ek["pddd"] = piyasa_degeri / ozsermaye
+
+        if ek.get("fk") is None and piyasa_degeri and piyasa_degeri > 0 and net_kar and net_kar > 0:
+            ek["fk"] = piyasa_degeri / net_kar
     except Exception:
         pass
 
