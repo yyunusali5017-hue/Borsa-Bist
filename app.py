@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.3",
+    page_title="Ünalın BIST Robotu Pro v9.4",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.3 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.4 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1180,7 +1180,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.3) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.4) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
@@ -1226,7 +1226,6 @@ def son_kap_haberleri_getir(temiz_kod, adet=2):
         return haberler
 
     return _zaman_asimli_calistir(_kap_cek, sure=3.0, varsayilan=[])
-
 
 def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
     """En önemli 2 KAP başlığındaki kritik kelimeleri ve yönlü devre kesicileri analiz eder."""
@@ -1287,34 +1286,37 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
 
     return skor_etki, " | ".join(not_parcalari), haberler
 def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """İş Yatırım ve Bigpara üzerinden hissenin kendi F/K ve PD/DD oranlarını hızlıca çeker."""
+    """İş Yatırım Şirket Kartı ve Bigpara üzerinden hissenin gerçek F/K ve PD/DD oranlarını çeker."""
     ek = {}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
         "Accept": "text/html,application/json,text/plain,*/*"
     }
 
-    # 1. Kaynak: İş Yatırım Hisse Kartı (F/K ve PD/DD)
     try:
-        is_url = f"https://isyatirim.com.tr{temiz_kod}"
-        r_is = requests.get(is_url, headers=headers, timeout=3.5)
+        is_ana = "https://www." + "isyatirim.com.tr"
+        is_url = f"{is_ana}/tr-tr/analiz/hisse/Sayfalar/sirket-karti.aspx?hisse={temiz_kod}"
+        r_is = requests.get(is_url, headers=headers, timeout=4.0)
         if r_is.status_code == 200:
             html_metin = r_is.text
             fk_eslesme = re.search(
-                r"F/K\s*</th>\s*<td[^>]*>\s*([0-9.,]+)", html_metin, re.IGNORECASE
+                r"F/K\s*</t[hd]>\s*<td[^>]*>\s*([0-9.,]+)",
+                html_metin,
+                re.IGNORECASE | re.DOTALL
             )
             if fk_eslesme:
                 ek["fk"] = fk_eslesme.group(1)
 
             pddd_eslesme = re.search(
-                r"PD/DD\s*</th>\s*<td[^>]*>\s*([0-9.,]+)", html_metin, re.IGNORECASE
+                r"PD/DD\s*</t[hd]>\s*<td[^>]*>\s*([0-9.,]+)",
+                html_metin,
+                re.IGNORECASE | re.DOTALL
             )
             if pddd_eslesme:
                 ek["pddd"] = pddd_eslesme.group(1)
     except Exception:
         pass
 
-    # 2. Kaynak: Bigpara Yüzeysel API
     if ek.get("fk") is None or ek.get("pddd") is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -1336,7 +1338,6 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
             pass
 
     return ek
-
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
@@ -1439,7 +1440,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc        
+    return sonuc
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
