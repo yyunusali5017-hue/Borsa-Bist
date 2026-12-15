@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v9.7",
+    page_title="Ünalın BIST Robotu Pro v9.8",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v9.7 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
+st.title("📈 Ünalın BIST Robotu Pro v9.8 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 
 st.markdown("""
 <style>
@@ -1213,7 +1213,7 @@ def gecmis_sinyal_karnesi_hesapla(df, vade="Orta Vade", komisyon_yuzde=0.45):
     guven_puan = int(np.clip(guven_puan, 0, 100))
     karne_ozet = f"%{oran:.0f} ({basarili}/{toplam}) | KF:{kar_faktoru:.1f} | Örnek:{toplam}"
     return toplam, oran, ort_getiri, karne_ozet, guven_puan
-# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.4) ====================
+# ==================== PARÇA 8 / 26 (KISIM 1 - GÜNCEL v9.8 - YEREL F/K ÖNCELİKLİ) ====================
 @st.cache_data(ttl=1800, show_spinner=False)
 def son_kap_haberleri_getir(temiz_kod, adet=2):
     """Hissenin en önemli son 2 KAP bildirim başlığını zaman aşımı korumasıyla çeker."""
@@ -1318,15 +1318,15 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
         not_parcalari.append(f"🚨 KAP Riskli ({etiketler})")
 
     return skor_etki, " | ".join(not_parcalari), haberler
+
 def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """İş Yatırım JSON API ve Bigpara üzerinden hissenin F/K, PD/DD ve özkaynak oranlarını hızlıca çeker."""
+    """İş Yatırım ve Bigpara üzerinden hissenin güncel BIST F/K ve PD/DD oranlarını çeker."""
     ek = {}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
         "Accept": "application/json, text/plain, */*"
     }
 
-    # 1. Hızlı Kaynak: İş Yatırım Şirket Kartı HTML (Doğrudan F/K, PD/DD, Net Kar / Özsermaye)
     try:
         is_ana = "https://www." + "isyatirim.com.tr"
         is_url = f"{is_ana}/tr-tr/analiz/hisse/Sayfalar/sirket-karti.aspx?hisse={temiz_kod}"
@@ -1342,7 +1342,6 @@ def _bigpara_ve_tablo_temel_cek(temiz_kod):
     except Exception:
         pass
 
-    # 2. Hızlı Kaynak: Bigpara Yüzeysel API
     if ek.get("fk") is None or ek.get("pddd") is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -1403,7 +1402,6 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         except Exception:
             return None
 
-    # Tekil analizde borsapy ve web kaynaklarını PARALEL çalıştır (bekleme süresini 2.5 sn'ye düşürür)
     if hizli_mod:
         bp_info = _zaman_asimli_calistir(
             lambda: bp.Ticker(temiz_kod).info, sure=2.0, varsayilan=None
@@ -1418,16 +1416,24 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
             bp_info = f_bp.result()
             ek_temel = f_web.result() or {}
 
+    # 1. Öncelik: Yerel BIST kaynakları (İş Yatırım / Bigpara)
+    if isinstance(ek_temel, dict):
+        sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
+        sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
+
+    # 2. Yedek: borsapy / Yahoo Finance (Yalnızca yerel kaynaklarda eksikse F/K ve PD/DD doldurulur)
     if isinstance(bp_info, dict) and bp_info:
         sonuc["sektor_kodu"] = _sektor_metinden_coz(bp_info)
-        sonuc["fk"] = _temiz_oran(
-            bp_info.get("trailingPE") or bp_info.get("forwardPE") or bp_info.get("pe") or bp_info.get("fk"),
-            min_sinir=0.1, max_sinir=250.0
-        )
-        sonuc["pddd"] = _temiz_oran(
-            bp_info.get("priceToBook") or bp_info.get("pb") or bp_info.get("pddd"),
-            min_sinir=0.05, max_sinir=100.0
-        )
+        if sonuc["fk"] is None:
+            sonuc["fk"] = _temiz_oran(
+                bp_info.get("trailingPE") or bp_info.get("forwardPE") or bp_info.get("pe") or bp_info.get("fk"),
+                min_sinir=0.1, max_sinir=250.0
+            )
+        if sonuc["pddd"] is None:
+            sonuc["pddd"] = _temiz_oran(
+                bp_info.get("priceToBook") or bp_info.get("pb") or bp_info.get("pddd"),
+                min_sinir=0.05, max_sinir=100.0
+            )
         sonuc["roe"] = _temiz_oran(
             bp_info.get("returnOnEquity") or bp_info.get("roe"),
             yuzde_cevir=True, min_sinir=-200.0, max_sinir=300.0
@@ -1448,18 +1454,12 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
         if fcf is not None and not pd.isna(fcf):
             sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
 
-    if isinstance(ek_temel, dict):
-        if sonuc["fk"] is None:
-            sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
-        if sonuc["pddd"] is None:
-            sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
-
     dolu_sayisi = sum(
         1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
-    return sonuc           
+    return sonuc
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v9.7 - TRADINGVIEW BİLANÇO) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
@@ -2331,7 +2331,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v9.8 - YEREL BIST F/K ÖNCELİKLİ) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v9.9 - TRADINGVIEW & İŞ YATIRIM F/K ÖNCELİKLİ) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2402,28 +2402,27 @@ def hisse_analiz_et(
         except Exception:
             return None
 
-    fk = None
-    pddd = None
+    # 1. Öncelik: TradingView Türkiye BIST Bilanço Taraması (TMS 29 güncel)
+    fk = _temel_sayi(tv.get('fk'))
+    pddd = _temel_sayi(tv.get('pddd'))
     roe = _temel_sayi(tv.get('roe'))
     borc_ozsermaye = _temel_sayi(tv.get('borc_ozsermaye'))
     gelir_buyume = None
     nakit_akisi_pozitif = None
 
+    # 2. Öncelik: Tekil analizde İş Yatırım & borsapy ile eksik verileri tamamla
     if tekil_mod:
         detay_temel = detayli_temel_analiz_getir(temiz)
-        fk = detay_temel.get("fk")
-        pddd = detay_temel.get("pddd")
-        if detay_temel.get("roe") is not None:
+        if fk is None:
+            fk = detay_temel.get("fk")
+        if pddd is None:
+            pddd = detay_temel.get("pddd")
+        if roe is None:
             roe = detay_temel.get("roe")
-        if detay_temel.get("borc_ozsermaye") is not None:
+        if borc_ozsermaye is None:
             borc_ozsermaye = detay_temel.get("borc_ozsermaye")
         gelir_buyume = detay_temel.get("gelir_buyume")
         nakit_akisi_pozitif = detay_temel.get("nakit_akisi_pozitif")
-
-    if fk is None:
-        fk = _temel_sayi(tv.get('fk'))
-    if pddd is None:
-        pddd = _temel_sayi(tv.get('pddd'))
 
     if fk is not None and (abs(fk - kapanis) < 0.05 or abs(fk - onceki_kapanis) < 0.05 or fk > 250):
         fk = None
