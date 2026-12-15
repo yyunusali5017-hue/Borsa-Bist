@@ -1427,17 +1427,62 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
     return sonuc           
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v9.7 - TRADINGVIEW BİLANÇO) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
     "KOZAL": "TRALT",
     "IPEKE": "TRENJ"
 }
 
-@st.cache_data(ttl=21600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
+def _tradingview_bist_temel_cek():
+    """BIST hisselerinin gerçek F/K, PD/DD, ROE ve Borç/Özsermaye oranlarını tek istekte çeker."""
+    sonuc_map = {}
+    try:
+        url = "https://tradingview.com"
+        payload = {
+            "filter": [{"left": "exchange", "operation": "equal", "right": "BIST"}],
+            "options": {"lang": "tr"},
+            "markets": ["turkey"],
+            "symbols": {"query": {"types": []}, "tickers": []},
+            "columns": [
+                "name",
+                "price_earnings_ttm",
+                "price_book_fq",
+                "return_on_equity_fq",
+                "debt_to_equity_fq",
+                "market_cap_basic"
+            ],
+            "range": [0, 800]
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Content-Type": "application/json"
+        }
+        r = requests.post(url, json=payload, headers=headers, timeout=4.0)
+        if r.status_code == 200:
+            veriler = r.json().get("data", [])
+            for item in veriler:
+                d = item.get("d", [])
+                if len(d) >= 6 and d[0]:
+                    kod = str(d[0]).strip().upper()
+                    kod = KOD_DONUSUM_HARITASI.get(kod, kod)
+                    sonuc_map[kod] = {
+                        "fk": round(float(d[1]), 2) if d[1] is not None and float(d[1]) > 0 else None,
+                        "pddd": round(float(d[2]), 2) if d[2] is not None and float(d[2]) > 0 else None,
+                        "roe": round(float(d[3]), 2) if d[3] is not None else None,
+                        "borc_ozsermaye": round(float(d[4]) * 100.0, 2) if d[4] is not None and float(d[4]) >= 0 else None,
+                        "piyasa_degeri": float(d[5]) if d[5] is not None else None
+                    }
+    except Exception:
+        pass
+    return sonuc_map
+
+@st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
-    """Birden fazla kaynaktan güncel BIST sembollerini hızlıca birleştirir."""
-    temel_sozluk, hisseler = {}, set()
+    """Birden fazla kaynaktan güncel BIST sembollerini ve gerçek bilanço çarpanlarını birleştirir."""
+    temel_sozluk = _tradingview_bist_temel_cek()
+    hisseler = set()
     yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL"}
 
     def _kod_temizle(deger):
@@ -1451,6 +1496,9 @@ def liste_getir():
         if 2 <= len(kod) <= 6 and kod not in yasak:
             hisseler.add(f"{kod}.IS")
 
+    for k in temel_sozluk.keys():
+        _kod_ekle(k)
+
     try:
         df_scr = bp.screen_stocks()
         if df_scr is not None and not df_scr.empty:
@@ -1458,46 +1506,14 @@ def liste_getir():
                 ham_kod = s.get("symbol", s.get("Hisse", ""))
                 _kod_ekle(ham_kod)
                 temiz = _kod_temizle(ham_kod)
-                if temiz and temiz not in yasak:
+                if temiz and temiz not in yasak and temiz not in temel_sozluk:
                     temel_sozluk[temiz] = {
-                        "fk": (
-                            s.get("pe") or s.get("fk")
-                            or s.get("F/K")
-                            or s.get("price_earnings")
-                            or s.get("criteria_7")
-                        ),
-                        "pddd": (
-                            s.get("pb") or s.get("pddd")
-                            or s.get("PD/DD")
-                            or s.get("price_to_book")
-                            or s.get("criteria_8")
-                        ),
-                        "piyasa_degeri": (
-                            s.get("market_cap")
-                            or s.get("piyasa_degeri")
-                            or s.get("criteria_10")
-                        )
+                        "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
+                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
+                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
                     }
     except Exception:
         pass
-
-    if len(hisseler) < 100:
-        try:
-            url = "https://isyatirim.com.tr"
-            yanit = requests.get(
-                url,
-                headers={"User-Agent": "Mozilla/5.0"},
-                timeout=3
-            )
-            if yanit.ok:
-                soup = BeautifulSoup(yanit.text, "html.parser")
-                for link in soup.find_all("a", href=True):
-                    href = link.get("href", "")
-                    if "hisse=" in href.lower():
-                        kod = href.partition("hisse=")[-1].split("&")[0]
-                        _kod_ekle(kod)
-        except Exception:
-            pass
 
     tamamlayici = """
     A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ
