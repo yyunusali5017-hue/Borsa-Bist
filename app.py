@@ -1287,103 +1287,53 @@ def kap_haber_analiz_et(temiz_kod, gunluk_getiri=0.0):
 
     return skor_etki, " | ".join(not_parcalari), haberler
 def _bigpara_ve_tablo_temel_cek(temiz_kod):
-    """Şirketin kendi F/K, PD/DD ve bilanço oranlarını çoklu kaynaktan okur."""
+    """İş Yatırım ve Bigpara üzerinden hissenin kendi F/K ve PD/DD oranlarını hızlıca çeker."""
     ek = {}
-    bp_ana = "https://bigpara." + "hurriyet.com.tr"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Referer": bp_ana + "/"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/json,text/plain,*/*"
     }
-    piyasa_degeri = None
+
+    # 1. Kaynak: İş Yatırım Hisse Kartı (F/K ve PD/DD)
     try:
-        r = requests.get(
-            f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}",
-            headers=headers,
-            timeout=2.5
-        )
-        if r.status_code == 200:
-            v = r.json().get("data", {}).get("hisseYuzeysel", {})
-            if isinstance(v, dict):
-                for anahtar, deger in v.items():
-                    ak = str(anahtar).lower()
-                    if ("kazanc" in ak or ak in ("fk", "pe")) and ek.get("fk") is None:
-                        ek["fk"] = deger
-                    if ("defter" in ak or ak in ("pddd", "pb")) and ek.get("pddd") is None:
-                        ek["pddd"] = deger
-                    if ("piyasadegeri" in ak or ak == "pdegeri") and piyasa_degeri is None and deger:
-                        try:
-                            piyasa_degeri = float(str(deger).replace(".", "").replace(",", "."))
-                        except Exception:
-                            pass
+        is_url = f"https://isyatirim.com.tr{temiz_kod}"
+        r_is = requests.get(is_url, headers=headers, timeout=3.5)
+        if r_is.status_code == 200:
+            html_metin = r_is.text
+            fk_eslesme = re.search(
+                r"F/K\s*</th>\s*<td[^>]*>\s*([0-9.,]+)", html_metin, re.IGNORECASE
+            )
+            if fk_eslesme:
+                ek["fk"] = fk_eslesme.group(1)
+
+            pddd_eslesme = re.search(
+                r"PD/DD\s*</th>\s*<td[^>]*>\s*([0-9.,]+)", html_metin, re.IGNORECASE
+            )
+            if pddd_eslesme:
+                ek["pddd"] = pddd_eslesme.group(1)
     except Exception:
         pass
 
-    try:
-        df_scr = bp.screen_stocks()
-        if isinstance(df_scr, pd.DataFrame) and not df_scr.empty:
-            for _, row in df_scr.iterrows():
-                kod_s = str(row.get("symbol") or row.get("Hisse") or "").strip().upper().replace(".IS", "")
-                if kod_s == temiz_kod:
-                    for col in df_scr.columns:
-                        cl = str(col).lower()
-                        val = row.get(col)
-                        if val is None or pd.isna(val):
-                            continue
-                        if ek.get("fk") is None and any(k in cl for k in ("pe", "fk", "f/k", "kazanc")):
-                            ek["fk"] = val
-                        if ek.get("pddd") is None and any(k in cl for k in ("pb", "pddd", "pd/dd", "book")):
-                            ek["pddd"] = val
-                        if piyasa_degeri is None and any(k in cl for k in ("market_cap", "piyasa", "cap")):
-                            try:
-                                piyasa_degeri = float(val)
-                            except Exception:
-                                pass
-                    break
-    except Exception:
-        pass
-
-    try:
-        t = bp.Ticker(temiz_kod)
-        bs = getattr(t, "balance_sheet", None)
-        inc = getattr(t, "income_stmt", None)
-        info_bp = getattr(t, "info", None) or {}
-        if isinstance(info_bp, dict):
-            if ek.get("fk") is None:
-                ek["fk"] = info_bp.get("trailingPE") or info_bp.get("pe") or info_bp.get("fk")
-            if ek.get("pddd") is None:
-                ek["pddd"] = info_bp.get("priceToBook") or info_bp.get("pb") or info_bp.get("pddd")
-            if piyasa_degeri is None:
-                piyasa_degeri = info_bp.get("marketCap") or info_bp.get("piyasa_degeri")
-
-        def _kalem_bul(df_tablo, anahtarlar):
-            if not isinstance(df_tablo, pd.DataFrame) or df_tablo.empty:
-                return None
-            for idx_ad in df_tablo.index:
-                ad_kucuk = str(idx_ad).lower()
-                if any(k in ad_kucuk for k in anahtarlar):
-                    seri = pd.to_numeric(df_tablo.loc[idx_ad], errors="coerce").dropna()
-                    if not seri.empty:
-                        return float(seri.iloc[0])
-            return None
-
-        ozsermaye = _kalem_bul(bs, ("özkaynak", "ozkaynak", "özsermaye", "equity"))
-        toplam_borc = _kalem_bul(bs, ("toplam yükümlülük", "toplam borç", "total liabilities", "total debt"))
-        net_kar = _kalem_bul(inc, ("dönem net kârı", "net kâr", "ana ortaklık payları", "net income"))
-
-        if ozsermaye and ozsermaye > 0:
-            if net_kar is not None:
-                ek["roe"] = (net_kar / ozsermaye) * 100.0
-            if toplam_borc is not None and toplam_borc >= 0:
-                ek["borc_ozsermaye"] = (toplam_borc / ozsermaye) * 100.0
-            if ek.get("pddd") is None and piyasa_degeri and piyasa_degeri > 0:
-                ek["pddd"] = piyasa_degeri / ozsermaye
-
-        if ek.get("fk") is None and piyasa_degeri and piyasa_degeri > 0 and net_kar and net_kar > 0:
-            hesap_fk = piyasa_degeri / net_kar
-            ek["fk"] = (hesap_fk / 4.0) if hesap_fk > 60.0 else hesap_fk
-    except Exception:
-        pass
+    # 2. Kaynak: Bigpara Yüzeysel API
+    if ek.get("fk") is None or ek.get("pddd") is None:
+        try:
+            bp_ana = "https://bigpara." + "hurriyet.com.tr"
+            r_bp = requests.get(
+                f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}",
+                headers={**headers, "Referer": bp_ana + "/"},
+                timeout=2.5
+            )
+            if r_bp.status_code == 200:
+                v = r_bp.json().get("data", {}).get("hisseYuzeysel", {})
+                if isinstance(v, dict):
+                    for anahtar, deger in v.items():
+                        ak = str(anahtar).lower()
+                        if ("kazanc" in ak or ak in ("fk", "pe")) and ek.get("fk") is None:
+                            ek["fk"] = deger
+                        if ("defter" in ak or ak in ("pddd", "pb")) and ek.get("pddd") is None:
+                            ek["pddd"] = deger
+        except Exception:
+            pass
 
     return ek
 
@@ -1408,6 +1358,8 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
                 return None
             if isinstance(val, str):
                 val = val.replace(",", ".").replace("%", "").strip()
+                if val in ("", "-", "A/D", "N/A", "None", "nan"):
+                    return None
             f = float(val)
             if not np.isfinite(f):
                 return None
@@ -1474,30 +1426,20 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
             if fcf is not None and not pd.isna(fcf):
                 sonuc["nakit_akisi_pozitif"] = float(fcf) > 0
 
-    if not hizli_mod and any(
-        sonuc[k] is None for k in ("fk", "pddd", "roe", "borc_ozsermaye")
-    ):
-        ek_temel = _zaman_asimli_calistir(
-            lambda: _bigpara_ve_tablo_temel_cek(temiz_kod),
-            sure=4.0,
-            varsayilan={}
-        )
+    if not hizli_mod and (sonuc["fk"] is None or sonuc["pddd"] is None):
+        ek_temel = _bigpara_ve_tablo_temel_cek(temiz_kod)
         if isinstance(ek_temel, dict):
             if sonuc["fk"] is None:
                 sonuc["fk"] = _temiz_oran(ek_temel.get("fk"), min_sinir=0.1, max_sinir=250.0)
             if sonuc["pddd"] is None:
                 sonuc["pddd"] = _temiz_oran(ek_temel.get("pddd"), min_sinir=0.05, max_sinir=100.0)
-            if sonuc["roe"] is None:
-                sonuc["roe"] = _temiz_oran(ek_temel.get("roe"), yuzde_cevir=False, min_sinir=-200.0, max_sinir=300.0)
-            if sonuc["borc_ozsermaye"] is None:
-                sonuc["borc_ozsermaye"] = _temiz_oran(ek_temel.get("borc_ozsermaye"), min_sinir=0.0, max_sinir=2000.0)
 
     dolu_sayisi = sum(
         1 for k in ("fk", "pddd", "roe", "borc_ozsermaye")
         if sonuc[k] is not None
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 2
-    return sonuc
+    return sonuc        
 # ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v7.1) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
