@@ -4551,7 +4551,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.8) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v11.6) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4561,8 +4561,12 @@ with sekme1:
                 )
 
                 df_tum_adaylar = pd.DataFrame(sonuclar)
-                df_tum_adaylar["_oncelik"] = df_tum_adaylar["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
-                df_tum_adaylar["_erken"] = df_tum_adaylar.apply(_erken_asama_adayi_mi, axis=1)
+                df_tum_adaylar["_oncelik"] = (
+                    df_tum_adaylar["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
+                )
+                df_tum_adaylar["_erken"] = (
+                    df_tum_adaylar.apply(_erken_asama_adayi_mi, axis=1)
+                )
 
                 df_kalite_havuz = df_tum_adaylar.sort_values(
                     by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
@@ -4576,16 +4580,23 @@ with sekme1:
 
                 if piyasa_rontgeni and not sadece_al_bolgesi:
                     df_bekle_havuz = df_tum_adaylar[
-                        (df_tum_adaylar["_oncelik"] >= 2.0) & (df_tum_adaylar["_oncelik"] < 3.5)
-                    ].sort_values(by=["Kalite Endeksi"], ascending=[False]).head(kota_dilim)
+                        (df_tum_adaylar["_oncelik"] >= 2.0)
+                        & (df_tum_adaylar["_oncelik"] < 3.5)
+                    ].sort_values(
+                        by=["Kalite Endeksi"], ascending=[False]
+                    ).head(kota_dilim)
 
-                    df_sat_havuz = df_tum_adaylar[df_tum_adaylar["_oncelik"] < 2.0].sort_values(
+                    df_sat_havuz = df_tum_adaylar[
+                        df_tum_adaylar["_oncelik"] < 2.0
+                    ].sort_values(
                         by=["Hacim Oranı", "Günlük (%)"], ascending=[False, True]
                     ).head(kota_dilim)
 
                     havuz_listesi = [df_kalite_havuz, df_bekle_havuz, df_sat_havuz]
                 else:
-                    df_erken_havuz = df_tum_adaylar[df_tum_adaylar["_erken"]].sort_values(
+                    df_erken_havuz = df_tum_adaylar[
+                        df_tum_adaylar["_erken"]
+                    ].sort_values(
                         by=["_oncelik", "Kalite Endeksi", "CMF Para Girişi"],
                         ascending=[False, False, False]
                     ).head(kota_dilim)
@@ -4598,7 +4609,6 @@ with sekme1:
                     .drop(columns=["_oncelik", "_erken"], errors="ignore")
                     .reset_index(drop=True)
                 )
-
                 def _hizli_canli_fiyat_guncelle(satir_dict):
                     kod_h = satir_dict["Hisse"]
                     tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
@@ -4626,8 +4636,8 @@ with sekme1:
                             else:
                                 canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
 
-                        # Canlı yüzde normale döndüyse eski gecikmeli "ERKEN KIRILIM GEÇTİ" etiketini yenile
-                        if "ERKEN KIRILIM GEÇTİ" in str(satir_dict.get("Karar / Sinyal", "")) and canli_getiri <= max_gunluk_getiri:
+                        karar_str = str(satir_dict.get("Karar / Sinyal", ""))
+                        if "ERKEN KIRILIM GEÇTİ" in karar_str and canli_getiri <= max_gunluk_getiri:
                             sembol_yenile = f"{kod_h}.IS"
                             if sembol_yenile in toplu_veri:
                                 guncel_satir, _ = hisse_analiz_et(
@@ -4647,39 +4657,48 @@ with sekme1:
 
                         stop_deger = float(satir_dict.get("Stop-Loss", 0))
                         stop_kirildi = stop_deger > 0 and canli_f <= stop_deger
-                        sert_dusus = canli_getiri <= -3.0 and vade_secimi != "Uzun Vade"
+                        sert_dusus = canli_getiri <= -2.0 and vade_secimi != "Uzun Vade"
                         h_oran_val = float(satir_dict.get("Hacim Oranı") or 1.0)
-                        hacimli_mi = h_oran_val >= 1.25
+                        hacimli_mi = h_oran_val >= 1.60
 
                         if not piyasa_rontgeni and not sadece_patlama:
-                            if stop_kirildi:
+                            if stop_kirildi or sert_dusus:
                                 return None
                             if momentum_avcisi:
                                 if canli_getiri < 2.00 or canli_getiri > 7.80:
                                     return None
                             else:
-                                if vade_secimi == "Günlük Al-Sat" and (
-                                    canli_getiri < -0.5 or canli_getiri > max_gunluk_getiri
-                                ):
+                                if vade_secimi == "Günlük Al-Sat" and (canli_getiri < 0.25 or canli_getiri > max_gunluk_getiri):
                                     return None
-                                if vade_secimi == "Orta Vade" and canli_getiri <= -3.5:
+                                if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
                                     return None
 
                         if stop_kirildi or sert_dusus:
                             satir_dict["Karar / Sinyal"] = (
-                                (f"🛑 HACİMLİ AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR" if hacimli_mi else f"🛑 AŞAĞI KIRILIM ({h_oran_val:.1f}x Hacim) — SATILABİLİR")
+                                (f"🛑 HACİMLİ AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR" if hacimli_mi else f"🛑 AŞAĞI KIRILIM ({h_oran_val:.1f}x) — SATILABİLİR")
                                 if stop_kirildi
                                 else (f"🔴 HACİMLİ SERT DÜŞÜŞ ({h_oran_val:.1f}x) — UYGUN DEĞİL" if hacimli_mi else "🔴 SERT DÜŞÜŞ VAR — UYGUN DEĞİL")
                             )
                             satir_dict["Önerilen Lot"] = 0
                             satir_dict["Al Bölgesi"] = f"Tekrar Kontrol: {round(stop_deger * 1.02, 2)} ₺ Üstü"
-                            satir_dict["Kademeli Satış Planı"] = "Uygun Değil (Canlı fiyatta stop veya sert düşüş oluştu)"
+                            satir_dict["Kademeli Satış Planı"] = "Uygun Değil (Canlı fiyatta stop veya düşüş oluştu)"
                             satir_dict["Kalite Endeksi"] = max(0, int(satir_dict["Kalite Endeksi"] * 0.50))
                             satir_dict["Robot Özeti"] = (
-                                f"Canlı seansta fiyat {canli_f} ₺ seviyesine gerileyerek "
-                                f"stop-loss ({stop_deger} ₺) sınırını bozdu, alıma uygun değil."
+                                f"Canlı seansta fiyat {canli_f} ₺ (%{canli_getiri:+.2f}) seviyesine "
+                                "gerileyerek alım şartını bozdu, uygun değil."
                             )
                             return satir_dict
+
+                        karar_guncel = str(satir_dict.get("Karar / Sinyal", ""))
+                        if canli_getiri < 0 and "AL" in karar_guncel and "SATILABİLİR" not in karar_guncel:
+                            if not piyasa_rontgeni:
+                                return None
+                            satir_dict["Karar / Sinyal"] = f"🟡 CANLI FİYAT EKSİ (%{canli_getiri:+.2f}) — BEKLE"
+                            satir_dict["Önerilen Lot"] = 0
+                            satir_dict["Robot Özeti"] = (
+                                "Günlük kapanış verisi pozitif görünse de canlı seansta "
+                                f"hisse %{canli_getiri:+.2f} ekside; artıya geçmeden alma."
+                            )
 
                         mevcut_al = str(satir_dict.get("Al Bölgesi", ""))
                         if " - " in mevcut_al and stop_deger > 0 and canli_f > stop_deger:
