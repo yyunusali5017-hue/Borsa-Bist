@@ -4381,7 +4381,7 @@ with sekme1:
             )
 
     maks_aday_sayisi = 15
-    grafik_sayisi = 15
+    grafik_sayisi = 5
 
     ayarlar_sozluk = {
         'vade': vade_secimi,
