@@ -1929,7 +1929,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v10.7 - GERÇEK %0.00 KAPANIŞ UYUMLU) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v10.9 - MANUEL FİYAT & ÖNCEKİ KAPANIŞ UYUMLU) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2056,7 +2056,7 @@ def hisse_analiz_et(
     en_yuksek_gun = float(df.get("High").iat[-1])
     en_dusuk_gun = float(df.get("Low").iat[-1])
 
-    if resmi_onceki is not None and resmi_onceki > 0 and manuel_fiyat == 0.0:
+    if resmi_onceki is not None and resmi_onceki > 0:
         onceki_kapanis = resmi_onceki
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
