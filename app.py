@@ -1556,7 +1556,7 @@ def _tradingview_bist_temel_cek():
     except Exception:
         pass
     return sonuc_map
-    @st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
     """Birden fazla kaynaktan güncel BIST sembollerini ve gerçek bilanço çarpanlarını birleştirir."""
     temel_sozluk = _tradingview_bist_temel_cek()
