@@ -392,7 +392,7 @@ def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False, tv_sektor_metin=""):
     if not dinamik_sorgu:
         return "XUSIN"
     return _dinamik_sektor_bul_cached(kod)
-# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v11.5 - GERÇEKÇİ HACİM PROJEKSİYONU) ====================
+# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v12.4 - ULTRA HIZLI AÇILIŞ MOTORU) ====================
 SEKTOR_TEMSILCI_HISSELER = {
     "XBANK": ("AKBNK", "GARAN", "ISCTR", "YKBNK"),
     "XUTEK": ("ASELS", "MIATK", "LOGO", "ARDYZ"),
@@ -401,10 +401,34 @@ SEKTOR_TEMSILCI_HISSELER = {
     "XUSIN": ("TUPRS", "EREGL", "FROTO", "SISE")
 }
 
+def _tv_uzerinden_sentetik_sektor_hesapla(endeks_kodu):
+    """Hiç ekstra internet isteği atmadan açılıştaki TradingView tablosundan sektör değişimini hesaplar."""
+    temsilciler = SEKTOR_TEMSILCI_HISSELER.get(endeks_kodu, ())
+    if not temsilciler:
+        return None
+    try:
+        tv_map = _tradingview_bist_temel_cek()
+        if not tv_map:
+            return None
+        degisimler = []
+        for kod in temsilciler:
+            kayit = tv_map.get(kod, {})
+            sf = kayit.get("son_fiyat")
+            of = kayit.get("onceki_fiyat")
+            if sf and of and sf > 0 and of > 0:
+                deg = ((sf - of) / of) * 100.0
+                if np.isfinite(deg):
+                    degisimler.append(deg)
+        if degisimler:
+            return round(float(np.mean(degisimler)), 2)
+    except Exception:
+        pass
+    return None
+
 def _bp_endeks_gecmis_cek(endeks_kodu):
     """borsapy Index modülünden endeks kapanış serisini döner."""
     try:
-        df_idx = bp.Index(endeks_kodu).history(period="1mo")
+        df_idx = bp.Index(endeks_kodu).history(period="5d")
         if df_idx is not None and not df_idx.empty:
             df_idx.columns = [str(c).title() for c in df_idx.columns]
             if "Close" in df_idx.columns:
@@ -412,39 +436,21 @@ def _bp_endeks_gecmis_cek(endeks_kodu):
                 if len(df_idx) >= 2:
                     son = float(df_idx["Close"].iat[-1])
                     onceki = float(df_idx["Close"].iat[-2])
-                    ema21 = (
-                        float(df_idx["Close"].ewm(span=21).mean().iat[-1])
-                        if len(df_idx) >= 21 else son
-                    )
                     if son > 0 and onceki > 0 and abs(son - onceki) > 0.001:
                         degisim = ((son - onceki) / onceki) * 100.0
-                        return round(son, 2), round(degisim, 2), son >= ema21
+                        return round(son, 2), round(degisim, 2), degisim >= -0.5
     except Exception:
         pass
     return 0.0, None, True
 
-def _sentetik_sektor_degisim_hesapla(endeks_kodu, api_url=""):
-    """Doğrudan endeks verisi gelmezse sektörün lider hisselerinden ortalama değişim hesaplar."""
-    temsilciler = SEKTOR_TEMSILCI_HISSELER.get(endeks_kodu, ())
-    if not temsilciler:
-        return None
-    degisimler = []
-    for hisse_kod in temsilciler:
-        try:
-            s_son, s_onc, _ = turk_kaynak_fiyat_getir(hisse_kod, api_url)
-            if s_son and s_son > 0 and s_onc and s_onc > 0:
-                deg = ((s_son - s_onc) / s_onc) * 100.0
-                if np.isfinite(deg):
-                    degisimler.append(deg)
-        except Exception:
-            pass
-    if degisimler:
-        return round(float(np.mean(degisimler)), 2)
-    return None
-
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
-    """Endeks verisini Türk kaynaklar, borsapy Index, Yahoo ve sentetik lider sepeti sırasıyla çeker."""
+    """Sektör endekslerini anında TradingView tablosundan, XU100'ü ise hızlı kaynaktan çeker."""
+    if endeks_kodu in SEKTOR_TEMSILCI_HISSELER:
+        tv_sek = _tv_uzerinden_sentetik_sektor_hesapla(endeks_kodu)
+        if tv_sek is not None:
+            return 100.0, tv_sek, tv_sek >= -0.5
+
     try:
         tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(endeks_kodu, api_url)
         if tr_son and tr_son > 0 and tr_onc and tr_onc > 0 and abs(tr_son - tr_onc) > 0.001:
@@ -453,44 +459,17 @@ def tek_endeks_degisim_getir(endeks_kodu, api_url=""):
 
         bp_son, bp_deg, bp_trend = _zaman_asimli_calistir(
             lambda: _bp_endeks_gecmis_cek(endeks_kodu),
-            sure=2.5,
+            sure=2.0,
             varsayilan=(0.0, None, True)
         )
         if bp_son > 0 and bp_deg is not None:
             return bp_son, bp_deg, bp_trend
-
-        df_endeks = yf.download(
-            f"{endeks_kodu}.IS",
-            period="1mo",
-            auto_adjust=True,
-            progress=False,
-            timeout=3
-        )
-        if df_endeks is not None and not df_endeks.empty:
-            if isinstance(df_endeks.columns, pd.MultiIndex):
-                df_endeks.columns = df_endeks.columns.get_level_values(0)
-            df_endeks = df_endeks.dropna(subset=["Close"])
-            if len(df_endeks) >= 2:
-                son = float(df_endeks["Close"].iat[-1])
-                onceki = float(df_endeks["Close"].iat[-2])
-                ema21 = (
-                    float(df_endeks["Close"].ewm(span=21).mean().iat[-1])
-                    if len(df_endeks) >= 21 else son
-                )
-                if son > 0 and onceki > 0 and abs(son - onceki) > 0.001:
-                    degisim = ((son - onceki) / onceki) * 100.0
-                    return round(son, 2), round(degisim, 2), son >= ema21
     except Exception:
         pass
 
-    if endeks_kodu in SEKTOR_TEMSILCI_HISSELER:
-        sentetik_deg = _sentetik_sektor_degisim_hesapla(endeks_kodu, api_url)
-        if sentetik_deg is not None:
-            return 100.0, sentetik_deg, sentetik_deg >= -0.5
-
     return 0.0, None, True
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def endeks_durumu_getir(api_url=""):
     son, degisim, trend_pozitif = tek_endeks_degisim_getir("XU100", api_url)
     if son <= 0 or degisim is None:
@@ -507,24 +486,15 @@ def endeks_durumu_getir(api_url=""):
 
     return son, degisim, trend_pozitif, durum
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def sektor_endeksleri_ozet_getir(api_url=""):
-    """6 endeksi paralel olarak aynı anda çeker."""
-    kodlar = ("XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL")
+    """5 sektör endeksini ekstra ağ beklemesi olmadan TradingView önbelleğinden 1 ms'de hesaplar."""
+    kodlar = ("XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL")
     sonuclar = {}
-
-    def _cek(kod):
+    for kod in kodlar:
         _, deg, _ = tek_endeks_degisim_getir(kod, api_url)
-        return kod, deg
-
-    with ThreadPoolExecutor(max_workers=6) as havuz:
-        for kod, deg in havuz.map(_cek, kodlar):
-            sonuclar[kod] = deg
-
-    return {
-        kod: (float(deg) if deg is not None and np.isfinite(deg) else None)
-        for kod, deg in sonuclar.items() if kod != "XU100"
-    }
+        sonuclar[kod] = float(deg) if deg is not None and np.isfinite(deg) else None
+    return sonuclar
 
 def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
     """Sabah seansındaki sahte hacim şişirmelerini önleyen dengeli hacim projeksiyonu."""
@@ -1489,7 +1459,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
     return sonuc
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v12.3 - TV BİLANÇO & PİYASA GENİŞLİĞİ) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v12.4 - HIZLI AÇILIŞ & TV BİLANÇO) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
     "KOZAL": "TRALT",
@@ -1577,21 +1547,23 @@ def liste_getir():
     for k in temel_sozluk.keys():
         _kod_ekle(k)
 
-    try:
-        df_scr = bp.screen_stocks()
-        if df_scr is not None and not df_scr.empty:
-            for _, s in df_scr.iterrows():
-                ham_kod = s.get("symbol", s.get("Hisse", ""))
-                _kod_ekle(ham_kod)
-                temiz = _kod_temizle(ham_kod)
-                if temiz and temiz not in yasak and temiz not in temel_sozluk:
-                    temel_sozluk[temiz] = {
-                        "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
-                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
-                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
-                    }
-    except Exception:
-        pass
+    # TradingView listesi geldiyse ikinci ağır ağ isteğini (bp.screen_stocks) bekleme
+    if len(temel_sozluk) < 400:
+        try:
+            df_scr = _zaman_asimli_calistir(bp.screen_stocks, sure=3.0, varsayilan=None)
+            if df_scr is not None and not df_scr.empty:
+                for _, s in df_scr.iterrows():
+                    ham_kod = s.get("symbol", s.get("Hisse", ""))
+                    _kod_ekle(ham_kod)
+                    temiz = _kod_temizle(ham_kod)
+                    if temiz and temiz not in yasak and temiz not in temel_sozluk:
+                        temel_sozluk[temiz] = {
+                            "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
+                            "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
+                            "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
+                        }
+        except Exception:
+            pass
 
     tamamlayici = """
     A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ
