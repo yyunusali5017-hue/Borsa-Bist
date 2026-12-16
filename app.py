@@ -4403,8 +4403,8 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v11.0 - PARALEL HIZLI TARAMA) ====================
-    @st.cache_data(ttl=600, max_entries=1, show_spinner=False)
+# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v11.7 - DÜŞÜK RAM AKIŞ MOTORU) ====================
+    @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
@@ -4474,30 +4474,24 @@ with sekme1:
         import gc
         st.session_state.pop("tarama_son_df", None)
         st.session_state.pop("tarama_son_grafikler", None)
+        _piyasa_verisi_cek_önbellekli.clear()
         gc.collect()
 
-        durum_kutusu = st.status("🚀 Tarama başlatıldı...", expanded=True)
+        durum_kutusu = st.status("🚀 Düşük bellek modunda tarama başlatıldı...", expanded=True)
         with durum_kutusu:
             hisseler_tum, temel_veriler = liste_getir()
             hisseler = (
                 sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
                 if sadece_bist100 else hisseler_tum
             )
-            st.write(f"📡 **{len(hisseler)}** hisse için piyasa verileri çekiliyor...")
-            toplu_veri = _piyasa_verisi_cek_önbellekli(tuple(hisseler), "1y")
-
-            if not toplu_veri:
-                durum_kutusu.update(label="⚠️ Veri sağlayıcı yanıt vermedi", state="error")
-                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. 10 saniye sonra tekrar deneyin.")
-                st.stop()
-
-            st.write(f"⚙️ **{len(toplu_veri)}** hisse paralel motorla 27 indikatör ve filtreden geçiriliyor...")
+            st.write(f"📡 **{len(hisseler)}** hisse 45'erli paketler halinde taranıyor (RAM korumalı)...")
             ilerleme = st.progress(0)
 
             ema21_ustu_sayac = 0
             gecerli_piyasa_sayac = 0
             sonuclar = []
-            toplam_aday_islem = len(toplu_veri)
+            toplu_veri = {}
+            toplam_aday_islem = max(len(hisseler), 1)
             islenen_sayac = 0
 
             def _paralel_hisse_tara(item_ikili):
@@ -4528,21 +4522,63 @@ with sekme1:
                             satir_sonuc = satir_bilgi
                 except Exception:
                     pass
-                return ema21_durum, satir_sonuc
+                return sembol, df_hisse, ema21_durum, satir_sonuc
 
-            with ThreadPoolExecutor(max_workers=8) as tarama_havuzu:
-                for ema21_durum, satir_sonuc in tarama_havuzu.map(
-                    _paralel_hisse_tara, toplu_veri.items()
-                ):
-                    islenen_sayac += 1
-                    if islenen_sayac % 30 == 0 or islenen_sayac == toplam_aday_islem:
-                        ilerleme.progress(min(islenen_sayac / max(toplam_aday_islem, 1), 1.0))
-                    if ema21_durum is not None:
-                        gecerli_piyasa_sayac += 1
-                        if ema21_durum:
-                            ema21_ustu_sayac += 1
-                    if satir_sonuc is not None:
-                        sonuclar.append(satir_sonuc)
+            for p_idx in range(0, len(hisseler), 45):
+                paket = hisseler[p_idx:p_idx + 45]
+                paket_veri = {}
+                try:
+                    veri = yf.download(
+                        paket, period="1y", group_by="ticker",
+                        auto_adjust=True, progress=False,
+                        threads=True, timeout=10
+                    )
+                    if veri is not None and not veri.empty:
+                        for s in paket:
+                            try:
+                                if len(paket) == 1:
+                                    d = veri.copy()
+                                elif (
+                                    isinstance(veri.columns, pd.MultiIndex)
+                                    and s in veri.columns.get_level_values(0)
+                                ):
+                                    d = veri[s].copy()
+                                else:
+                                    d = None
+                                if d is not None:
+                                    d = d.dropna(subset=["Close"])
+                                    if not d.empty:
+                                        for c in ("Open", "High", "Low", "Close", "Volume"):
+                                            if c in d.columns:
+                                                d[c] = d[c].astype("float32")
+                                        paket_veri[s] = d
+                            except Exception:
+                                pass
+                    del veri
+                except Exception:
+                    pass
+
+                with ThreadPoolExecutor(max_workers=4) as tarama_havuzu:
+                    for sembol, df_h, ema21_durum, satir_sonuc in tarama_havuzu.map(
+                        _paralel_hisse_tara, paket_veri.items()
+                    ):
+                        if ema21_durum is not None:
+                            gecerli_piyasa_sayac += 1
+                            if ema21_durum:
+                                ema21_ustu_sayac += 1
+                        if satir_sonuc is not None:
+                            sonuclar.append(satir_sonuc)
+                            toplu_veri[sembol] = df_h.tail(180).copy()
+
+                islenen_sayac = min(p_idx + len(paket), toplam_aday_islem)
+                ilerleme.progress(min(islenen_sayac / toplam_aday_islem, 1.0))
+                paket_veri.clear()
+                gc.collect()
+
+            if gecerli_piyasa_sayac == 0 and not sonuclar:
+                durum_kutusu.update(label="⚠️ Veri sağlayıcı yanıt vermedi", state="error")
+                st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. 10 saniye sonra tekrar deneyin.")
+                st.stop()
 
             if gecerli_piyasa_sayac > 0:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
@@ -4839,10 +4875,10 @@ with sekme1:
                             )
 
                     return satir_dict                               
-# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v9.6) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v11.7) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
-                with ThreadPoolExecutor(max_workers=10) as havuz:
+                with ThreadPoolExecutor(max_workers=6) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
@@ -4863,16 +4899,22 @@ with sekme1:
                     )
                     if piyasa_rontgeni and not sadece_al_bolgesi:
                         df_al = df_sonuc[df_sonuc["_oncelik"] >= 3.5].sort_values(
-                            by=["_oncelik", "Kalite Endeksi"], ascending=[False, False]
+                            by=["_oncelik", "Kalite Endeksi"],
+                            ascending=[False, False]
                         ).head(5)
-                        df_bekle = df_sonuc[(df_sonuc["_oncelik"] >= 2.0) & (df_sonuc["_oncelik"] < 3.5)].sort_values(
+                        df_bekle = df_sonuc[
+                            (df_sonuc["_oncelik"] >= 2.0)
+                            & (df_sonuc["_oncelik"] < 3.5)
+                        ].sort_values(
                             by=["Kalite Endeksi"], ascending=[False]
                         ).head(5)
                         df_sat = df_sonuc[df_sonuc["_oncelik"] < 2.0].sort_values(
                             by=["Günlük (%)"], ascending=[True]
                         ).head(5)
                         df_sonuc = (
-                            pd.concat([df_al, df_bekle, df_sat], ignore_index=True)
+                            pd.concat(
+                                [df_al, df_bekle, df_sat], ignore_index=True
+                            )
                             .drop_duplicates(subset=["Hisse"], keep="first")
                             .drop(columns=["_oncelik"])
                             .head(maks_aday_sayisi)
@@ -4881,7 +4923,12 @@ with sekme1:
                     else:
                         df_sonuc = (
                             df_sonuc.sort_values(
-                                by=["_oncelik", "Kalite Endeksi", "Güven Puanı", "Skor"],
+                                by=[
+                                    "_oncelik",
+                                    "Kalite Endeksi",
+                                    "Güven Puanı",
+                                    "Skor"
+                                ],
                                 ascending=[False, False, False, False]
                             )
                             .drop(columns=["_oncelik"])
@@ -4893,42 +4940,53 @@ with sekme1:
                     for _, g_satir in df_sonuc.head(grafik_sayisi).iterrows():
                         g_sembol = f"{g_satir.get('Hisse')}.IS"
                         if g_sembol in toplu_veri:
-                            canli_f_grafik = float(g_satir.get("Güncel Fiyat") or 0.0)
+                            canli_f_grafik = float(
+                                g_satir.get("Güncel Fiyat") or 0.0
+                            )
                             _, g_df = hisse_analiz_et(
-                                g_sembol, toplu_veri[g_sembol], temel_veriler,
-                                filtre_uygula=False, ayarlar=ayarlar_sozluk,
-                                tekil_mod=False, manuel_fiyat=canli_f_grafik,
+                                g_sembol,
+                                toplu_veri[g_sembol],
+                                temel_veriler,
+                                filtre_uygula=False,
+                                ayarlar=ayarlar_sozluk,
+                                tekil_mod=False,
+                                manuel_fiyat=canli_f_grafik,
                                 endeks_degisim=xu_degisim,
                                 sektor_degisimleri=sektor_degisim_haritasi,
                                 api_url=harici_api_url
                             )
                             if g_df is not None:
-                                secili_grafikler[g_sembol] = g_df.tail(180).copy()
+                                secili_grafikler[g_sembol] = (
+                                    g_df.tail(180).copy()
+                                )
 
                     st.session_state["tarama_son_df"] = df_sonuc
                     st.session_state["tarama_son_grafikler"] = secili_grafikler
-                    st.session_state["tarama_son_toplam"] = len(toplu_veri)
+                    st.session_state["tarama_son_toplam"] = gecerli_piyasa_sayac
                     st.session_state["tarama_son_vade"] = vade_secimi
+                    toplu_veri.clear()
                     durum_kutusu.update(
-                        label=f"✅ Tarama tamamlandı! (Aday doğrulama: {dogrulama_suresi} sn)",
+                        label=f"✅ Tarama tamamlandı! ({dogrulama_suresi} sn)",
                         state="complete",
                         expanded=False
                     )
                     gc.collect()
                 else:
+                    toplu_veri.clear()
                     st.session_state.pop("tarama_son_df", None)
                     st.session_state.pop("tarama_son_grafikler", None)
                     durum_kutusu.update(
-                        label=f"⚠️ Kriterlere uygun aday bulunamadı ({dogrulama_suresi} sn)",
+                        label=f"⚠️ Aday bulunamadı ({dogrulama_suresi} sn)",
                         state="complete",
                         expanded=False
                     )
                     gc.collect()
                     st.warning(
-                        "Günlük grafikte aday bulunsa da canlı fiyat ve gün içi "
-                        "onay şartlarını tam sağlayan hisse şu an bulunmuyor."
+                        "Günlük grafikte aday bulunsa da canlı fiyat ve "
+                        "gün içi onay şartlarını sağlayan hisse bulunmuyor."
                     )
             else:
+                toplu_veri.clear()
                 st.session_state.pop("tarama_son_df", None)
                 st.session_state.pop("tarama_son_grafikler", None)
                 durum_kutusu.update(
@@ -4938,13 +4996,12 @@ with sekme1:
                 )
                 gc.collect()
                 st.warning(
-                    f"İndirilen {len(toplu_veri)} hisseden mevcut kriterlere uyan "
-                    "aday çıkmadı. Endeks satıcılıysa Minimum Hacim Artışını (0.50) "
-                    "veya RSI aralığını esnetip tekrar deneyin."
+                    f"İndirilen {gecerli_piyasa_sayac} hisseden mevcut "
+                    "kriterlere uyan aday çıkmadı."
                 )
     st.caption(
-        "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı olasılığı değildir. "
-        "Canlı seans verileri geçici olabilir; işlem kararı öncesi kapanış teyidi gerekir."
+        "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı "
+        "olasılığı değildir. Canlı seans verileri geçici olabilir."
     )
 
     if "piyasa_genisligi_yuzde" in st.session_state:
@@ -4952,29 +5009,35 @@ with sekme1:
         pg_detay = st.session_state.get("piyasa_genisligi_detay", "")
         if pg_yuzde >= 60.0:
             st.info(
-                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin **%{pg_yuzde}**'i "
-                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Geniş Tabanlı Ralli Ortamı**"
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Geniş Tabanlı Ralli Ortamı**"
             )
         elif pg_yuzde >= 40.0:
             st.warning(
-                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin **%{pg_yuzde}**'i "
-                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Dengeli / Seçici Piyasa**"
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Dengeli / Seçici Piyasa**"
             )
         else:
             st.error(
-                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Taranan hisselerin yalnızca **%{pg_yuzde}**'i "
-                f"({pg_detay}) 21 günlük ortalamasının üzerinde — **Genel Baskı Var, Seçici Olun**"
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin yalnızca "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Genel Baskı Var, Seçici Olun**"
             )
 
-    if "tarama_son_df" in st.session_state and not st.session_state["tarama_son_df"].empty:
+    if (
+        "tarama_son_df" in st.session_state
+        and not st.session_state["tarama_son_df"].empty
+    ):
         df_sonuc = st.session_state["tarama_son_df"]
         grafikler = st.session_state.get("tarama_son_grafikler", {})
         t_toplam = st.session_state.get("tarama_son_toplam", len(df_sonuc))
         t_vade = st.session_state.get("tarama_son_vade", vade_secimi)
 
         st.success(
-            f"Tarama tamamlandı! ({t_toplam} hisse tarandı) **{t_vade}** için "
-            f"en net **{len(df_sonuc)}** sonuç listelendi."
+            f"Tarama tamamlandı! ({t_toplam} hisse tarandı) **{t_vade}** "
+            f"için en net **{len(df_sonuc)}** sonuç listelendi."
         )
         df_tam_hazir = tablo_stil_uygula(df_sonuc)
         st.dataframe(
@@ -4999,11 +5062,13 @@ with sekme1:
                 use_container_width=True,
                 key="tarama_portfoy_ekle_btn"
             ):
-                sec_satir = df_sonuc[df_sonuc["Hisse"] == eklenecek_tarama_kod].iloc[0]
+                sec_satir = df_sonuc[
+                    df_sonuc["Hisse"] == eklenecek_tarama_kod
+                ].iloc[0]
                 if int(sec_satir.get("Önerilen Lot") or 0) <= 0:
                     st.warning(
-                        f"⚠️ **{eklenecek_tarama_kod}** şu an **BEKLE / UYGUN DEĞİL** "
-                        "sınıfında olduğu için portföye eklenmedi."
+                        f"⚠️ **{eklenecek_tarama_kod}** şu an **BEKLE / "
+                        "UYGUN DEĞİL** sınıfında olduğu için eklenmedi."
                     )
                 else:
                     bilgi_msg = portfoye_hizli_ekle(
@@ -5016,9 +5081,15 @@ with sekme1:
                     st.toast(bilgi_msg)
                     st.success(bilgi_msg)
 
-        robot_yorumlari_genis_goster(df_sonuc, baslik="🤖 Robotun Sade Karar ve Yorum Kartları")
+        robot_yorumlari_genis_goster(
+            df_sonuc,
+            baslik="🤖 Robotun Sade Karar ve Yorum Kartları"
+        )
 
-        with st.expander("📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster", expanded=False):
+        with st.expander(
+            "📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster",
+            expanded=False
+        ):
             st.dataframe(
                 df_tam_hazir,
                 use_container_width=True,
@@ -5028,12 +5099,17 @@ with sekme1:
 
         buffer = io.BytesIO()
         with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-            tablo_sutun_sirala(df_sonuc).to_excel(writer, index=False, sheet_name='BIST_Elit_Tarama')
+            tablo_sutun_sirala(df_sonuc).to_excel(
+                writer, index=False, sheet_name='BIST_Elit_Tarama'
+            )
         st.download_button(
             "📥 Excel Olarak İndir",
             data=buffer.getvalue(),
-            file_name="unalin_bist_robotu_pro_v7_tarama.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            file_name="unalin_bist_robotu_pro_v11_tarama.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
             key="tarama_excel_btn"
         )
 
