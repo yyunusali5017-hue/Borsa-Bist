@@ -24,11 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v10.0",
+    page_title="Ünalın BIST Robotu Pro v10.8",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v10.0 (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
-
+st.title("📈 Ünalın BIST Robotu Pro v10.8 
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -156,7 +155,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v10.6 - ÇALIŞAN TV TABLOSUNA BAĞLI) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v10.8 - ANLIK BİGPARA & BORSAPY ÖNCELİKLİ) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -169,7 +168,7 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         havuz.shutdown(wait=False, cancel_futures=True)
 
 def _tradingview_tekil_fiyat_cek(temiz_kod):
-    """Çalışan TradingView BIST tablosundan gerçek kapanış ve önceki kapanışı okur."""
+    """TradingView BIST tablosundan yedek kapanış ve önceki kapanışı okur."""
     try:
         tv_map = _tradingview_bist_temel_cek()
         kayit = tv_map.get(temiz_kod, {})
@@ -181,9 +180,9 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=45, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """BIST hisseleri için canlı fiyatı, gerçek önceki kapanışı ve hacmi çeker."""
+    """BIST hisseleri için anlık fiyatı (Bigpara -> borsapy -> TV), gerçek önceki kapanışı ve hacmi çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -219,17 +218,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. TradingView Türkiye (Seans açık/kapalı fark etmeksizin aracı kurumlarla birebir uyumlu)
-    if son_fiyat is None or onceki_fiyat is None:
-        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
-        if tv_son and tv_son > 0:
-            son_fiyat = tv_son
-        if tv_onc and tv_onc > 0:
-            onceki_fiyat = tv_onc
-        if tv_vol and tv_vol > 0:
-            hacim_deger = tv_vol
-
-    # 3. Bigpara Yedek Kaynak
+    # 2. Bigpara (Seans içinde anlık fiyat ve resmi önceki kapanış)
     if son_fiyat is None or onceki_fiyat is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -260,7 +249,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 4. borsapy Son Yedek
+    # 3. borsapy Anlık Fast Info
     if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_cek():
             t = bp.Ticker(temiz_kod)
@@ -285,6 +274,16 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
             onceki_fiyat = bp_onc
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
+
+    # 4. TradingView Türkiye (Yedek Kaynak)
+    if son_fiyat is None or onceki_fiyat is None:
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if son_fiyat is None and tv_son and tv_son > 0:
+            son_fiyat = tv_son
+        if onceki_fiyat is None and tv_onc and tv_onc > 0:
+            onceki_fiyat = tv_onc
+        if hacim_deger is None and tv_vol and tv_vol > 0:
+            hacim_deger = tv_vol
 
     return son_fiyat, onceki_fiyat, hacim_deger
 # ==================== PARÇA 3 / 26 (KISIM A - TAM BLOK) ====================
@@ -4499,7 +4498,7 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.7) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-1 - GÜNCEL v10.8) ====================
             if sonuclar:
                 on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
                 kota_dilim = max(6, on_eleme_limiti // 3)
@@ -4562,7 +4561,6 @@ with sekme1:
                         ):
                             satir_dict["F/K"] = None
 
-                        canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
                         if gecerli_onceki:
                             canli_getiri = round(((tr_son - tr_onc) / tr_onc) * 100.0, 2)
                             satir_dict["Önceki Fiyat"] = round(float(tr_onc), 2)
@@ -4572,6 +4570,27 @@ with sekme1:
                             if mevcut_onc > 0:
                                 canli_getiri = round(((canli_f - mevcut_onc) / mevcut_onc) * 100.0, 2)
                                 satir_dict["Günlük (%)"] = canli_getiri
+                            else:
+                                canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
+
+                        # Canlı yüzde normale döndüyse eski gecikmeli "ERKEN KIRILIM GEÇTİ" etiketini yenile
+                        if "ERKEN KIRILIM GEÇTİ" in str(satir_dict.get("Karar / Sinyal", "")) and canli_getiri <= max_gunluk_getiri:
+                            sembol_yenile = f"{kod_h}.IS"
+                            if sembol_yenile in toplu_veri:
+                                guncel_satir, _ = hisse_analiz_et(
+                                    sembol_yenile,
+                                    toplu_veri[sembol_yenile],
+                                    temel_veriler,
+                                    filtre_uygula=False,
+                                    ayarlar=ayarlar_sozluk,
+                                    tekil_mod=True,
+                                    manuel_fiyat=canli_f,
+                                    endeks_degisim=xu_degisim,
+                                    sektor_degisimleri=sektor_degisim_haritasi,
+                                    api_url=harici_api_url
+                                )
+                                if guncel_satir is not None:
+                                    satir_dict.update(guncel_satir)
 
                         stop_deger = float(satir_dict.get("Stop-Loss", 0))
                         stop_kirildi = stop_deger > 0 and canli_f <= stop_deger
