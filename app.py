@@ -1489,7 +1489,7 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
     return sonuc
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v11.0 - TRADINGVIEW BİLANÇO, HACİM & SEKTÖR) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v12.3 - TV BİLANÇO & PİYASA GENİŞLİĞİ) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
     "KOZAL": "TRALT",
@@ -1498,7 +1498,7 @@ KOD_DONUSUM_HARITASI = {
 
 @st.cache_data(ttl=60, show_spinner=False)
 def _tradingview_bist_temel_cek():
-    """BIST hisselerinin gerçek F/K, PD/DD, ROE, Borç/Özsermaye, kapanış, hacim ve sektör verilerini tek istekte çeker."""
+    """BIST hisselerinin gerçek F/K, PD/DD, ROE, kapanış, hacim, sektör ve SMA20 verilerini tek istekte çeker."""
     sonuc_map = {}
     try:
         url = "https://scanner." + "tradingview.com" + "/turkey/scan"
@@ -1518,7 +1518,8 @@ def _tradingview_bist_temel_cek():
                 "close",
                 "change",
                 "volume",
-                "sector"
+                "sector",
+                "SMA20"
             ],
             "range": [0, 800]
         }
@@ -1539,6 +1540,7 @@ def _tradingview_bist_temel_cek():
                     onc_f = round(son_f / (1.0 + (deg_f / 100.0)), 4) if (son_f and deg_f is not None) else None
                     hacim_f = float(d[8]) if len(d) > 8 and d[8] is not None and float(d[8]) > 0 else 0.0
                     sektor_s = str(d[9]).strip() if len(d) > 9 and d[9] is not None else ""
+                    sma20_f = float(d[10]) if len(d) > 10 and d[10] is not None and float(d[10]) > 0 else None
                     sonuc_map[kod] = {
                         "fk": round(float(d[1]), 2) if d[1] is not None and float(d[1]) > 0 else None,
                         "pddd": round(float(d[2]), 2) if d[2] is not None and float(d[2]) > 0 else None,
@@ -1548,142 +1550,12 @@ def _tradingview_bist_temel_cek():
                         "son_fiyat": son_f,
                         "onceki_fiyat": onc_f,
                         "hacim": hacim_f,
-                        "sektor": sektor_s
+                        "sektor": sektor_s,
+                        "sma20": sma20_f
                     }
     except Exception:
         pass
     return sonuc_map
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def liste_getir():
-    """Birden fazla kaynaktan güncel BIST sembollerini ve gerçek bilanço çarpanlarını birleştirir."""
-    temel_sozluk = _tradingview_bist_temel_cek()
-    hisseler = set()
-    yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL"}
-
-    def _kod_temizle(deger):
-        kod = str(deger or "").strip().upper()
-        kod = kod.replace(".IS", "").replace("BIST:", "")
-        kod = re.sub(r"[^A-Z0-9]", "", kod)
-        return KOD_DONUSUM_HARITASI.get(kod, kod)
-
-    def _kod_ekle(deger):
-        kod = _kod_temizle(deger)
-        if 2 <= len(kod) <= 6 and kod not in yasak:
-            hisseler.add(f"{kod}.IS")
-
-    for k in temel_sozluk.keys():
-        _kod_ekle(k)
-
-    try:
-        df_scr = bp.screen_stocks()
-        if df_scr is not None and not df_scr.empty:
-            for _, s in df_scr.iterrows():
-                ham_kod = s.get("symbol", s.get("Hisse", ""))
-                _kod_ekle(ham_kod)
-                temiz = _kod_temizle(ham_kod)
-                if temiz and temiz not in yasak and temiz not in temel_sozluk:
-                    temel_sozluk[temiz] = {
-                        "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
-                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
-                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
-                    }
-    except Exception:
-        pass
-
-    tamamlayici = """
-    A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ
-    AKBNK AKCNS AKENR AKFGY AKFYE AKGRT AKHAN AKSA AKSEN AKSGY ALARK
-    ALBRK ALFAS ALGYO ALKIM ALTNY ANHYT ANSGR ARCLK ARDYZ ARFYE
-    ASELS ASGYO ASTOR ATAGY ATAKP ATATP AVHOL AVPGY AYDEM AYEN
-    AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERA BFREN BIENY BIMAS
-    BIOEN BJKAS BLCYT BMSTL BOBET BRSAN BRISA BRKSN BRKVY BRLSM
-    BUCIM CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN
-    CONSE COSMO CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA
-    DGATE DGGYO DIRIT DOAS DOCO DOFER DOGUB DOHOL DURDO DYOBY
-    EDATA EGEEN EGGUB EGPRO EGSER EKGYO EKOS EKSUN ELITE EMKEL
-    ENERY ENJSA ENKAI ENTRA EREGL ESCAR ESEN ETILR EUHOL EUPWR
-    EUREN EYGYO FADE FENER FLAP FMIZP FONET FORTE FRIGO FROTO
-    GARAN GEDIK GEDZA GENIL GENTS GEREL GESAN GLBMD GLRYH GLYHO
-    GOKNR GOLTS GOODY GOZDE GRSEL GSDDE GSDHO GSRAY GUBRF GWIND
-    HALKB HATEK HATSN HEKTS HKTM HTTBT HUNER IHAAS IHEVA IHGZT
-    IHLAS IHLGM IHYAY IMASM INDES INFO INGRM INTEM INVEO ISCTR
-    ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL KARSN KARTN
-    KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KGYO KLGYO KLKIM
-    KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL
-    KORDS KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR KUTPO KUYAS
-    KZBGY LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN MAKIM
-    MAKTK MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN MERIT METRO
-    MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL MSGYO MTRKS
-    NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE ONCSM ORGE
-    OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
-    PCILT PEKGY PENGD PENTA PETKM PETUN PGSUS PINSU PKART PLTUR
-    PNSUT POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR
-    RGYAS RNPOL RODRG RTALB RYGYO RYSAS SAFKR SAHOL SAMAT SANEL
-    SANFM SANKO SASA SAYAS SDTTR SEGMN SEKFK SEKUR SELEC SELVA
-    SISE SKBNK SKTAS SMART SMRTG SNGYO SNICA SOKM SONME SRVGY
-    SUMAS TATEN TATGD TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA
-    TETMT TGSAS THYAO TKFEN TKNSA TLMAN TMSN TOASO TRALT TRCAS
-    TRENJ TRGYO TRILC TRMET TSKB TSPOR TTKOM TTRAK TUCLK TUKAS
-    TUPRS TURSG ULAS ULKER ULUSE ULUUN UNLU USAK VAKBN VAKFN
-    VAKKO VANGD VBTYZ VERUS VESBE VESTL VKFYO VKGYO YAPRK YATAS
-    YAYLA YEOTK YESIL YGGYO YIGIT YKBNK YKSLN YUNSA ZOREN
-    """.split()
-    for kod in tamamlayici:
-        _kod_ekle(kod)
-
-    return sorted(hisseler), temel_sozluk
-
-
-def sembol_verisi_indir(sembol, period="2y"):
-    """Yahoo Finance ve borsapy kaynaklarını sırayla dener."""
-    temiz = str(sembol or "").strip().upper().replace(".IS", "")
-    temiz = KOD_DONUSUM_HARITASI.get(temiz, temiz)
-    if not temiz:
-        return None
-
-    periyotlar = [period]
-    if period != "5y":
-        periyotlar.append("5y" if period in ("2y", "3y") else "2y")
-
-    for periyot in periyotlar:
-        try:
-            veri = yf.download(
-                f"{temiz}.IS",
-                period=periyot,
-                auto_adjust=True,
-                progress=False,
-                threads=False,
-                timeout=8
-            )
-            if veri is not None and not veri.empty:
-                if isinstance(veri.columns, pd.MultiIndex):
-                    veri.columns = veri.columns.get_level_values(0)
-                veri = veri.loc[:, ~veri.columns.duplicated()].copy()
-                gerekli = ["Open", "High", "Low", "Close", "Volume"]
-                if all(c in veri.columns for c in gerekli):
-                    veri = veri.dropna(subset=gerekli)
-                    if not veri.empty:
-                        return veri
-        except Exception:
-            pass
-
-    for periyot in ("5y", "2y", "1y"):
-        try:
-            veri = bp.Ticker(temiz).history(period=periyot)
-            if veri is not None and not veri.empty:
-                veri = veri.copy()
-                if isinstance(veri.columns, pd.MultiIndex):
-                    veri.columns = veri.columns.get_level_values(0)
-                veri.columns = [str(c).title() for c in veri.columns]
-                gerekli = ["Open", "High", "Low", "Close", "Volume"]
-                if all(c in veri.columns for c in gerekli):
-                    veri = veri.dropna(subset=gerekli)
-                    if not veri.empty:
-                        return veri
-        except Exception:
-            pass
-    return None
 # ==================== PARÇA 9 / 26 (GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
@@ -4432,7 +4304,7 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v12.2 - HIZLI TV ÖN ELEME MOTORU) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v12.3 - TV ÖN ELEME & TAM PİYASA GENİŞLİĞİ) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4660,7 +4532,26 @@ with sekme1:
                 st.error("⚠️ Veri sağlayıcı şu an yanıt vermiyor. 10 saniye sonra tekrar deneyin.")
                 st.stop()
 
-            if gecerli_piyasa_sayac > 0:
+            tv_ort_ustu = 0
+            tv_gecerli = 0
+            if isinstance(temel_veriler, dict):
+                for tv_k in temel_veriler.values():
+                    if isinstance(tv_k, dict):
+                        sf = tv_k.get("son_fiyat")
+                        sm20 = tv_k.get("sma20")
+                        if sf and sm20 and sf > 0 and sm20 > 0:
+                            tv_gecerli += 1
+                            if sf > sm20:
+                                tv_ort_ustu += 1
+
+            if tv_gecerli >= 200:
+                st.session_state["piyasa_genisligi_yuzde"] = round(
+                    (tv_ort_ustu / tv_gecerli) * 100.0, 1
+                )
+                st.session_state["piyasa_genisligi_detay"] = (
+                    f"{tv_ort_ustu}/{tv_gecerli}"
+                )
+            elif gecerli_piyasa_sayac > 0:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
