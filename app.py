@@ -27,7 +27,7 @@ st.set_page_config(
     page_title="Ünalın BIST Robotu Pro v10.8",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v10.8",
+st.title("📈 Ünalın BIST Robotu Pro v10.8  (Çift Kaynaklı Bilanço, Dinamik Sektör & Akıllı KAP)")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
