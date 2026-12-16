@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v11.8",
+    page_title="Ünalın BIST Robotu Pro v12.0",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v11.8")
+st.title("📈 Ünalın BIST Robotu Pro v12.0")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -3049,7 +3049,7 @@ def hisse_analiz_et(
         para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.60)
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v12.0) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v12.1) ====================
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
@@ -3114,6 +3114,14 @@ def hisse_analiz_et(
             f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
             f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
         )
+    elif gunluk_zirve_bozuldu and al_onay >= 5:
+        karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
+        ozet = (
+            f"Hisse gün içi zirvesinden (%{zirveden_gevseme_yuzde:.1f}) geri "
+            f"çekildi ve üst fitil bıraktı, tepeden alma. Tekrar güç kazanması "
+            f"için {round(en_yuksek_gun, 2)} ₺ üzerini veya {al_alt}-{al_ust} ₺ "
+            f"desteğini bekle.{temel_cumle}"
+        )
     elif erken_prim_astimi:
         karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — BEKLE"
         ozet = (
@@ -3149,15 +3157,7 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v12.0 - ZİRVE & ENDEKS KARAR KALKANI) ====================
-    elif gunluk_zirve_bozuldu and al_onay >= 5:
-        karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
-        ozet = (
-            f"Hisse gün içi zirvesinden (%{zirveden_gevseme_yuzde:.1f}) geri "
-            f"çekildi ve üst fitil bıraktı, tepeden alma. Tekrar güç kazanması "
-            f"için {round(en_yuksek_gun, 2)} ₺ üzerini veya {al_alt}-{al_ust} ₺ "
-            f"desteğini bekle.{temel_cumle}"
-        )
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v12.1) ====================
     elif gunluk_ayrisma_yetersiz and al_onay >= 6:
         karar = "🟡 ENDEKSTEN AYRIŞAMADI — BEKLE"
         ozet = (
@@ -4432,13 +4432,13 @@ with sekme1:
         'toplam_sermaye': toplam_sermaye_input,
         'risk_yuzde': risk_yuzde_input
     }
-# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v11.7 - DÜŞÜK RAM AKIŞ MOTORU) ====================
+# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v12.2 - HIZLI TV ÖN ELEME MOTORU) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
-        for i in range(0, len(liste), 35):
-            paket = liste[i:i + 35]
+        for i in range(0, len(liste), 60):
+            paket = liste[i:i + 60]
             try:
                 veri = yf.download(
                     paket, period=periyot, group_by="ticker",
@@ -4495,25 +4495,76 @@ with sekme1:
             or ("AŞAĞI KIRILIM" in sinyal)
         )
 
-    if st.button(
+    def _tv_hizli_on_filtrele(hisse_listesi, tv_map):
+        """TradingView canlı verisiyle kriter dışı hisseleri geçmiş veri indirmeden baştan eler."""
+        if not tv_map or piyasa_rontgeni:
+            return hisse_listesi
+
+        elenmemis = []
+        min_tl_esik = ayarlar_sozluk.get("min_tl_hacim", 0)
+        for sembol in hisse_listesi:
+            kod = sembol.replace(".IS", "")
+            kayit = tv_map.get(kod)
+            if not kayit:
+                elenmemis.append(sembol)
+                continue
+
+            son_f = kayit.get("son_fiyat")
+            onc_f = kayit.get("onceki_fiyat")
+            hacim = kayit.get("hacim") or 0.0
+
+            if fk_aktif:
+                tv_fk = kayit.get("fk")
+                if tv_fk is None or float(tv_fk) <= 0 or float(tv_fk) > max_fk:
+                    continue
+
+            if not sadece_bist100 and min_tl_esik > 0 and son_f and hacim > 0:
+                if (float(son_f) * float(hacim)) < (min_tl_esik * 0.45):
+                    continue
+
+            if son_f and onc_f and float(onc_f) > 0:
+                tv_getiri = ((float(son_f) - float(onc_f)) / float(onc_f)) * 100.0
+                if momentum_avcisi:
+                    if tv_getiri < 1.50 or tv_getiri > 8.20:
+                        continue
+                elif not sadece_patlama and not sadece_sikisma:
+                    if vade_secimi == "Günlük Al-Sat":
+                        if tv_getiri < -0.50 or tv_getiri > (max_gunluk_getiri + 1.0):
+                            continue
+                    elif vade_secimi == "Orta Vade":
+                        if tv_getiri <= -3.50:
+                            continue
+
+            elenmemis.append(sembol)
+        return elenmemis if elenmemis else hisse_listesi
+            if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
         key="tarama_baslat_btn"
     ):
         import gc
+        tarama_baslangic_ts = time.time()
         st.session_state.pop("tarama_son_df", None)
         st.session_state.pop("tarama_son_grafikler", None)
         _piyasa_verisi_cek_önbellekli.clear()
         gc.collect()
 
-        durum_kutusu = st.status("🚀 Düşük bellek modunda tarama başlatıldı...", expanded=True)
+        durum_kutusu = st.status("🚀 Hızlı ön eleme ve düşük bellek modunda tarama başlatıldı...", expanded=True)
         with durum_kutusu:
             hisseler_tum, temel_veriler = liste_getir()
-            hisseler = (
+            ham_liste = (
                 sorted([f"{k}.IS" for k in BIST100_DERINLIKLI])
                 if sadece_bist100 else hisseler_tum
             )
-            st.write(f"📡 **{len(hisseler)}** hisse 45'erli paketler halinde taranıyor (RAM korumalı)...")
+            hisseler = _tv_hizli_on_filtrele(ham_liste, temel_veriler)
+            elenen_adet = max(0, len(ham_liste) - len(hisseler))
+            if elenen_adet > 0:
+                st.write(
+                    f"⚡ TradingView ön elemesiyle **{elenen_adet}** hisse anında elendi; "
+                    f"kalan **{len(hisseler)}** güçlü aday taranıyor..."
+                )
+            else:
+                st.write(f"📡 **{len(hisseler)}** hisse 60'arlı paketler halinde taranıyor...")
             ilerleme = st.progress(0)
 
             ema21_ustu_sayac = 0
@@ -4553,8 +4604,8 @@ with sekme1:
                     pass
                 return sembol, df_hisse, ema21_durum, satir_sonuc
 
-            for p_idx in range(0, len(hisseler), 45):
-                paket = hisseler[p_idx:p_idx + 45]
+            for p_idx in range(0, len(hisseler), 60):
+                paket = hisseler[p_idx:p_idx + 60]
                 paket_veri = {}
                 try:
                     veri = yf.download(
@@ -4587,7 +4638,7 @@ with sekme1:
                 except Exception:
                     pass
 
-                with ThreadPoolExecutor(max_workers=4) as tarama_havuzu:
+                with ThreadPoolExecutor(max_workers=6) as tarama_havuzu:
                     for sembol, df_h, ema21_durum, satir_sonuc in tarama_havuzu.map(
                         _paralel_hisse_tara, paket_veri.items()
                     ):
