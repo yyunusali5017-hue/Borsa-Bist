@@ -4537,7 +4537,7 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
-            if st.button(
+    if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
         key="tarama_baslat_btn"
