@@ -3195,6 +3195,106 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v8.8) ====================
+    if bolunme_temettu_suphesi:
+        karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
+        ozet = (
+            f"Fiyatta olağandışı boşluk var, düzeltme tamamlanana kadar "
+            f"bekle. {kontrol_esik_fiyat} ₺ seviyesinde tekrar kontrol et."
+        )
+    elif kapanis < stop_loss or (
+        st_son_yon == -1
+        and macd_son < sig_son
+        and getiri < 0
+        and not gunluk_ilk_yukselis
+    ):
+        if hacim_yuksek_mi:
+            karar = f"🛑 HACİMLİ AŞAĞI KIRILIM ({hacim_x:.1f}x) — SATILABİLİR"
+            ozet = (
+                f"Hacimli düşüş ({hacim_x:.1f}x) ile ana destekler kırıldı, "
+                f"alıma uygun değil; elinde varsa satılabilir. Yeniden "
+                f"değerlendirmek için {kontrol_esik_fiyat} ₺ üzerine "
+                f"hacimli çıkışını bekle."
+            )
+        else:
+            karar = f"🛑 AŞAĞI KIRILIM ({hacim_x:.1f}x) — SATILABİLİR"
+            ozet = (
+                f"Ana destekler aşağı kırıldı (hacim: {hacim_x:.1f}x), "
+                f"alıma uygun değil; elinde varsa satılabilir. "
+                f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+            )
+    elif kapanis < iz_suren_stop and getiri < 0 and not gunluk_ilk_yukselis:
+        if hacim_yuksek_mi:
+            karar = f"🟠 HACİMLİ DESTEK KAYBI ({hacim_x:.1f}x) — SATILABİLİR"
+            ozet = (
+                f"Hacimli düşüş ({hacim_x:.1f}x) ile kâr koruma desteği "
+                f"aşağı kırıldı, alıma uygun değil. Yeniden alım için "
+                f"{kontrol_esik_fiyat} ₺ üzerini tekrar kontrol et."
+            )
+        else:
+            karar = "🟠 AŞAĞI KIRILIM UYARISI — SATILABİLİR"
+            ozet = (
+                f"Fiyat kâr koruma desteğinin altına sarktı, kârı korumak "
+                f"için satılabilir. Yeniden alım için {kontrol_esik_fiyat} ₺ "
+                f"üzerini tekrar kontrol et."
+            )
+    elif getiri <= -2.2 and vade != "Uzun Vade":
+        if hacim_yuksek_mi:
+            karar = f"🛑 HACİMLİ SERT DÜŞÜŞ ({hacim_x:.1f}x) — SATILABİLİR"
+            ozet = (
+                f"Hacimli satış baskısı ({hacim_x:.1f}x, %{getiri:.2f}) "
+                f"başladı, alıma uygun değil; elinde varsa satılabilir. "
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar "
+                f"kontrol et."
+            )
+        else:
+            karar = f"🔴 SERT DÜŞÜŞ (%{getiri:.2f}) — UYGUN DEĞİL"
+            ozet = (
+                f"Satıcılar çok baskın, düşüş durulmadan uzak dur. "
+                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa "
+                f"tekrar kontrol et."
+            )
+    elif (gap_veya_tavan_riski or getiri >= 8.5) and not momentum_avcisi:
+        karar = "🟡 ÇOK HIZLI YÜKSELDİ — BEKLE"
+        ozet = (
+            f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
+            f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
+        )
+    elif erken_prim_astimi:
+        karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — BEKLE"
+        ozet = (
+            f"Hisse günlük %{getiri:+.2f} yükselerek "
+            f"%{maks_gunluk_esik:.1f} erken giriş sınırını aştı, tepeden "
+            f"kovalama. Geri çekilmede {al_alt}-{al_ust} ₺ desteğini bekle."
+        )
+    elif rsi >= 78 or (mfi >= 85 and ilk_dirence_geldi):
+        karar = "🔴 DİRENCE DAYANDI / ŞİŞTİ — SATILABİLİR"
+        ozet = (
+            f"Yükseliş aşırı doygunluğa ulaştı ve direnç bölgesine gelindi, "
+            f"elinde varsa kâr alınabilir. Yeni alım için "
+            f"{al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
+        )
+    elif (rsi >= 72 or willr_son >= -8.0) and not ilk_dirence_geldi:
+        karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — BEKLE"
+        ozet = (
+            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana "
+            f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için "
+            f"{al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
+        )
+    elif yanlis_kirilim_riski and al_onay >= 5:
+        karar = "🟡 DİRENÇ ZORLANIYOR — BEKLE"
+        ozet = (
+            f"Fiyat direnci deniyor ama hacim yetersiz, tuzak olabilir. "
+            f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kalıcı olursa veya "
+            f"{hedef_1} ₺ direnci aşılırsa tekrar kontrol et."
+        )
+    elif testere_piyasa_riski and al_onay >= 5 and not patlama_var:
+        karar = "🟡 YATAY SEYİR — BEKLE"
+        ozet = (
+            f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
+            f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
+            f"{temel_cumle}"
+        )
 # ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v8.5) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
