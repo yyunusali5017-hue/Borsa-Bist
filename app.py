@@ -1556,6 +1556,85 @@ def _tradingview_bist_temel_cek():
     except Exception:
         pass
     return sonuc_map
+    @st.cache_data(ttl=3600, show_spinner=False)
+def liste_getir():
+    """Birden fazla kaynaktan güncel BIST sembollerini ve gerçek bilanço çarpanlarını birleştirir."""
+    temel_sozluk = _tradingview_bist_temel_cek()
+    hisseler = set()
+    yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL"}
+
+    def _kod_temizle(deger):
+        kod = str(deger or "").strip().upper()
+        kod = kod.replace(".IS", "").replace("BIST:", "")
+        kod = re.sub(r"[^A-Z0-9]", "", kod)
+        return KOD_DONUSUM_HARITASI.get(kod, kod)
+
+    def _kod_ekle(deger):
+        kod = _kod_temizle(deger)
+        if 2 <= len(kod) <= 6 and kod not in yasak:
+            hisseler.add(f"{kod}.IS")
+
+    for k in temel_sozluk.keys():
+        _kod_ekle(k)
+
+    try:
+        df_scr = bp.screen_stocks()
+        if df_scr is not None and not df_scr.empty:
+            for _, s in df_scr.iterrows():
+                ham_kod = s.get("symbol", s.get("Hisse", ""))
+                _kod_ekle(ham_kod)
+                temiz = _kod_temizle(ham_kod)
+                if temiz and temiz not in yasak and temiz not in temel_sozluk:
+                    temel_sozluk[temiz] = {
+                        "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
+                        "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
+                        "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
+                    }
+    except Exception:
+        pass
+
+    tamamlayici = """
+    A1CAP A1YEN ACSEL ADEL ADESE ADGYO AEFES AGHOL AGROT AHGAZ
+    AKBNK AKCNS AKENR AKFGY AKFYE AKGRT AKHAN AKSA AKSEN AKSGY ALARK
+    ALBRK ALFAS ALGYO ALKIM ALTNY ANHYT ANSGR ARCLK ARDYZ ARFYE
+    ASELS ASGYO ASTOR ATAGY ATAKP ATATP AVHOL AVPGY AYDEM AYEN
+    AYGAZ AZTEK BAGFS BANVT BASGZ BAYRK BERA BFREN BIENY BIMAS
+    BIOEN BJKAS BLCYT BMSTL BOBET BRSAN BRISA BRKSN BRKVY BRLSM
+    BUCIM CANTE CATES CCOLA CELHA CEMAS CEMTS CIMSA CLEBI CMBTN
+    CONSE COSMO CVKMD CWENE DAGI DAPGM DARDL DENGE DESA DEVA
+    DGATE DGGYO DIRIT DOAS DOCO DOFER DOGUB DOHOL DURDO DYOBY
+    EDATA EGEEN EGGUB EGPRO EGSER EKGYO EKOS EKSUN ELITE EMKEL
+    ENERY ENJSA ENKAI ENTRA EREGL ESCAR ESEN ETILR EUHOL EUPWR
+    EUREN EYGYO FADE FENER FLAP FMIZP FONET FORTE FRIGO FROTO
+    GARAN GEDIK GEDZA GENIL GENTS GEREL GESAN GLBMD GLRYH GLYHO
+    GOKNR GOLTS GOODY GOZDE GRSEL GSDDE GSDHO GSRAY GUBRF GWIND
+    HALKB HATEK HATSN HEKTS HKTM HTTBT HUNER IHAAS IHEVA IHGZT
+    IHLAS IHLGM IHYAY IMASM INDES INFO INGRM INTEM INVEO ISCTR
+    ISDMR ISFIN ISGYO ISMEN ISYAT IZENR JANTS KAREL KARSN KARTN
+    KATMR KAYSE KCAER KCHOL KENT KERVT KFEIN KGYO KLGYO KLKIM
+    KLMSN KLRHO KLSER KLSYN KMPUR KNFRT KONKA KONTR KONYA KOPOL
+    KORDS KRONT KRPLS KRSTL KRVGD KSTUR KTLEV KTSKR KUTPO KUYAS
+    KZBGY LIDER LIDFA LINK LKMNH LOGO LUKSK MAALT MAGEN MAKIM
+    MAKTK MANAS MAVI MEDTR MEGAP MEGMT MEPET MERCN MERIT METRO
+    MGROS MIATK MIPAZ MNDRS MNDTR MOBTL MPARK MRSHL MSGYO MTRKS
+    NATEN NETAS NTGAZ NTHOL NUGYO NUHCM ODAS OBASE ONCSM ORGE
+    OSTIM OTKAR OYAKC OYAYO OZATD OZKGY OZRDN PAPIL PARSN PASEU
+    PCILT PEKGY PENGD PENTA PETKM PETUN PGSUS PINSU PKART PLTUR
+    PNSUT POLHO POLTK PRDGS PRKAB PRKME QUAGR RALYH RAYSG REEDR
+    RGYAS RNPOL RODRG RTALB RYGYO RYSAS SAFKR SAHOL SAMAT SANEL
+    SANFM SANKO SASA SAYAS SDTTR SEGMN SEKFK SEKUR SELEC SELVA
+    SISE SKBNK SKTAS SMART SMRTG SNGYO SNICA SOKM SONME SRVGY
+    SUMAS TATEN TATGD TAVHL TBORG TCELL TCKRC TDGYO TEKTU TERA
+    TETMT TGSAS THYAO TKFEN TKNSA TLMAN TMSN TOASO TRALT TRCAS
+    TRENJ TRGYO TRILC TRMET TSKB TSPOR TTKOM TTRAK TUCLK TUKAS
+    TUPRS TURSG ULAS ULKER ULUSE ULUUN UNLU USAK VAKBN VAKFN
+    VAKKO VANGD VBTYZ VERUS VESBE VESTL VKFYO VKGYO YAPRK YATAS
+    YAYLA YEOTK YESIL YGGYO YIGIT YKBNK YKSLN YUNSA ZOREN
+    """.split()
+    for kod in tamamlayici:
+        _kod_ekle(kod)
+
+    return sorted(hisseler), temel_sozluk
 # ==================== PARÇA 9 / 26 (GÜNCEL v8.2 - HIZLANDIRILMIŞ) ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
