@@ -3264,7 +3264,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.1 - RENKLİ YARIN DİKKAT ETİKETİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.4 - AKILLI BEKLEME MESAJI) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3298,7 +3298,6 @@ def hisse_analiz_et(
                 f"{temel_cumle}"
             )
 
-    # Yarına Dikkat Etiketleri (Üst Tablo Karar Sütunu + Yorum Kartı Rengi)
     if (
         "SATILABİLİR" in karar
         or "AŞAĞI KIRILIM" in karar
@@ -3344,7 +3343,12 @@ def hisse_analiz_et(
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
-        if (
+        if kapanis <= al_ust * 1.003:
+            satis_plani_metin = (
+                f"⏳ Şu An Alım Yok — Fiyat destek bölgesinde ({al_alt} - {al_ust} ₺), "
+                f"hacimli yükseliş onayı bekle"
+            )
+        elif (
             "TEPKİ YÜKSELİŞİ" in karar
             or "YATAY SEYİR" in karar
             or "DİPTEN DÖNÜŞ" in karar
