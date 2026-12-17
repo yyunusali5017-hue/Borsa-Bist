@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v13.4",
+    page_title="Ünalın BIST Robotu Pro v13.5",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v13.4")
+st.title("📈 Ünalın BIST Robotu Pro v13.5")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -3126,22 +3126,30 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v12.1) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v13.5 - SARI ÖZET & MAVİ KUTU TAM UYUMLU) ====================
     elif gunluk_ayrisma_yetersiz and al_onay >= 6:
         karar = "🟡 ENDEKSTEN AYRIŞAMADI — BEKLE"
+        destek_ifade = (
+            f"fiyat destek bölgesinde ({al_alt}-{al_ust} ₺) tutunuyor, piyasanın sakinleşmesini bekle."
+            if kapanis <= al_ust * 1.003
+            else f"piyasa sakinleşene kadar veya {al_alt}-{al_ust} ₺ desteğini bekle."
+        )
         ozet = (
             f"BIST100 veya sektör endeksi satıcılıyken hisse endekse göre "
-            f"yeterince güçlü duramıyor (Göreli Güç: %{rolatif_guc:+.2f}). "
-            f"Piyasa sakinleşene kadar veya {al_alt}-{al_ust} ₺ desteğini bekle."
-            f"{temel_cumle}"
+            f"yeterince güçlü duramıyor (Göreli Güç: %{rolatif_guc:+.2f}), "
+            f"{destek_ifade}{temel_cumle}"
         )
     elif ilk_dirence_geldi and al_onay >= 6:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
+        destek_ifade = (
+            f"Fiyat şu an {al_alt}-{al_ust} ₺ destek bölgesinde; {round(en_yakin_direnc, 2)} ₺ direncinin hacimli kırılmasını bekle."
+            if kapanis <= al_ust * 1.003
+            else f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
+        )
         ozet = (
             f"Yükseliş var ama hisse ilk güçlü dirence "
-            f"({round(en_yakin_direnc, 2)} ₺) geldi, şimdi alma. "
-            f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ "
-            f"desteğine gevşemesini bekle.{temel_cumle}"
+            f"({round(en_yakin_direnc, 2)} ₺) yaklaştı, şimdi alma. "
+            f"{destek_ifade}{temel_cumle}"
         )
     elif gunluk_ilk_yukselis and al_onay >= 7 and (
         not tekil_mod or gun_ici_onay
@@ -3184,17 +3192,25 @@ def hisse_analiz_et(
         and al_onay >= 7
     ):
         karar = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
+        destek_ifade = (
+            f"Fiyat zaten {al_alt}-{al_ust} ₺ destek bölgesinde, saatlik yükseliş onayını bekle."
+            if kapanis <= al_ust * 1.003
+            else f"Fiyat {al_alt}-{al_ust} ₺ desteğine geldiğinde tekrar kontrol et."
+        )
         ozet = (
             f"Günlük görünüm olumlu ama kısa vadeli saatlik onay "
-            f"henüz gelmedi, bekle. Fiyat {al_alt}-{al_ust} ₺ "
-            f"desteğine geldiğinde tekrar kontrol et."
+            f"henüz gelmedi, bekle. {destek_ifade}"
         )
     elif yetersiz_rr and al_onay >= 7:
         karar = "🟡 HEDEFE YAKIN — BEKLE"
+        destek_ifade = (
+            f"Fiyat {al_alt}-{al_ust} ₺ bölgesinde ancak hedef marjı dar, kırılım onayı bekle."
+            if kapanis <= al_ust * 1.003
+            else f"Daha güvenli giriş için {al_alt}-{al_ust} ₺ desteğine çekilince tekrar kontrol et."
+        )
         ozet = (
             f"Görünüm olumlu ama mevcut fiyattan stop mesafesi uzak, bekle. "
-            f"Daha güvenli giriş için {al_alt}-{al_ust} ₺ desteğine "
-            f"çekilince tekrar kontrol et."
+            f"{destek_ifade}"
         )
     elif al_onay >= 7 and zayif_gecmis_riski:
         karar = "🟠 YUKARI DÖNÜŞ — TEMKİNLİ AL"
@@ -3252,10 +3268,15 @@ def hisse_analiz_et(
             )
     elif al_onay >= 5:
         karar = "🟡 ONAY EKSİK — BEKLE"
+        destek_ifade = (
+            f"Fiyat zaten {al_alt}-{al_ust} ₺ destek bölgesinde, hacim ve para girişi onayını bekle."
+            if kapanis <= al_ust * 1.003
+            else f"{al_alt}-{al_ust} ₺ desteğini izle."
+        )
         ozet = (
             f"Trend pozitif görünse de tam alım onayı için hacim ({hacim_x:.1f}x) "
             f"veya para girişi henüz tam olgunlaşmadı, bekle. "
-            f"{al_alt}-{al_ust} ₺ desteğini izle.{temel_cumle}"
+            f"{destek_ifade}{temel_cumle}"
         )
     elif willr_erken_dip and cmf_son > 0:
         karar = "🟡 DİPTEN DÖNÜŞ BAŞLADI — BEKLE"
