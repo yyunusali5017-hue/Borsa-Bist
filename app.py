@@ -2791,7 +2791,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.7 - ERKEN TİYO & HEDEF UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.8 - HACİM PATLAMALI ERKEN TİYO) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2820,12 +2820,12 @@ def hisse_analiz_et(
     )
 
     yarin_dikkat_adayi = bool(
-        (cmf_son >= 0.04)
+        (cmf_son >= 0.04 or (cmf_son >= 0.015 and hacim_x >= 2.20))
         and (kapanis > ema9)
         and (kapanis >= acilis)
-        and (0.0 <= getiri <= 4.5)
+        and (0.0 <= getiri <= 4.8)
         and (rsi <= 75.5)
-        and (zirveden_gevseme_yuzde <= 1.35)
+        and (zirveden_gevseme_yuzde <= 1.50)
         and (
             (bugun_sikisma and sqz_mom_son > 0)
             or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -4870,7 +4870,7 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v12.6 - ESNEK SAATLİK DOĞRULAMA) ====================
+ # ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v13.8 - ERKEN TİYO SAATLİK KORUMASI) ====================
                     detay_t = detayli_temel_analiz_getir(kod_h, hizli_mod=True)
                     gercek_sektor = (
                         detay_t.get("sektor_kodu")
@@ -4977,22 +4977,25 @@ with sekme1:
                         e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
                         satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 1H:{h_kisim}"
 
-                        # Yalnızca saatlik veri geldiği halde açıkça olumsuzsa beklet; veri gecikmeli/eksikse günlük onaya güven
+                        # Yalnızca saatlik veri geldiği halde açıkça olumsuzsa beklet; Erken Tiyo etiketli hisseleri koru
                         if veri_tam and not gun_ici_onay:
-                            if not piyasa_rontgeni:
+                            erken_tiyo_var = "ERKEN TİYO" in str(satir_dict.get("Karar / Sinyal", ""))
+                            if not piyasa_rontgeni and not erken_tiyo_var:
                                 return None
-                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
+                            if not erken_tiyo_var:
+                                satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
                             satir_dict["Önerilen Lot"] = 0
                             satir_dict["Kalite Endeksi"] = max(
-                                0, int(satir_dict["Kalite Endeksi"] * 0.85)
+                                0, int(satir_dict["Kalite Endeksi"] * 0.88)
                             )
                             al_b = satir_dict.get("Al Bölgesi", "-")
-                            satir_dict["Robot Özeti"] = (
-                                "Günlük görünüm pozitif ancak saatlik teyit "
-                                f"henüz gelmedi. {al_b} ₺ desteğini izle."
-                            )
+                            if not erken_tiyo_var:
+                                satir_dict["Robot Özeti"] = (
+                                    "Günlük görünüm pozitif ancak saatlik teyit "
+                                    f"henüz gelmedi. {al_b} ₺ desteğini izle."
+                                )
 
-                    return satir_dict                                          
+                    return satir_dict                                         
 # ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v11.7) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
