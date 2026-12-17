@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v12.9",
+    page_title="Ünalın BIST Robotu Pro v13.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v12.9")
+st.title("📈 Ünalın BIST Robotu Pro v13.2")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -3509,7 +3509,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v12.6 - DENGELİ KALİTE BARAJI) ====================
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v13.2 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3613,10 +3613,10 @@ def hisse_analiz_et(
     )
 
     dusuk_hacim_uyari = bool(hacim_x < 0.85)
-    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 52)
+    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 42)
 
     if (
-        kontrol["Kontrol Zekası Puanı"] < 48
+        kontrol["Kontrol Zekası Puanı"] < 42
         or vbts_tedbir_suphesi
         or cmf_son < 0.0
         or kap_skor_etki < 0
@@ -3624,7 +3624,7 @@ def hisse_analiz_et(
         or dusuk_kalite_uyari
         or uzun_vade_bilanco_zayif
     ):
-        if kontrol["Kontrol Zekası Puanı"] < 42 or kap_skor_etki < 0:
+        if kontrol["Kontrol Zekası Puanı"] < 38 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(
                 0, int(sonuc_dict["Kalite Endeksi"] * 0.90)
             )
@@ -3647,7 +3647,7 @@ def hisse_analiz_et(
             elif dusuk_hacim_uyari:
                 neden_etiket = f"Hacim {hacim_x:.1f}x < 0.85x"
             elif dusuk_kalite_uyari:
-                neden_etiket = f"Kalite {sonuc_dict['Kalite Endeksi']}/52"
+                neden_etiket = f"Kalite {sonuc_dict['Kalite Endeksi']}/42"
             else:
                 neden_etiket = "Kontrol Zekâsı"
 
