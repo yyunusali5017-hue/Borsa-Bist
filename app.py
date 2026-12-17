@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v13.2",
+    page_title="Ünalın BIST Robotu Pro v13.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v13.2")
+st.title("📈 Ünalın BIST Robotu Pro v13.3")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -2814,7 +2814,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.0 - ZİRVE KALKANI & YARIN DİKKAT TÜYOSU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.3 - HEDEFE YAKIN ÇELİŞKİSİ DÜZELTİLDİ) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2867,7 +2867,6 @@ def hisse_analiz_et(
     )
 
     endeks_baskili = endeks_degisim <= -1.5
-    yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
     zayif_gecmis_riski = bool(
         gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
@@ -2966,6 +2965,7 @@ def hisse_analiz_et(
     risk = max(kapanis - stop_loss, 0.01)
     odul = max(hedef_1 - kapanis, 0.0)
     rr_oran = round(odul / risk, 2)
+    yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
 
     if vade == "Günlük Al-Sat":
         en_yakin_direnc = min([d for d in (piv_r1, fib_tepe) if d > kapanis], default=hedef_1)
