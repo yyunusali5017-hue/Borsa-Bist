@@ -2791,7 +2791,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.3 - HEDEFE YAKIN ÇELİŞKİSİ DÜZELTİLDİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.7 - ERKEN TİYO & HEDEF UYUMU) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2820,16 +2820,17 @@ def hisse_analiz_et(
     )
 
     yarin_dikkat_adayi = bool(
-        (cmf_son >= 0.05)
+        (cmf_son >= 0.04)
         and (kapanis > ema9)
         and (kapanis >= acilis)
-        and (0.0 <= getiri <= 3.8)
-        and (zirveden_gevseme_yuzde <= 1.20)
+        and (0.0 <= getiri <= 4.5)
+        and (rsi <= 75.5)
+        and (zirveden_gevseme_yuzde <= 1.35)
         and (
             (bugun_sikisma and sqz_mom_son > 0)
             or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
             or (mum_formasyon != "Standart")
-            or (hacim_x >= 1.35 and st_son_yon == 1)
+            or (hacim_x >= 1.30 and st_son_yon == 1)
         )
     )
 
@@ -2958,7 +2959,7 @@ def hisse_analiz_et(
         en_yakin_destek = max(uzun_destek_adaylar, default=al_alt)
 
     ilk_dirence_uzaklik = ((en_yakin_direnc - kapanis) / kapanis) * 100.0 if kapanis > 0 else 99.0
-    direnc_tampon_esik = 1.5 if vade == "Günlük Al-Sat" else 1.5
+    direnc_tampon_esik = 1.5
     ilk_dirence_geldi = bool(0 <= ilk_dirence_uzaklik <= direnc_tampon_esik)
 
     destege_uzaklik = ((kapanis - en_yakin_destek) / kapanis) * 100.0 if kapanis > 0 else 99.0
@@ -2992,10 +2993,10 @@ def hisse_analiz_et(
         para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
 
     if yarin_dikkat_adayi:
-        para_cumle += " ✨ YARIN DİKKAT: Sıkışma, mum yapısı ve para girişi yarın için yükseliş potansiyeline işaret ediyor."
+        para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v12.1) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v13.7 - ESNEK ŞİŞME EŞİĞİ) ====================
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
@@ -3082,7 +3083,7 @@ def hisse_analiz_et(
             f"elinde varsa kâr alınabilir. Yeni alım için "
             f"{al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
         )
-    elif (rsi >= 72 or willr_son >= -8.0) and not ilk_dirence_geldi:
+    elif (rsi >= 76 or (willr_son >= -5.0 and rsi >= 72)) and not ilk_dirence_geldi:
         karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — BEKLE"
         ozet = (
             f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana "
@@ -3262,7 +3263,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.6 - TEK MERKEZLİ İŞLEM PLANI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.7 - ERKEN TİYO & TEK MERKEZ PLAN) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3306,9 +3307,14 @@ def hisse_analiz_et(
         if "YARIN DİKKAT" not in ozet:
             ozet += " | 🔴 YARIN DİKKAT: Satış baskısı ve destek kırılımı nedeniyle yarın da düşüş riski sürüyor."
     elif yarin_dikkat_adayi and "SATILABİLİR" not in karar and "UYGUN DEĞİL" not in karar:
-        karar = f"🟢 YARIN DİKKAT (Yükseliş Adayı) | {karar}"
-        if "YARIN DİKKAT" not in ozet:
-            ozet += " | 🟢 YARIN DİKKAT: Sıkışma, mum yapısı ve para girişi yarın için yükseliş potansiyeline işaret ediyor."
+        if "ŞİŞTİ" in karar or "HIZLI YÜKSELDİ" in karar:
+            karar = f"🟢 ERKEN TİYO (Destekten İzle) | {karar}"
+            if "ERKEN TİYO" not in ozet:
+                ozet += " | 🟢 ERKEN TİYO: Yükseliş ivmesi güçlü ancak kısa vadede gerildiği için destek bölgesinden kademeli izle."
+        else:
+            karar = f"🟢 YARIN DİKKAT (Erken Tiyo) | {karar}"
+            if "ERKEN TİYO" not in ozet:
+                ozet += " | 🟢 ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     alim_uygun_degil_etiketleri = (
         "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI",
