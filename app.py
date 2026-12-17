@@ -2814,7 +2814,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v12.6 - DENGELİ KARAR MOTORU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.0 - ZİRVE KALKANI & YARIN DİKKAT TÜYOSU) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2838,7 +2838,22 @@ def hisse_analiz_et(
         if en_yuksek_gun > 0 else 0.0
     )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat") and (zirveden_gevseme_yuzde > 2.20)
+        (vade == "Günlük Al-Sat" and zirveden_gevseme_yuzde > 1.80)
+        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 1.80 and getiri >= 3.0)
+    )
+
+    yarin_dikkat_adayi = bool(
+        (cmf_son >= 0.05)
+        and (kapanis > ema9)
+        and (kapanis >= acilis)
+        and (0.0 <= getiri <= 3.8)
+        and (zirveden_gevseme_yuzde <= 1.20)
+        and (
+            (bugun_sikisma and sqz_mom_son > 0)
+            or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+            or (mum_formasyon != "Standart")
+            or (hacim_x >= 1.35 and st_son_yon == 1)
+        )
     )
 
     endeks_veya_sektor_zayif = bool(
@@ -2998,6 +3013,9 @@ def hisse_analiz_et(
         para_cumle = "Para akışı pozitif seyrediyor."
     else:
         para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
+
+    if yarin_dikkat_adayi:
+        para_cumle += " ✨ YARIN DİKKAT: Sıkışma, mum yapısı ve para girişi yarın için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
 # ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v12.1) ====================
