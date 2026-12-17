@@ -3264,7 +3264,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v8.5) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.1 - RENKLİ YARIN DİKKAT ETİKETİ) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3297,6 +3297,21 @@ def hisse_analiz_et(
                 f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
                 f"{temel_cumle}"
             )
+
+    # Yarına Dikkat Etiketleri (Üst Tablo Karar Sütunu + Yorum Kartı Rengi)
+    if (
+        "SATILABİLİR" in karar
+        or "AŞAĞI KIRILIM" in karar
+        or "DESTEK KAYBI" in karar
+        or "SERT DÜŞÜŞ" in karar
+    ):
+        karar = f"🔴 YARIN DİKKAT (Düşüş Riski) | {karar}"
+        if "YARIN DİKKAT" not in ozet:
+            ozet += " | 🔴 YARIN DİKKAT: Satış baskısı ve destek kırılımı nedeniyle yarın da düşüş riski sürüyor."
+    elif yarin_dikkat_adayi and "SATILABİLİR" not in karar and "UYGUN DEĞİL" not in karar:
+        karar = f"🟢 YARIN DİKKAT (Yükseliş Adayı) | {karar}"
+        if "YARIN DİKKAT" not in ozet:
+            ozet += " | 🟢 YARIN DİKKAT: Sıkışma, mum yapısı ve para girişi yarın için yükseliş potansiyeline işaret ediyor."
 
     if onerilen_lot >= 2:
         alim_l1 = onerilen_lot // 2
@@ -3944,7 +3959,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (GÜNCEL) ====================
+# ==================== PARÇA 18 / 26 (GÜNCEL v13.1 - YARIN DİKKAT RENKLİ KARTLAR) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4011,12 +4026,15 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             h1_f = satir.get("Hedef 1", "-")
             fk_val = satir.get("F/K")
 
-            if ("ALINABİLİR" in sinyal or "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal) and "SATILABİLİR" not in sinyal and "TEMKİNLİ" not in sinyal:
-                kenar_renk = "#00e676"
-            elif "AŞAĞI KIRILIM" in sinyal or "UYGUN DEĞİL" in sinyal or "SATILABİLİR" in sinyal or "STOP" in sinyal:
+            if "🔴 YARIN DİKKAT" in sinyal or "AŞAĞI KIRILIM" in sinyal or "UYGUN DEĞİL" in sinyal or "SATILABİLİR" in sinyal or "STOP" in sinyal:
                 kenar_renk = "#ff5252"
+                kart_arka = "#2a1619"
+            elif "🟢 YARIN DİKKAT" in sinyal or (("ALINABİLİR" in sinyal or "DİREKT AL" in sinyal or "GÜÇLÜ AL" in sinyal) and "TEMKİNLİ" not in sinyal):
+                kenar_renk = "#00e676"
+                kart_arka = "#13291e"
             else:
                 kenar_renk = "#ffb74d"
+                kart_arka = "#1a202c"
 
             try:
                 g_val = float(gunluk)
@@ -4044,7 +4062,7 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                 al_bolge_goster = al_bolge_metin if "₺" in al_bolge_metin else f"{al_bolge_metin} ₺"
 
             kart_html = (
-                f"<div style='background-color:#1a202c;border-left:4px solid {kenar_renk};"
+                f"<div style='background-color:{kart_arka};border-left:5px solid {kenar_renk};"
                 f"padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
                 f"<div style='font-size:1.02rem;font-weight:700;color:#ffffff;'>"
                 f"📌 {hisse} | {sinyal} | {fiyat} ₺ ({g_str})</div>"
