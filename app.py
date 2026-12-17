@@ -155,7 +155,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v11.0 - ANLIK BİGPARA, BORSAPY & TV HACİM) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v12.5 - SEMBOl VERİSİ İNDİRME EKLENDİ) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -166,6 +166,43 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         return varsayilan
     finally:
         havuz.shutdown(wait=False, cancel_futures=True)
+
+@st.cache_data(ttl=300, show_spinner=False)
+def sembol_verisi_indir(temiz_kod, period="2y"):
+    """Tekil analiz, kıyaslama ve portföy için hissenin geçmiş OHLCV mum verisini indirir."""
+    kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
+    if not kod:
+        return None
+    yf_sembol = f"{kod}.IS"
+    try:
+        df = yf.download(
+            yf_sembol,
+            period=period,
+            auto_adjust=True,
+            progress=False,
+            timeout=6
+        )
+        if df is not None and not df.empty:
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
+            df = df.dropna(subset=["Close", "High", "Low", "Open", "Volume"])
+            if not df.empty:
+                return df
+    except Exception:
+        pass
+
+    # Yedek kaynak: borsapy
+    def _bp_gecmis():
+        t = bp.Ticker(kod)
+        d = t.history(period=period)
+        if d is not None and not d.empty:
+            d.columns = [str(c).title() for c in d.columns]
+            gerekli = ["Close", "High", "Low", "Open", "Volume"]
+            if all(col in d.columns for col in gerekli):
+                return d.dropna(subset=gerekli)
+        return None
+
+    return _zaman_asimli_calistir(_bp_gecmis, sure=4.0, varsayilan=None)
 
 def _tradingview_tekil_fiyat_cek(temiz_kod):
     """TradingView BIST tablosundan yedek kapanış, önceki kapanış ve hacmi okur."""
