@@ -4107,7 +4107,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 (GÜNCEL v11.5 - SIKILAŞTIRILMIŞ VARSAYILAN EŞİKLER) ====================
+# ==================== PARÇA 20 / 26 (1. YARI - GÜNCEL v12.9 - ANA EKRAN PARA GİRİŞ/ÇIKIŞ ŞERİDİ) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -4181,25 +4181,40 @@ if xu_fiyat > 0:
         + _sektor_metin_hazirla("XUHIZ", "Hizmet")
         + _sektor_metin_hazirla("XUSIN", "Sınai")
     )
+    if xu_degisim >= 1.25:
+        para_akis_etiket = "🟢 BORSAYA GÜÇLÜ PARA GİRİŞİ VAR"
+    elif xu_degisim >= 0.30:
+        para_akis_etiket = "🟢 BORSAYA PARA GİRİŞİ VAR"
+    elif xu_degisim > -0.40:
+        para_akis_etiket = "🟡 PARA AKIŞI YATAY / KARARSIZ"
+    elif xu_degisim > -1.25:
+        para_akis_etiket = "🟠 BORSADAN PARA ÇIKIŞI BAŞLADI"
+    else:
+        para_akis_etiket = "🔴 BORSADAN SERT PARA ÇIKIŞI VAR"
+
     if xu_degisim <= -1.5:
         st.error(
             f"🛡️ **ENDEKS KALKANI AKTİF — BIST100:** {xu_fiyat:,.2f} "
-            f"(%{xu_degisim:.2f}) | Durum: **{xu_durum}**"
-            f"{sektor_bilgi_txt} — Piyasada sert satış baskısı var, "
-            "robot puan kesintisi ve temkinli modu devreye aldı."
+            f"(%{xu_degisim:.2f}) | **{para_akis_etiket}** ({xu_durum})"
+            f"{sektor_bilgi_txt}"
         )
     elif xu_degisim < -0.4:
         st.warning(
-            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
-            f"(%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**"
-            f"{sektor_bilgi_txt} — Endeks ve sektöründen pozitif "
-            "ayrışan hisselere odaklanın."
+            f"🛡️ **BIST100:** {xu_fiyat:,.2f} "
+            f"(%{xu_degisim:.2f}) | **{para_akis_etiket}** ({xu_durum})"
+            f"{sektor_bilgi_txt}"
+        )
+    elif xu_degisim >= 0.30:
+        st.success(
+            f"🛡️ **BIST100:** {xu_fiyat:,.2f} "
+            f"(+%{xu_degisim:.2f}) | **{para_akis_etiket}** ({xu_durum})"
+            f"{sektor_bilgi_txt}"
         )
     else:
         isaret_xu = "+" if xu_degisim > 0 else ""
         st.info(
-            f"🛡️ **BIST100 Endeks Durumu:** {xu_fiyat:,.2f} "
-            f"({isaret_xu}%{xu_degisim:.2f}) | Görünüm: **{xu_durum}**"
+            f"🛡️ **BIST100:** {xu_fiyat:,.2f} "
+            f"({isaret_xu}%{xu_degisim:.2f}) | **{para_akis_etiket}** ({xu_durum})"
             f"{sektor_bilgi_txt}"
         )
 
@@ -4209,7 +4224,7 @@ sekme1, sekme2, sekme3, sekme4 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v12.9) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4277,18 +4292,18 @@ with sekme1:
                 "Güç Endeksi (RSI) Aralığı",
                 min_value=10,
                 max_value=95,
-                value=(45, 68),
+                value=(40, 72),
                 key="tarama_rsi_slider"
             )
             max_gunluk_getiri = st.slider(
                 "🎯 Maks. Günlük Yükseliş (% — Erken Kırılım)",
                 min_value=1.0,
                 max_value=8.0,
-                value=3.8,
+                value=4.2,
                 step=0.2,
                 help=(
                     "Günlük Al-Sat modunda yukarı kırılımın henüz "
-                    "başındaki (%0.5-%3.8 civarı) hisseleri yakalar."
+                    "başındaki (%0.5-%4.2 civarı) hisseleri yakalar."
                 ),
                 key="tarama_max_gunluk_slider"
             )
@@ -4311,10 +4326,10 @@ with sekme1:
                 key="tarama_max_fk_num"
             )
             sadece_yuksek_karne = st.checkbox(
-                "🏆 Geçmiş Başarısı Yüksek (≥55)",
+                "🏆 Geçmiş Başarısı Yüksek (≥50)",
                 value=False,
                 help=(
-                    "Son 2 yıllık backtest başarısı ve güven puanı 55 ve "
+                    "Son 2 yıllık backtest başarısı ve güven puanı 50 ve "
                     "üzeri olanları seçer."
                 ),
                 key="tarama_yuksek_karne_chk"
@@ -4324,15 +4339,14 @@ with sekme1:
                 "Min. Hacim Artışı (x kat)",
                 min_value=0.1,
                 max_value=10.0,
-                value=1.25,
+                value=0.85,
                 step=0.05,
                 help=(
-                    "20 günlük ortalama hacme göre minimum hacim katı "
-                    "(≥1.25x gerçek kurumsal giriş teyididir)."
+                    "20 günlük ortalama hacme göre minimum hacim katı."
                 ),
                 key="tarama_min_hacim_num"
             )
-            varsayilan_tl = 50.0 if vade_secimi == "Günlük Al-Sat" else 30.0
+            varsayilan_tl = 30.0 if vade_secimi == "Günlük Al-Sat" else 20.0
             min_tl_milyon = st.number_input(
                 "Min. İşlem Hacmi (Milyon TL)",
                 min_value=0.0,
@@ -4363,26 +4377,26 @@ with sekme1:
     maks_aday_sayisi = 15
     grafik_sayisi = 5
 
-    ayarlar_sozluk = {
-        'vade': vade_secimi,
-        'momentum_avcisi': momentum_avcisi,
-        'piyasa_rontgeni': piyasa_rontgeni,
-        'sadece_bist100': sadece_bist100,
-        'elit_secici_mod': elit_secici_mod,
-        'min_rsi': rsi_aralik[0],
-        'max_rsi': rsi_aralik[1],
-        'max_gunluk_getiri': max_gunluk_getiri,
-        'min_hacim': min_hacim,
-        'min_tl_hacim': min_tl_milyon * 1_000_000,
-        'fk_aktif': fk_aktif,
-        'max_fk': max_fk,
-        'trend_sarti': trend_sarti,
-        'sadece_sikisma': sadece_sikisma,
-        'sadece_patlama': sadece_patlama,
-        'sadece_yuksek_karne': sadece_yuksek_karne,
-        'toplam_sermaye': toplam_sermaye_input,
-        'risk_yuzde': risk_yuzde_input
-    }
+    ayarlar_sozluk = dict(
+        vade=vade_secimi,
+        momentum_avcisi=momentum_avcisi,
+        piyasa_rontgeni=piyasa_rontgeni,
+        sadece_bist100=sadece_bist100,
+        elit_secici_mod=elit_secici_mod,
+        min_rsi=rsi_aralik[0],
+        max_rsi=rsi_aralik[1],
+        max_gunluk_getiri=max_gunluk_getiri,
+        min_hacim=min_hacim,
+        min_tl_hacim=min_tl_milyon * 1_000_000,
+        fk_aktif=fk_aktif,
+        max_fk=max_fk,
+        trend_sarti=trend_sarti,
+        sadece_sikisma=sadece_sikisma,
+        sadece_patlama=sadece_patlama,
+        sadece_yuksek_karne=sadece_yuksek_karne,
+        toplam_sermaye=toplam_sermaye_input,
+        risk_yuzde=risk_yuzde_input
+    )
 # ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v12.3 - TV ÖN ELEME & TAM PİYASA GENİŞLİĞİ) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
