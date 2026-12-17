@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v13.3",
+    page_title="Ünalın BIST Robotu Pro v13.4",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v13.3")
+st.title("📈 Ünalın BIST Robotu Pro v13.4")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
