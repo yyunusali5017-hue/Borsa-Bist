@@ -24,10 +24,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v12.5",
+    page_title="Ünalın BIST Robotu Pro v12.6",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v12.5")
+st.title("📈 Ünalın BIST Robotu Pro v12.6")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -2488,17 +2488,17 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v11.5 - EMA5/9 & SIKI VADE FİLTRELERİ) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v12.6 - DENGELİ VADE FİLTRELERİ) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
-        and (cmf_son > 0.04)
+        and (cmf_son > 0.02)
         and (kapanis > ema9 and kapanis > ema5)
     )
     erken_uzun_vade_aday = bool(
         (kapanis > sma50)
         and (ema21 > sma50)
-        and (cmf_son > 0.04)
+        and (cmf_son > 0.01)
         and (st_son_yon == 1)
     )
 
@@ -2522,15 +2522,15 @@ def hisse_analiz_et(
         if sikisma_filtre_aktif and not sikisma_hazirlik:
             return None, None
 
-        min_tl_esik = ayarlar.get("min_tl_hacim", 50_000_000)
+        min_tl_esik = ayarlar.get("min_tl_hacim", 20_000_000)
         if not momentum_avcisi and not patlama_filtre_aktif:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
                     return None, None
-                if getiri < 0.25:
+                if getiri < 0.0:
                     return None, None
             elif vade == "Orta Vade":
-                if getiri <= -2.5:
+                if getiri <= -3.0:
                     return None, None
 
         etkin_hacim_lot = max(bugun_h, ort_h20)
@@ -2539,12 +2539,12 @@ def hisse_analiz_et(
                 if (kapanis * etkin_hacim_lot) < min_tl_esik:
                     return None, None
 
-        min_hacim_esik = max(ayarlar.get("min_hacim", 1.25), 1.25) if vade == "Günlük Al-Sat" else ayarlar.get("min_hacim", 1.0)
+        min_hacim_esik = ayarlar.get("min_hacim", 0.85)
         if not momentum_avcisi and not sikisma_filtre_aktif and hacim_x < min_hacim_esik:
             return None, None
 
-        min_r = ayarlar.get("min_rsi", 45)
-        max_r = 85 if (momentum_avcisi or patlama_filtre_aktif) else ayarlar.get("max_rsi", 68)
+        min_r = ayarlar.get("min_rsi", 40)
+        max_r = 85 if (momentum_avcisi or patlama_filtre_aktif) else ayarlar.get("max_rsi", 72)
         etkin_min_r = min(min_r, 32) if erken_dip_donusu else min_r
         aktif_rsi = (
             haftalik_rsi
@@ -2558,23 +2558,24 @@ def hisse_analiz_et(
 
         if ayarlar.get("trend_sarti", True):
             if vade == "Günlük Al-Sat":
-                ort_ust = (kapanis > ema5) and (kapanis > ema9) and (ema5 >= ema9 * 0.998)
+                ort_ust = (kapanis > ema9) and (kapanis > ema21 * 0.995)
                 yon_ust = (
-                    (kapanis > vwap) and (psar_pozitif or st_son_yon == 1) and (cmf_son > 0.04)
+                    (kapanis > vwap * 0.995) and (psar_pozitif or st_son_yon == 1) and (cmf_son > 0.0)
                 )
                 if not (ort_ust and yon_ust):
                     return None, None
             elif vade == "Orta Vade":
                 hafta_ok = (
                     st_son_yon == 1
-                    and (haftalik_onay or haftalik_st_pozitif)
+                    or haftalik_onay
+                    or haftalik_st_pozitif
                 )
-                if not ((kapanis > ema21 and kapanis > sma50 and hafta_ok and cmf_son > 0.02 and adx_son >= 20) or erken_dip_donusu):
+                if not ((kapanis > ema21 and kapanis > sma50 * 0.99 and hafta_ok and cmf_son > 0.0 and adx_son >= 17) or erken_dip_donusu):
                     return None, None
             elif vade == "Uzun Vade":
-                bulut_ok = (kapanis > ichi_ust) and (kapanis > sma50)
+                bulut_ok = (kapanis > ichi_ust) or (kapanis > sma50)
                 if not (
-                    (kapanis > sma200 and bulut_ok and st_son_yon == 1 and cmf_son > 0.0)
+                    (kapanis > sma200 and bulut_ok and st_son_yon == 1)
                     or erken_uzun_vade_aday
                 ):
                     return None, None
@@ -2588,13 +2589,11 @@ def hisse_analiz_et(
             _, g_oran_on, _, _, g_puan_on = (
                 gecmis_sinyal_karnesi_hesapla(df, vade=vade)
             )
-            if g_oran_on < 55.0 or g_puan_on < 55:
+            if g_oran_on < 50.0 or g_puan_on < 50:
                 return None, None
 
         if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif:
-            if yanlis_kirilim_riski or ortalamadan_uzak_riski or testere_piyasa_riski:
-                return None, None
-            if direnc_yakin_riski:
+            if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
 # ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v8.3 - VADE AYRIMI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
@@ -2815,7 +2814,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v12.0 - GÜNLÜK ZİRVE & ENDEKS KALKANI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v12.6 - DENGELİ KARAR MOTORU) ====================
     gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
         gecmis_sinyal_karnesi_hesapla(df, vade=vade)
     )
@@ -2825,64 +2824,57 @@ def hisse_analiz_et(
         kapanis > ichi_ust,
         obv_pozitif,
         macd_son > sig_son,
-        45 <= rsi <= 68,
-        cmf_son > 0.06,
+        42 <= rsi <= 70,
+        cmf_son > 0.02,
         psar_pozitif,
-        adx_son >= 20,
+        adx_son >= 18,
         haftalik_onay,
         aroon_taze_trend,
-        chop_son < 56.0
+        chop_son < 58.0
     ])
 
-    # Gün içi zirveden (High) %1.2'den fazla gevşeyen hisselerde tepeden dönüş tuzağı vardır
     zirveden_gevseme_yuzde = (
         ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0
         if en_yuksek_gun > 0 else 0.0
     )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat") and (zirveden_gevseme_yuzde > 1.20)
+        (vade == "Günlük Al-Sat") and (zirveden_gevseme_yuzde > 2.20)
     )
 
-    # Endeks veya sektör eksideyken günlük al-satta en az +%1.5 pozitif ayrışma şartı
     endeks_veya_sektor_zayif = bool(
-        (endeks_degisim < -0.25)
-        or (sektor_degisim is not None and sektor_degisim < -0.40)
+        (endeks_degisim < -0.60)
+        or (sektor_degisim is not None and sektor_degisim < -0.80)
     )
     gunluk_ayrisma_yetersiz = bool(
         (vade == "Günlük Al-Sat")
         and endeks_veya_sektor_zayif
-        and (rolatif_guc < 1.50)
+        and (rolatif_guc < 0.50)
     )
 
-    endeks_baskili = endeks_degisim <= -1.2
-    yetersiz_rr = rr_oran < (1.30 if vade == "Günlük Al-Sat" else 1.40)
+    endeks_baskili = endeks_degisim <= -1.5
+    yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
     zayif_gecmis_riski = bool(
-        gecmis_adet >= 3 and (gecmis_oran < 48.0 or guven_puani < 35)
+        gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
     gunluk_al_sartlari_guclu = (
-        (kapanis > ema5)
-        and (kapanis > ema9)
-        and (ema5 >= ema9 * 0.998)
-        and (kapanis > aktif_vwap)
-        and (psar_pozitif and st_son_yon == 1)
-        and (cmf_son >= 0.07)
-        and (hacim_x >= 1.40)
+        (kapanis > ema9)
+        and (kapanis > aktif_vwap * 0.996)
+        and (psar_pozitif or st_son_yon == 1)
+        and (cmf_son >= 0.02)
+        and (hacim_x >= 0.85)
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
     )
 
     gunluk_ilk_yukselis = bool(
         (vade == "Günlük Al-Sat")
-        and (0.60 <= getiri <= maks_gunluk_esik)
-        and (kapanis > acilis)
-        and (kapanis > ema5)
+        and (0.20 <= getiri <= maks_gunluk_esik)
+        and (kapanis >= acilis)
         and (kapanis > ema9)
-        and (ema5 >= ema9 * 0.998)
-        and (kapanis > aktif_vwap)
-        and (cmf_son >= 0.07)
-        and (48 <= rsi <= 65)
-        and (hacim_x >= 1.40)
-        and temiz_mum
+        and (kapanis > aktif_vwap * 0.996)
+        and (cmf_son >= 0.02)
+        and (44 <= rsi <= 68)
+        and (hacim_x >= 0.85)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
@@ -2974,12 +2966,11 @@ def hisse_analiz_et(
         en_yakin_destek = max(uzun_destek_adaylar, default=al_alt)
 
     ilk_dirence_uzaklik = ((en_yakin_direnc - kapanis) / kapanis) * 100.0 if kapanis > 0 else 99.0
-    # Günlük Al-Sat için direnç yakınlık sınırı %1.8'den %2.8'e çıkarıldı
-    direnc_tampon_esik = 2.8 if vade == "Günlük Al-Sat" else 2.2
+    direnc_tampon_esik = 1.5 if vade == "Günlük Al-Sat" else 1.5
     ilk_dirence_geldi = bool(0 <= ilk_dirence_uzaklik <= direnc_tampon_esik)
 
     destege_uzaklik = ((kapanis - en_yakin_destek) / kapanis) * 100.0 if kapanis > 0 else 99.0
-    destege_geldi = bool(0 <= destege_uzaklik <= 1.8 and kapanis > stop_loss)
+    destege_geldi = bool(0 <= destege_uzaklik <= 2.2 and kapanis > stop_loss)
 
     temel_notlar = []
     if fk is not None and fk > 0:
@@ -3008,7 +2999,7 @@ def hisse_analiz_et(
     else:
         para_cumle = "Para çıkışı gözlense de diğer trend göstergeleri pozitif."
 
-    hacim_yuksek_mi = bool(hacim_x >= 1.60)
+    hacim_yuksek_mi = bool(hacim_x >= 1.40)
 # ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v12.1) ====================
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
@@ -3485,7 +3476,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v11.5 - KALİTE BARAJI & UZUN VADE BİLANÇO) ====================
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v12.6 - DENGELİ KALİTE BARAJI) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3583,24 +3574,24 @@ def hisse_analiz_et(
     uzun_vade_bilanco_zayif = bool(
         vade == "Uzun Vade"
         and (
-            (roe is not None and roe < 15.0)
-            or (borc_ozsermaye is not None and borc_ozsermaye > 180.0)
+            (roe is not None and roe < 10.0)
+            or (borc_ozsermaye is not None and borc_ozsermaye > 220.0)
         )
     )
 
-    dusuk_hacim_uyari = bool(hacim_x < 1.20)
-    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 62)
+    dusuk_hacim_uyari = bool(hacim_x < 0.85)
+    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 52)
 
     if (
-        kontrol["Kontrol Zekası Puanı"] < 55
+        kontrol["Kontrol Zekası Puanı"] < 48
         or vbts_tedbir_suphesi
-        or cmf_son < 0.02
+        or cmf_son < 0.0
         or kap_skor_etki < 0
         or dusuk_hacim_uyari
         or dusuk_kalite_uyari
         or uzun_vade_bilanco_zayif
     ):
-        if kontrol["Kontrol Zekası Puanı"] < 45 or kap_skor_etki < 0:
+        if kontrol["Kontrol Zekası Puanı"] < 42 or kap_skor_etki < 0:
             sonuc_dict["Kalite Endeksi"] = max(
                 0, int(sonuc_dict["Kalite Endeksi"] * 0.90)
             )
@@ -3618,19 +3609,19 @@ def hisse_analiz_et(
                 neden_etiket = "Tedbir / Oynaklık"
             elif uzun_vade_bilanco_zayif:
                 neden_etiket = "Bilanço / Borç Sınırı"
-            elif cmf_son < 0.02:
+            elif cmf_son < 0.0:
                 neden_etiket = "Para Girişi Zayıf"
             elif dusuk_hacim_uyari:
-                neden_etiket = f"Hacim {hacim_x:.1f}x < 1.2x"
+                neden_etiket = f"Hacim {hacim_x:.1f}x < 0.85x"
             elif dusuk_kalite_uyari:
-                neden_etiket = f"Kalite {sonuc_dict['Kalite Endeksi']}/62"
+                neden_etiket = f"Kalite {sonuc_dict['Kalite Endeksi']}/52"
             else:
                 neden_etiket = "Kontrol Zekâsı"
 
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             sonuc_dict["Robot Özeti"] = (
                 _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
-                + " | 🛡️ Sıkı kalite ve likidite barajı nedeniyle "
+                + " | 🛡️ Kalite ve likidite barajı nedeniyle "
                 "temkinli sınıfa alındı."
             )
 
@@ -4822,7 +4813,7 @@ with sekme1:
                                 satir_dict["Kademeli Satış Planı"] = (
                                     f"H1 ({yeni_h1}₺): {l1} Lot Sat | Kalan {l2} Lot İz Süren Stopla H2 ({yeni_h2}₺)"
                                 )
-# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v12.0 - ZORUNLU SAATLİK ONAY) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1-2 - GÜNCEL v12.6 - ESNEK SAATLİK DOĞRULAMA) ====================
                     detay_t = detayli_temel_analiz_getir(kod_h, hizli_mod=True)
                     gercek_sektor = (
                         detay_t.get("sektor_kodu")
@@ -4837,8 +4828,8 @@ with sekme1:
                             if (
                                 vade_secimi == "Günlük Al-Sat"
                                 and not piyasa_rontgeni
-                                and (xu_degisim < -0.25 or float(sek_deg) < -0.40)
-                                and (guncel_get - xu_degisim) < 1.50
+                                and (xu_degisim < -0.60 or float(sek_deg) < -0.80)
+                                and (guncel_get - xu_degisim) < 0.50
                             ):
                                 return None
 
@@ -4926,26 +4917,22 @@ with sekme1:
                             satir_dict.get("Zaman Dilimi Onay", "")
                             .split("1H:")[-1].split(" ")[0]
                         )
-                        e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❌")
+                        e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
                         satir_dict["Zaman Dilimi Onay"] = f"1S:{e_1s} | 1H:{h_kisim}"
 
-                        # Saatlik veri yoksa veya saatlik onay gelmemişse kesinlikle ALINABİLİR vermez
-                        if not veri_tam or not gun_ici_onay:
+                        # Yalnızca saatlik veri geldiği halde açıkça olumsuzsa beklet; veri gecikmeli/eksikse günlük onaya güven
+                        if veri_tam and not gun_ici_onay:
                             if not piyasa_rontgeni:
                                 return None
-                            satir_dict["Karar / Sinyal"] = (
-                                "🟡 GÜN İÇİ ONAY YOK — BEKLE"
-                                if veri_tam
-                                else "🟡 SAATLİK VERİ EKSİK — BEKLE"
-                            )
+                            satir_dict["Karar / Sinyal"] = "🟡 GÜN İÇİ ONAY YOK — BEKLE"
                             satir_dict["Önerilen Lot"] = 0
                             satir_dict["Kalite Endeksi"] = max(
-                                0, int(satir_dict["Kalite Endeksi"] * 0.80)
+                                0, int(satir_dict["Kalite Endeksi"] * 0.85)
                             )
                             al_b = satir_dict.get("Al Bölgesi", "-")
                             satir_dict["Robot Özeti"] = (
                                 "Günlük görünüm pozitif ancak saatlik teyit "
-                                f"doğrulanmadı, kör alım yapma. {al_b} ₺ desteğini izle."
+                                f"henüz gelmedi. {al_b} ₺ desteğini izle."
                             )
 
                     return satir_dict                                          
