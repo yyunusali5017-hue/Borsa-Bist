@@ -1643,7 +1643,7 @@ def liste_getir():
         _kod_ekle(kod)
 
     return sorted(hisseler), temel_sozluk
-# ==================== PARÇA 9 / 26 (GÜNCEL v13.6 - BAĞIMSIZ KONTROL ZEKÂSI) ====================
+# ==================== PARÇA 9 / 26 (GÜNCEL v14.6 - HIZLI 1S ONAY & KONTROL ZEKÂSI) ====================
 def haftalik_mumlara_donustur(df_gunluk):
     """
     Orta ve Uzun Vade analizinde günlük gürültüyü temizlemek için
@@ -1678,11 +1678,11 @@ def tamamlanmis_haftalik_mum_al(df_haftalik):
     return df_haftalik
 
 
-def gun_ici_coklu_onay_kontrol_et(temiz_kod, sadece_1h=False):
+def gun_ici_coklu_onay_kontrol_et(temiz_kod, sadece_1h=True):
     """
-    Esnek Gün İçi Onay Kontrolü (1 Saatlik Odaklı):
-    - Ana onay kararı yalnızca 1 saatlik (1h) grafikteki EMA9 ve Seans VWAP uyumuna göre verilir.
-    - Toplu taramada (sadece_1h=True) hız için 15m verisi indirilmez; Tekil Analizde bilgi amaçlı çekilir.
+    Hızlı Gün İçi Onay Kontrolü (1 Saatlik Odaklı):
+    - Ana onay kararı 1 saatlik (1h) grafikteki EMA9 ve Seans VWAP uyumuna göre verilir.
+    - Gereksiz 15m indirmesi kapatılarak tarama süresi hızlandırılmıştır.
     """
     df_1h = intraday_veri_getir(temiz_kod, periyot="1h")
     veri_1h_var = False
@@ -1761,7 +1761,6 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
 
     puan, notlar = 30, []
 
-    # 1. Mum gövde ve üst fitil (tuzak/satış baskısı) kontrolü
     bar_aralik = max(high_p - low_p, 1e-9)
     ust_fitil_oran = (high_p - max(close, open_p)) / bar_aralik
     if close >= open_p and ust_fitil_oran <= 0.30:
@@ -1771,7 +1770,6 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         puan -= 10
         notlar.append("Uzun üst fitil (satış baskısı)")
 
-    # 2. Bağımsız hacim teyidi
     hacim_orani = None
     try:
         vol = pd.to_numeric(df["Volume"], errors="coerce")
@@ -1790,7 +1788,6 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
     except Exception:
         pass
 
-    # 3. Yapısal direnç mesafesi kontrolü
     diren_uzaklik = None
     try:
         diren = float(pd.to_numeric(df["High"].iloc[-21:-1], errors="coerce").max())
@@ -1808,7 +1805,6 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
     except Exception:
         pass
 
-    # 4. Risk/Ödül ve Uyumsuzluk denetimi
     rr_str = str(analiz_bilgisi.get("Risk/Ödül", "1 : 0"))
     try:
         rr_val = float(rr_str.split(":")[-1].strip())
@@ -4701,13 +4697,13 @@ with sekme1:
                 st.session_state["piyasa_genisligi_detay"] = (
                     f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
                 )
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v13.9 - TARAMA & TEKİL %100 SENKRON) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v14.6 - HIZLI DOĞRULAMA) ====================
             if sonuclar:
-                on_eleme_limiti = min(max(maks_aday_sayisi * 2, 18), 30)
-                kota_dilim = max(6, on_eleme_limiti // 3)
+                on_eleme_limiti = min(max(maks_aday_sayisi + 3, 15), 18)
+                kota_dilim = max(5, on_eleme_limiti // 3)
                 st.write(
                     f"🔎 En güçlü **{min(len(sonuclar), on_eleme_limiti)}** "
-                    "aday canlı fiyat, saatlik VWAP, KAP ve bilanço ile tekil motorla doğrulanıyor..."
+                    "aday canlı fiyat ve saatlik VWAP ile doğrulanıyor..."
                 )
 
                 df_tum_adaylar = pd.DataFrame(sonuclar)
@@ -4766,7 +4762,6 @@ with sekme1:
                     tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
                     canli_f = round(float(tr_son), 2) if (tr_son and tr_son > 0) else 0.0
 
-                    # Tekil Analiz motoruyla (canlı fiyat/hacim, saatlik VWAP, F/K ve KAP) birebir hesapla
                     if sembol_yenile in toplu_veri:
                         guncel_satir, _ = hisse_analiz_et(
                             sembol_yenile,
@@ -4796,7 +4791,7 @@ with sekme1:
                         if any(etk in karar_guncel for etk in olumsuz_etiketler):
                             return None
 
-                        if not sadece_patlama and not erken_tiyo_var:
+                        if not sadece_patlama and not sadece_sikisma and not erken_tiyo_var:
                             if momentum_avcisi:
                                 if canli_getiri < 2.00 or canli_getiri > 7.80:
                                     return None
@@ -4809,10 +4804,10 @@ with sekme1:
                                     return None
 
                     return satir_dict                                              
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v14.5) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v14.6) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
-                with ThreadPoolExecutor(max_workers=6) as havuz:
+                with ThreadPoolExecutor(max_workers=10) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
