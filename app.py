@@ -4150,7 +4150,7 @@ def sutun_ayarlari_getir():
         "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
-# ==================== PARÇA 20 / 26 (1. YARI - GÜNCEL v12.9 - ANA EKRAN PARA GİRİŞ/ÇIKIŞ ŞERİDİ) ====================
+# ==================== PARÇA 20 / 26 (1. YARI - GÜNCEL v14.0 - YARIN AÇILIŞ SEKMESİ EKLENDİ) ====================
 with st.sidebar:
     st.header("🔌 Veri Kaynağı Ayarları")
     st.caption(
@@ -4261,8 +4261,9 @@ if xu_fiyat > 0:
             f"{sektor_bilgi_txt}"
         )
 
-sekme1, sekme2, sekme3, sekme4 = st.tabs((
+sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "🔍 Tarama",
+    "🌅 Yarın Açılış",
     "🎯 Tekil Analiz",
     "⚖️ Kıyaslama",
     "💼 Portföy"
@@ -5952,7 +5953,7 @@ with sekme4:
                         "Hedef 2": bilgi.get("Hedef 2"),
                         "Robot Özeti": bilgi.get("Robot Özeti")
                     })
-# ==================== PARÇA 26 / 26 (KISIM 2 - GÜNCEL v13.6 - CANLI SEANS RAM TEMİZLİĞİ) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2A - GÜNCEL v14.0) ====================
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
                 genel_kz_yuzde = (
@@ -5990,20 +5991,10 @@ with sekme4:
 
                 st.markdown("### 📊 Portföy Genel Özeti")
                 pm1, pm2, pm3, pm4 = st.columns(4)
-                pm1.metric(
-                    "Toplam Maliyet",
-                    f"{toplam_maliyet_tl:,.2f} ₺"
-                )
-                pm2.metric(
-                    "Güncel Portföy Değeri",
-                    f"{toplam_guncel_tl:,.2f} ₺"
-                )
+                pm1.metric("Toplam Maliyet", f"{toplam_maliyet_tl:,.2f} ₺")
+                pm2.metric("Güncel Portföy Değeri", f"{toplam_guncel_tl:,.2f} ₺")
                 with pm3:
-                    fiyat_karti_goster(
-                        "Toplam Net Kâr / Zarar",
-                        genel_kz_tl,
-                        genel_kz_yuzde
-                    )
+                    fiyat_karti_goster("Toplam Net Kâr / Zarar", genel_kz_tl, genel_kz_yuzde)
                 with pm4:
                     hisse_doluluk_yuzde = min((toplam_guncel_tl / max(toplam_sermaye_input, 1.0)) * 100.0, 100.0)
                     nakit_pay_yuzde = max(0.0, 100.0 - hisse_doluluk_yuzde)
@@ -6015,35 +6006,25 @@ with sekme4:
                         delta_color="inverse"
                     )
 
-                if yogunlasma_uyarilari:
-                    for yu in yogunlasma_uyarilari:
-                        st.error(yu)
+                for yu in yogunlasma_uyarilari:
+                    st.error(yu)
 
                 if alarmlar:
                     st.markdown("### 🔔 Aktif Uyarılar ve Alarmlar")
                     for u in alarmlar:
                         st.warning(u)
                 else:
-                    st.success(
-                        "Portföyünüzdeki hisselerde şu an kritik "
-                        "bir stop veya hedef alarmı bulunmuyor."
-                    )
+                    st.success("Portföyünüzdeki hisselerde şu an kritik bir stop veya hedef alarmı bulunmuyor.")
 
                 st.markdown("### 📋 Portföy Takip Tablosu")
                 df_portfoy_sonuc = pd.DataFrame(takip_listesi)
                 st.dataframe(
-                    tablo_stil_uygula(
-                        df_portfoy_sonuc,
-                        ["Günlük (%)", "Kâr/Zarar (%)"]
-                    ),
+                    tablo_stil_uygula(df_portfoy_sonuc, ["Günlük (%)", "Kâr/Zarar (%)"]),
                     use_container_width=True,
                     hide_index=True,
                     column_config=sutun_ayarlari_getir()
                 )
-                robot_yorumlari_genis_goster(
-                    df_portfoy_sonuc,
-                    baslik="🤖 Portföy Hisseleri — Robot Yorumu"
-                )
+                robot_yorumlari_genis_goster(df_portfoy_sonuc, baslik="🤖 Portföy Hisseleri — Robot Yorumu")
 
     if "gecmis_df" in st.session_state and not st.session_state.gecmis_df.empty:
         st.divider()
@@ -6091,10 +6072,9 @@ with sekme4:
 
             g_btn1, g_btn2 = st.columns(2)
             with g_btn1:
-                gecmis_csv = df_g.to_csv(index=False).encode("utf-8")
                 st.download_button(
                     "📥 İşlem Günlüğünü İndir (CSV)",
-                    data=gecmis_csv,
+                    data=df_g.to_csv(index=False).encode("utf-8"),
                     file_name="unalin_islem_gunlugu.csv",
                     mime="text/csv",
                     use_container_width=True,
@@ -6104,13 +6084,425 @@ with sekme4:
                 if st.button("🧹 İşlem Günlüğünü Temizle", use_container_width=True, key="islem_gunlugu_sil_btn"):
                     bos_gecmis = pd.DataFrame(
                         list(),
-                        columns=[
-                            "Tarih", "Hisse", "Lot", "Alış Maliyeti",
-                            "Satış Fiyatı", "Net K/Z (₺)", "Net K/Z (%)"
-                        ]
+                        columns=["Tarih", "Hisse", "Lot", "Alış Maliyeti", "Satış Fiyatı", "Net K/Z (₺)", "Net K/Z (%)"]
                     )
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
+                    st.rerun()
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU) ====================
+with sekme2:
+    st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
+    st.caption(
+        "Mevcut günlük al-sat ve erken tiyo motorundan tamamen bağımsız çalışır. "
+        "Kapanışa yakın veya gece seans sonrası ertesi sabah pozitif açılış (gap) "
+        "potansiyeli en yüksek hisseleri analiz eder ve ertesi gün gerçek açılışla kıyaslar."
+    )
+
+    yarin_kayit_dosyasi = "yarin_acilis_kayit.csv"
+    yarin_kolonlar = [
+        "Tahmin Tarihi", "Hisse", "Kapanış (₺)", "Günlük (%)",
+        "Açılış Puanı", "Pozitif Açılış Olasılığı (%)", "Hacim Katı",
+        "Tahmin Sebepleri", "Ertesi Gün Açılış (₺)", "Açılış Farkı (%)", "Sonuç"
+    ]
+
+    if "yarin_gecmis_df" not in st.session_state:
+        try:
+            st.session_state.yarin_gecmis_df = pd.read_csv(yarin_kayit_dosyasi, dtype=str)
+        except Exception:
+            st.session_state.yarin_gecmis_df = pd.DataFrame(columns=yarin_kolonlar)
+
+    yc1, yc2, yc3 = st.columns((1.3, 1.3, 1.4))
+    with yc1:
+        yarin_bist100_sadece = st.checkbox(
+            "🏛️ Sadece BIST 100 (Kapalı = Tüm BIST)",
+            value=False,
+            key="yarin_acilis_bist100_chk"
+        )
+    with yc2:
+        yarin_min_tl = st.number_input(
+            "Min. İşlem Hacmi (Milyon TL)",
+            min_value=0.0,
+            max_value=500.0,
+            value=15.0,
+            step=5.0,
+            key="yarin_acilis_min_tl"
+        )
+    with yc3:
+        yarin_aday_limit = st.slider(
+            "Gösterilecek Aday Sayısı",
+            min_value=10,
+            max_value=15,
+            value=12,
+            step=1,
+            key="yarin_acilis_limit"
+        )
+
+    yb1, yb2 = st.columns((1.6, 1.4))
+    with yb1:
+        yarin_tara_btn = st.button(
+            "🌅 Yarın Açılış Adaylarını Tara (Tüm BIST)",
+            type="primary",
+            use_container_width=True,
+            key="yarin_acilis_tara_btn"
+        )
+    with yb2:
+        yarin_dogrula_btn = st.button(
+            "📊 Ertesi Gün Gerçek Açılışları Doğrula",
+            use_container_width=True,
+            key="yarin_acilis_dogrula_btn"
+        )
+
+    def _yarin_acilis_hisse_puanla(sembol, df_h, tv_sozluk):
+        if df_h is None or len(df_h) < 35:
+            return None
+        try:
+            df_c = df_h.dropna(subset=["Open", "High", "Low", "Close", "Volume"]).copy()
+            if len(df_c) < 35:
+                return None
+
+            kod = sembol.replace(".IS", "").upper()
+            tv_k = tv_sozluk.get(kod, {}) if isinstance(tv_sozluk, dict) else {}
+
+            kapanis = float(df_c["Close"].iat[-1])
+            acilis = float(df_c["Open"].iat[-1])
+            yuksek = float(df_c["High"].iat[-1])
+            dusuk = float(df_c["Low"].iat[-1])
+            onceki_kap = float(df_c["Close"].iat[-2])
+            bugun_vol = float(df_c["Volume"].iat[-1])
+
+            if tv_k.get("son_fiyat") and float(tv_k["son_fiyat"]) > 0:
+                kapanis = float(tv_k["son_fiyat"])
+                if kapanis > yuksek:
+                    yuksek = kapanis
+            if tv_k.get("onceki_fiyat") and float(tv_k["onceki_fiyat"]) > 0:
+                onceki_kap = float(tv_k["onceki_fiyat"])
+            if tv_k.get("hacim") and float(tv_k["hacim"]) > 0:
+                bugun_vol = max(bugun_vol, float(tv_k["hacim"]))
+
+            if kapanis <= 0 or onceki_kap <= 0:
+                return None
+
+            gunluk_getiri = ((kapanis - onceki_kap) / onceki_kap) * 100.0
+            if gunluk_getiri < 0.25 or gunluk_getiri > 8.60:
+                return None
+
+            ort_vol20 = float(df_c["Volume"].iloc[:-1].tail(20).mean())
+            if ort_vol20 <= 0:
+                return None
+            hacim_kat = seans_hacim_carpani_hesapla(bugun_vol, ort_vol20)
+            if hacim_kat < 1.05:
+                return None
+
+            islem_hacmi_tl = kapanis * max(bugun_vol, ort_vol20)
+            if not yarin_bist100_sadece and (islem_hacmi_tl < yarin_min_tl * 1_000_000):
+                return None
+
+            zirve_uzaklik = ((yuksek - kapanis) / yuksek) * 100.0 if yuksek > 0 else 99.0
+            if zirve_uzaklik > 1.65:
+                return None
+
+            ema9 = float(df_c["Close"].ewm(span=9, adjust=False).mean().iat[-1])
+            ema21 = float(df_c["Close"].ewm(span=21, adjust=False).mean().iat[-1])
+            if kapanis <= ema9 or kapanis <= ema21:
+                return None
+
+            rsi_val = float(hesapla_rsi(df_c["Close"], 14).iat[-1])
+            if np.isnan(rsi_val) or rsi_val < 46.0 or rsi_val > 78.0:
+                return None
+
+            cmf_val = float(hesapla_cmf(df_c["High"], df_c["Low"], df_c["Close"], df_c["Volume"], 20).iat[-1])
+            if np.isnan(cmf_val) or cmf_val < 0.01:
+                return None
+
+            sikisma_s, sqz_mom_s = hesapla_squeeze_pro(df_c["High"], df_c["Low"], df_c["Close"], 20)
+            son_sikisma = bool(sikisma_s.tail(3).any()) and float(sqz_mom_s.iat[-1]) > 0
+
+            puan = 35
+            sebepler = []
+
+            if zirve_uzaklik <= 0.35:
+                puan += 18
+                sebepler.append(f"Zirveye yapışık kapanış (%{zirve_uzaklik:.2f} fark)")
+            elif zirve_uzaklik <= 0.90:
+                puan += 12
+                sebepler.append(f"Zirveye çok yakın kapanış (%{zirve_uzaklik:.2f} fark)")
+            else:
+                puan += 6
+                sebepler.append("Alıcılı kapanış")
+
+            if hacim_kat >= 2.2:
+                puan += 18
+                sebepler.append(f"Güçlü hacim patlaması ({hacim_kat:.1f}x)")
+            elif hacim_kat >= 1.5:
+                puan += 13
+                sebepler.append(f"Ortalamanın üzerinde hacim ({hacim_kat:.1f}x)")
+            else:
+                puan += 7
+                sebepler.append(f"Hacim destekli ({hacim_kat:.1f}x)")
+
+            if cmf_val >= 0.12:
+                puan += 14
+                sebepler.append(f"Yoğun para girişi (CMF: {cmf_val:.2f})")
+            elif cmf_val >= 0.05:
+                puan += 9
+                sebepler.append(f"Net para girişi (CMF: {cmf_val:.2f})")
+            else:
+                puan += 4
+                sebepler.append("Pozitif para akışı")
+
+            if son_sikisma:
+                puan += 10
+                sebepler.append("Yatay sıkışma yukarı kırılıyor")
+
+            if kapanis > acilis and ((kapanis - acilis) / max(yuksek - dusuk, 1e-6)) >= 0.65:
+                puan += 7
+                sebepler.append("Dolgun yeşil gövdeli mum")
+
+            if 54.0 <= rsi_val <= 69.0:
+                puan += 5
+                sebepler.append(f"İdeal ivme bölgesi (RSI: {rsi_val:.0f})")
+
+            nihai_puan = int(np.clip(puan, 0, 100))
+            if nihai_puan < 58:
+                return None
+
+            olasilik = round(min(84.0, max(54.0, 46.0 + (nihai_puan * 0.38))), 1)
+            return {
+                "Hisse": kod,
+                "Kapanış (₺)": round(kapanis, 2),
+                "Günlük (%)": round(gunluk_getiri, 2),
+                "Açılış Puanı": nihai_puan,
+                "Pozitif Açılış Olasılığı (%)": olasilik,
+                "Hacim Katı": round(hacim_kat, 2),
+                "Tahmin Sebepleri": " • ".join(sebepler[:4])
+            }
+        except Exception:
+            return None
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - YARIN AÇILIŞ TARAMA) ====================
+    if yarin_tara_btn:
+        gc.collect()
+        yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
+        with yarin_durum:
+            tum_liste, tv_temel = liste_getir()
+            hedef_havuz = sorted([f"{k}.IS" for k in BIST100_DERINLIKLI]) if yarin_bist100_sadece else tum_liste
+
+            if tv_temel:
+                on_secili = []
+                for s in hedef_havuz:
+                    k_temiz = s.replace(".IS", "")
+                    kayit = tv_temel.get(k_temiz)
+                    if not kayit:
+                        on_secili.append(s)
+                        continue
+                    sf = kayit.get("son_fiyat")
+                    of = kayit.get("onceki_fiyat")
+                    hc = kayit.get("hacim") or 0.0
+                    if not yarin_bist100_sadece and yarin_min_tl > 0 and sf and hc > 0:
+                        if (float(sf) * float(hc)) < (yarin_min_tl * 1_000_000 * 0.45):
+                            continue
+                    if sf and of and float(of) > 0:
+                        g_tv = ((float(sf) - float(of)) / float(of)) * 100.0
+                        if g_tv < 0.0 or g_tv > 9.0:
+                            continue
+                    on_secili.append(s)
+                if on_secili:
+                    hedef_havuz = on_secili
+
+            st.write(f"📡 **{len(hedef_havuz)}** aday hisse 60'arlı paketler halinde inceleniyor...")
+            y_prog = st.progress(0)
+            y_adaylar = []
+            toplam_y = max(len(hedef_havuz), 1)
+
+            for idx_p in range(0, len(hedef_havuz), 60):
+                paket = hedef_havuz[idx_p:idx_p + 60]
+                paket_map = {}
+                try:
+                    veri_y = yf.download(
+                        paket, period="3mo", group_by="ticker",
+                        auto_adjust=True, progress=False, threads=True, timeout=10
+                    )
+                    if veri_y is not None and not veri_y.empty:
+                        for s in paket:
+                            try:
+                                if len(paket) == 1:
+                                    d_sub = veri_y.copy()
+                                elif isinstance(veri_y.columns, pd.MultiIndex) and s in veri_y.columns.get_level_values(0):
+                                    d_sub = veri_y[s].copy()
+                                else:
+                                    d_sub = None
+                                if d_sub is not None and not d_sub.empty:
+                                    for c in ("Open", "High", "Low", "Close", "Volume"):
+                                        if c in d_sub.columns:
+                                            d_sub[c] = d_sub[c].astype("float32")
+                                    paket_map[s] = d_sub
+                            except Exception:
+                                pass
+                    del veri_y
+                except Exception:
+                    pass
+
+                for s_kod, d_veri in paket_map.items():
+                    sonuc_y = _yarin_acilis_hisse_puanla(s_kod, d_veri, tv_temel)
+                    if sonuc_y is not None:
+                        y_adaylar.append(sonuc_y)
+
+                y_prog.progress(min((idx_p + len(paket)) / toplam_y, 1.0))
+                paket_map.clear()
+                gc.collect()
+
+            if y_adaylar:
+                df_yarin_sonuc = (
+                    pd.DataFrame(y_adaylar)
+                    .sort_values(by=["Açılış Puanı", "Hacim Katı", "Günlük (%)"], ascending=[False, False, False])
+                    .head(yarin_aday_limit)
+                    .reset_index(drop=True)
+                )
+                df_yarin_sonuc.insert(0, "Sıra", range(1, len(df_yarin_sonuc) + 1))
+                st.session_state["yarin_acilis_df"] = df_yarin_sonuc
+
+                tz_ist = pytz.timezone("Europe/Istanbul")
+                tarih_bugun = datetime.now(tz_ist).strftime("%Y-%m-%d")
+                mevcut_kayit = st.session_state.yarin_gecmis_df.copy()
+                if not mevcut_kayit.empty and "Tahmin Tarihi" in mevcut_kayit.columns:
+                    mevcut_kayit = mevcut_kayit[mevcut_kayit["Tahmin Tarihi"] != tarih_bugun].reset_index(drop=True)
+
+                yeni_satirlar = []
+                for _, r_y in df_yarin_sonuc.iterrows():
+                    yeni_satirlar.append({
+                        "Tahmin Tarihi": tarih_bugun,
+                        "Hisse": str(r_y["Hisse"]),
+                        "Kapanış (₺)": f"{float(r_y['Kapanış (₺)']):.2f}",
+                        "Günlük (%)": f"{float(r_y['Günlük (%)']):+.2f}",
+                        "Açılış Puanı": str(int(r_y["Açılış Puanı"])),
+                        "Pozitif Açılış Olasılığı (%)": f"{float(r_y['Pozitif Açılış Olasılığı (%)']):.1f}",
+                        "Hacim Katı": f"{float(r_y['Hacim Katı']):.2f}",
+                        "Tahmin Sebepleri": str(r_y["Tahmin Sebepleri"]),
+                        "Ertesi Gün Açılış (₺)": "Bekleniyor",
+                        "Açılış Farkı (%)": "-",
+                        "Sonuç": "⏳ Bekleniyor"
+                    })
+
+                guncel_kayit = pd.concat([pd.DataFrame(yeni_satirlar), mevcut_kayit], ignore_index=True)
+                guncel_kayit.to_csv(yarin_kayit_dosyasi, index=False)
+                st.session_state.yarin_gecmis_df = guncel_kayit
+                yarin_durum.update(
+                    label=f"✅ Yarın açılış için en güçlü {len(df_yarin_sonuc)} aday belirlendi!",
+                    state="complete", expanded=False
+                )
+            else:
+                yarin_durum.update(label="⚠️ Güçlü açılış adayı bulunamadı", state="complete", expanded=False)
+                st.warning("Bugün kapanış gücü ve hacim şartlarını sağlayan aday çıkmadı.")
+# ==================== PARÇA 26 / 26 (KISIM 2C-2 - DOĞRULAMA & CANLI SEANS) ====================
+    if yarin_dogrula_btn:
+        df_kontrol = st.session_state.yarin_gecmis_df.copy()
+        if df_kontrol.empty:
+            st.warning("Henüz doğrulanacak kayıtlı bir tahmin bulunmuyor.")
+        else:
+            bekleyenler = df_kontrol[df_kontrol["Sonuç"].astype(str).str.contains("Bekleniyor")]
+            if bekleyenler.empty:
+                st.info("Tüm kayıtlı tahminlerin ertesi gün açılış sonuçları zaten doğrulanmış.")
+            else:
+                with st.spinner("📊 Ertesi gün gerçek açılış fiyatları kontrol ediliyor..."):
+                    bekleyen_kodlar = sorted({f"{h}.IS" for h in bekleyenler["Hisse"].dropna()})
+                    veri_dogrula = yf.download(
+                        bekleyen_kodlar, period="10d", group_by="ticker",
+                        auto_adjust=True, progress=False, threads=True, timeout=10
+                    )
+                    guncellenen_sayac = 0
+                    for idx_r, row_k in df_kontrol.iterrows():
+                        if "Bekleniyor" not in str(row_k.get("Sonuç", "")):
+                            continue
+                        h_kod = str(row_k.get("Hisse", "")).strip()
+                        s_tam = f"{h_kod}.IS"
+                        t_tarih = str(row_k.get("Tahmin Tarihi", "")).strip()
+                        try:
+                            kap_f = float(str(row_k.get("Kapanış (₺)", 0)).replace(",", "."))
+                            if kap_f <= 0:
+                                continue
+                            if len(bekleyen_kodlar) == 1:
+                                d_h = veri_dogrula
+                            elif isinstance(veri_dogrula.columns, pd.MultiIndex) and s_tam in veri_dogrula.columns.get_level_values(0):
+                                d_h = veri_dogrula[s_tam]
+                            else:
+                                continue
+
+                            d_h = d_h.dropna(subset=["Open"])
+                            if d_h.empty or not isinstance(d_h.index, pd.DatetimeIndex):
+                                continue
+
+                            tarih_str_idx = d_h.index.strftime("%Y-%m-%d")
+                            sonraki_gunler = d_h[tarih_str_idx > t_tarih]
+                            if not sonraki_gunler.empty:
+                                gercek_acilis = float(sonraki_gunler["Open"].iat[0])
+                                fark_yz = ((gercek_acilis - kap_f) / kap_f) * 100.0
+                                df_kontrol.at[idx_r, "Ertesi Gün Açılış (₺)"] = f"{gercek_acilis:.2f}"
+                                df_kontrol.at[idx_r, "Açılış Farkı (%)"] = f"{fark_yz:+.2f}%"
+                                if fark_yz > 0:
+                                    df_kontrol.at[idx_r, "Sonuç"] = "✅ Pozitif Açıldı"
+                                elif fark_yz == 0:
+                                    df_kontrol.at[idx_r, "Sonuç"] = "➖ Yatay Açıldı"
+                                else:
+                                    df_kontrol.at[idx_r, "Sonuç"] = "❌ Negatif Açıldı"
+                                guncellenen_sayac += 1
+                        except Exception:
+                            pass
+
+                    df_kontrol.to_csv(yarin_kayit_dosyasi, index=False)
+                    st.session_state.yarin_gecmis_df = df_kontrol
+                    if guncellenen_sayac > 0:
+                        st.success(f"✅ **{guncellenen_sayac}** hissenin ertesi gün açılış sonucu doğrulandı!")
+                    else:
+                        st.info("Ertesi işlem günü henüz açılmadığı için yeni açılış verisi oluşmamış.")
+
+    if "yarin_acilis_df" in st.session_state and not st.session_state["yarin_acilis_df"].empty:
+        df_ya = st.session_state["yarin_acilis_df"]
+        st.success(f"🌅 Ertesi sabah pozitif açılış ihtimali en yüksek **{len(df_ya)}** hisse sıralandı:")
+        st.dataframe(
+            df_ya,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Sıra": st.column_config.NumberColumn("#", format="%d", width=36),
+                "Hisse": st.column_config.TextColumn("Hisse", width=68),
+                "Kapanış (₺)": st.column_config.NumberColumn("Kapanış", format="%.2f ₺"),
+                "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%"),
+                "Açılış Puanı": st.column_config.ProgressColumn("🏆 Açılış Puanı", min_value=0, max_value=100, format="%d"),
+                "Pozitif Açılış Olasılığı (%)": st.column_config.NumberColumn("🎯 Pozitif Açılış Olasılığı", format="%.1f%%"),
+                "Hacim Katı": st.column_config.NumberColumn("Hacim", format="%.2fx"),
+                "Tahmin Sebepleri": st.column_config.TextColumn("📋 Neden Pozitif Açılabilir?", width="large")
+            }
+        )
+
+    if not st.session_state.yarin_gecmis_df.empty:
+        st.divider()
+        df_yg = st.session_state.yarin_gecmis_df
+        tamamlanan_yg = df_yg[df_yg["Sonuç"].astype(str).str.contains("Açıldı")]
+        pozitif_yg = df_yg[df_yg["Sonuç"].astype(str).str.contains("Pozitif Açıldı")]
+        top_tamam = len(tamamlanan_yg)
+        basari_yg_oran = (len(pozitif_yg) / top_tamam * 100.0) if top_tamam > 0 else 0.0
+
+        ym1, ym2, ym3 = st.columns(3)
+        ym1.metric("Toplam Kayıtlı Tahmin", f"{len(df_yg)} Adet")
+        ym2.metric("Doğrulanan Açılış", f"{top_tamam} Adet")
+        ym3.metric("Pozitif Açılış Başarı Oranı", f"%{basari_yg_oran:.1f}" if top_tamam > 0 else "Ertesi Gün Bekleniyor")
+
+        with st.expander("📜 Yarın Açılış Tahmin Geçmişi & Doğrulama Tablosu", expanded=True):
+            st.dataframe(df_yg, use_container_width=True, hide_index=True)
+            yd1, yd2 = st.columns(2)
+            with yd1:
+                st.download_button(
+                    "📥 Tahmin Geçmişini İndir (CSV)",
+                    data=df_yg.to_csv(index=False).encode("utf-8"),
+                    file_name="unalin_yarin_acilis_gecmisi.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                    key="yarin_acilis_csv_indir"
+                )
+            with yd2:
+                if st.button("🧹 Tahmin Geçmişini Temizle", use_container_width=True, key="yarin_acilis_sil_btn"):
+                    bos_yg = pd.DataFrame(columns=yarin_kolonlar)
+                    bos_yg.to_csv(yarin_kayit_dosyasi, index=False)
+                    st.session_state.yarin_gecmis_df = bos_yg
                     st.rerun()
 
 if canli_seans_modu:
@@ -6134,10 +6526,7 @@ if canli_seans_modu:
             return
 
         aktif_tekil = bool(st.session_state.get("tekil_aktif_kod", "").strip())
-        aktif_portfoy = (
-            "portfoy_df" in st.session_state
-            and not st.session_state.portfoy_df.empty
-        )
+        aktif_portfoy = "portfoy_df" in st.session_state and not st.session_state.portfoy_df.empty
         if not (aktif_tekil or aktif_portfoy):
             return
 
