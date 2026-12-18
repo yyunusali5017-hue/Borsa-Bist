@@ -6089,13 +6089,13 @@ with sekme5:
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
-# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v14.2) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v14.3) ====================
 with sekme2:
     st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
     st.caption(
         "Mevcut günlük al-sat ve erken tiyo motorundan tamamen bağımsız çalışır. "
-        "Kapanışa yakın veya gece seans sonrası ertesi sabah pozitif açılış (gap) "
-        "potansiyeli en yüksek 10-15 hisseyi analiz eder ve ertesi gün gerçek açılışla kıyaslar."
+        "Kâr satışı riski taşıyan aşırı şişmiş tahtaları eleyerek, sağlıklı ivme "
+        "ve kurumsal likiditeyle ertesi sabah pozitif açılış potansiyeli yüksek hisseleri seçer."
     )
 
     yarin_kayit_dosyasi = "yarin_acilis_kayit.csv"
@@ -6123,7 +6123,7 @@ with sekme2:
             "Min. İşlem Hacmi (Milyon TL)",
             min_value=0.0,
             max_value=500.0,
-            value=10.0,
+            value=25.0,
             step=5.0,
             key="yarin_acilis_min_tl"
         )
@@ -6153,11 +6153,11 @@ with sekme2:
         )
 
     def _yarin_acilis_hisse_puanla(sembol, df_h, tv_sozluk):
-        if df_h is None or len(df_h) < 35:
+        if df_h is None or len(df_h) < 55:
             return None
         try:
             df_c = df_h.dropna(subset=["Open", "High", "Low", "Close", "Volume"]).copy()
-            if len(df_c) < 35:
+            if len(df_c) < 55:
                 return None
 
             kod = sembol.replace(".IS", "").upper()
@@ -6182,15 +6182,16 @@ with sekme2:
             if kapanis <= 0 or onceki_kap <= 0:
                 return None
 
+            # 1. Tepe Tuzağı Freni: Çok primli (%4.8 üstü) hisseler sabah kâr satışı yediği için elenir
             gunluk_getiri = ((kapanis - onceki_kap) / onceki_kap) * 100.0
-            if gunluk_getiri < 0.15 or gunluk_getiri > 8.80:
+            if gunluk_getiri < 0.35 or gunluk_getiri > 4.80:
                 return None
 
             ort_vol20 = float(df_c["Volume"].iloc[:-1].tail(20).mean())
             if ort_vol20 <= 0:
                 return None
             hacim_kat = seans_hacim_carpani_hesapla(bugun_vol, ort_vol20)
-            if hacim_kat < 0.90:
+            if hacim_kat < 0.95:
                 return None
 
             islem_hacmi_tl = kapanis * max(bugun_vol, ort_vol20)
@@ -6199,96 +6200,91 @@ with sekme2:
 
             ema9 = float(df_c["Close"].ewm(span=9, adjust=False).mean().iat[-1])
             ema21 = float(df_c["Close"].ewm(span=21, adjust=False).mean().iat[-1])
-            if kapanis <= ema9 or kapanis <= ema21:
+            sma50 = float(df_c["Close"].rolling(50).mean().iat[-1])
+            if kapanis <= ema9 or kapanis <= ema21 or kapanis < sma50 * 0.99:
                 return None
 
             rsi_val = float(hesapla_rsi(df_c["Close"], 14).iat[-1])
-            if np.isnan(rsi_val) or rsi_val < 44.0 or rsi_val > 79.0:
+            if np.isnan(rsi_val) or rsi_val < 46.0 or rsi_val > 72.0:
                 return None
 
             cmf_val = float(hesapla_cmf(df_c["High"], df_c["Low"], df_c["Close"], df_c["Volume"], 20).iat[-1])
-            if np.isnan(cmf_val) or cmf_val < 0.0:
+            if np.isnan(cmf_val) or cmf_val < 0.01:
                 return None
 
             sikisma_s, sqz_mom_s = hesapla_squeeze_pro(df_c["High"], df_c["Low"], df_c["Close"], 20)
             son_sikisma = bool(sikisma_s.tail(3).any()) and float(sqz_mom_s.iat[-1]) > 0
 
-            # Ana taramadaki Erken Tiyo (TTRAK vb.) köprüsü
-            erken_tiyo_koprusu = bool(
-                (cmf_val >= 0.03 or (cmf_val >= 0.01 and hacim_kat >= 1.80))
-                and (kapanis >= acilis)
-                and (0.20 <= gunluk_getiri <= 5.0)
-                and (son_sikisma or hacim_kat >= 1.25)
-            )
-
             zirve_uzaklik = ((yuksek - kapanis) / yuksek) * 100.0 if yuksek > 0 else 99.0
-            maks_zirve_esik = 3.10 if erken_tiyo_koprusu else 2.30
-            if zirve_uzaklik > maks_zirve_esik:
+            if zirve_uzaklik > 2.40:
                 return None
 
-            puan = 34
+            puan = 30
             sebepler = []
 
-            if erken_tiyo_koprusu:
-                puan += 8
-                sebepler.append("✨ Erken Tiyo & kırılım adayı")
-
-            if zirve_uzaklik <= 0.40:
-                puan += 18
-                sebepler.append(f"Günün zirvesine yapışık kapanış (%{zirve_uzaklik:.2f} fark)")
-            elif zirve_uzaklik <= 1.15:
-                puan += 12
-                sebepler.append(f"Zirveye çok yakın kapanış (%{zirve_uzaklik:.2f} fark)")
+            # Tatlı Nokta Getiri Bonusu (%0.80 - %3.60 arası henüz şişmemiş yükseliş)
+            if 0.80 <= gunluk_getiri <= 3.60:
+                puan += 15
+                sebepler.append(f"Sağlıklı ivme (%{gunluk_getiri:+.2f}, kâr satışı riski düşük)")
+            elif gunluk_getiri > 3.60:
+                puan += 5
+                sebepler.append(f"Hızlı yükseliş (%{gunluk_getiri:+.2f})")
             else:
-                puan += 6
+                puan += 8
+                sebepler.append(f"Erken başlangıç (%{gunluk_getiri:+.2f})")
+
+            # Kurumsal Derinlik & BIST 100 Bonusu
+            if kod in BIST100_DERINLIKLI and islem_hacmi_tl >= 100_000_000:
+                puan += 14
+                sebepler.append("BIST 100 & yüksek kurumsal derinlik")
+            elif islem_hacmi_tl >= 60_000_000:
+                puan += 9
+                sebepler.append("Güçlü işlem hacmi derinliği")
+
+            # Çok Günlü Sıralı Trend (EMA9 > EMA21 > SMA50)
+            if ema9 > ema21 > sma50:
+                puan += 10
+                sebepler.append("Çok günlü yükseliş trendi sıralı")
+
+            if zirve_uzaklik <= 0.65:
+                puan += 11
+                sebepler.append(f"Zirveye yakın kapanış (%{zirve_uzaklik:.2f} fark)")
+            elif zirve_uzaklik <= 1.40:
+                puan += 7
                 sebepler.append(f"Alıcılı kapanış (zirveye %{zirve_uzaklik:.2f})")
 
-            if hacim_kat >= 2.2:
-                puan += 18
-                sebepler.append(f"Güçlü hacim patlaması ({hacim_kat:.1f}x)")
-            elif hacim_kat >= 1.40:
-                puan += 13
+            if hacim_kat >= 1.8:
+                puan += 12
+                sebepler.append(f"Güçlü hacim artışı ({hacim_kat:.1f}x)")
+            elif hacim_kat >= 1.25:
+                puan += 8
                 sebepler.append(f"Ortalamanın üzerinde hacim ({hacim_kat:.1f}x)")
-            else:
-                puan += 7
-                sebepler.append(f"Hacim destekli ({hacim_kat:.1f}x)")
 
-            if cmf_val >= 0.12:
-                puan += 14
-                sebepler.append(f"Yoğun para girişi (CMF: {cmf_val:.2f})")
-            elif cmf_val >= 0.04:
-                puan += 9
+            if cmf_val >= 0.08:
+                puan += 10
                 sebepler.append(f"Net para girişi (CMF: {cmf_val:.2f})")
-            else:
-                puan += 4
-                sebepler.append("Pozitif para akışı")
+            elif cmf_val >= 0.03:
+                puan += 6
+                sebepler.append(f"Pozitif para akışı (CMF: {cmf_val:.2f})")
 
             if son_sikisma:
-                puan += 10
+                puan += 8
                 sebepler.append("Yatay sıkışma yukarı kırılıyor")
-
-            if kapanis > acilis and ((kapanis - acilis) / max(yuksek - dusuk, 1e-6)) >= 0.58:
-                puan += 6
-                sebepler.append("Dolgun yeşil gövdeli mum")
-
-            if 52.0 <= rsi_val <= 70.0:
-                puan += 5
-                sebepler.append(f"İdeal ivme bölgesi (RSI: {rsi_val:.0f})")
 
             # KAP / Devre Kesici & Tedbir kontrolü
             haberler_kap = son_kap_haberleri_getir(kod, adet=2)
             for hb in haberler_kap:
                 b_kucuk = hb.get("baslik", "").lower()
                 if "devre kesici" in b_kucuk or "tedbir" in b_kucuk or "brüt takas" in b_kucuk:
-                    puan -= 12
+                    puan -= 18
                     sebepler.insert(0, "⚠️ Devre Kesici/KAP Uyarısı")
                     break
 
             nihai_puan = int(np.clip(puan, 0, 100))
-            if nihai_puan < 52:
+            if nihai_puan < 56:
                 return None
 
-            olasilik = round(min(84.0, max(53.0, 45.0 + (nihai_puan * 0.39))), 1)
+            olasilik = round(min(82.0, max(54.0, 46.0 + (nihai_puan * 0.36))), 1)
             return {
                 "Hisse": kod,
                 "Kapanış (₺)": round(kapanis, 2),
