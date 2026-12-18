@@ -6300,7 +6300,7 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - YARIN AÇILIŞ TARAMA) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - AKILLI GECE TARİHLİ TARAMA) ====================
     if yarin_tara_btn:
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
@@ -6382,8 +6382,17 @@ with sekme2:
                 df_yarin_sonuc.insert(0, "Sıra", range(1, len(df_yarin_sonuc) + 1))
                 st.session_state["yarin_acilis_df"] = df_yarin_sonuc
 
+                # Gece 00:00 - 09:55 arası yapılan taramaları bir önceki seans gününe kaydet
                 tz_ist = pytz.timezone("Europe/Istanbul")
-                tarih_bugun = datetime.now(tz_ist).strftime("%Y-%m-%d")
+                simdi_ist = datetime.now(tz_ist)
+                if simdi_ist.hour < 10:
+                    seans_ts = pd.Timestamp(simdi_ist.date()) - pd.Timedelta(days=1)
+                    while seans_ts.weekday() >= 5:
+                        seans_ts -= pd.Timedelta(days=1)
+                    tarih_bugun = seans_ts.strftime("%Y-%m-%d")
+                else:
+                    tarih_bugun = simdi_ist.strftime("%Y-%m-%d")
+
                 mevcut_kayit = st.session_state.yarin_gecmis_df.copy()
                 if not mevcut_kayit.empty and "Tahmin Tarihi" in mevcut_kayit.columns:
                     mevcut_kayit = mevcut_kayit[mevcut_kayit["Tahmin Tarihi"] != tarih_bugun].reset_index(drop=True)
@@ -6408,13 +6417,13 @@ with sekme2:
                 guncel_kayit.to_csv(yarin_kayit_dosyasi, index=False)
                 st.session_state.yarin_gecmis_df = guncel_kayit
                 yarin_durum.update(
-                    label=f"✅ Yarın açılış için en güçlü {len(df_yarin_sonuc)} aday belirlendi!",
+                    label=f"✅ Yarın açılış için en güçlü {len(df_yarin_sonuc)} aday belirlendi ({tarih_bugun} kapanış bazlı)!",
                     state="complete", expanded=False
                 )
             else:
                 yarin_durum.update(label="⚠️ Güçlü açılış adayı bulunamadı", state="complete", expanded=False)
                 st.warning("Bugün kapanış gücü ve hacim şartlarını sağlayan aday çıkmadı.")
-# ==================== PARÇA 26 / 26 (KISIM 2C-2 - DOĞRULAMA & CANLI SEANS) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-2 - ANLIK DOĞRULAMA & CANLI SEANS) ====================
     if yarin_dogrula_btn:
         df_kontrol = st.session_state.yarin_gecmis_df.copy()
         if df_kontrol.empty:
@@ -6424,13 +6433,19 @@ with sekme2:
             if bekleyenler.empty:
                 st.info("Tüm kayıtlı tahminlerin ertesi gün açılış sonuçları zaten doğrulanmış.")
             else:
-                with st.spinner("📊 Ertesi gün gerçek açılış fiyatları kontrol ediliyor..."):
+                with st.spinner("📊 Ertesi gün gerçek açılış ve anlık seans fiyatları kontrol ediliyor..."):
+                    turk_kaynak_fiyat_getir.clear()
                     bekleyen_kodlar = sorted({f"{h}.IS" for h in bekleyenler["Hisse"].dropna()})
                     veri_dogrula = yf.download(
                         bekleyen_kodlar, period="10d", group_by="ticker",
                         auto_adjust=True, progress=False, threads=True, timeout=10
                     )
+                    tz_ist_d = pytz.timezone("Europe/Istanbul")
+                    simdi_d = datetime.now(tz_ist_d)
+                    bugun_str = simdi_d.strftime("%Y-%m-%d")
+                    seans_acik_mi_d = (simdi_d.weekday() < 5) and (simdi_d.hour >= 10)
                     guncellenen_sayac = 0
+
                     for idx_r, row_k in df_kontrol.iterrows():
                         if "Bekleniyor" not in str(row_k.get("Sonuç", "")):
                             continue
@@ -6441,23 +6456,34 @@ with sekme2:
                             kap_f = float(str(row_k.get("Kapanış (₺)", 0)).replace(",", "."))
                             if kap_f <= 0:
                                 continue
+
+                            gercek_fiyat = None
                             if len(bekleyen_kodlar) == 1:
                                 d_h = veri_dogrula
                             elif isinstance(veri_dogrula.columns, pd.MultiIndex) and s_tam in veri_dogrula.columns.get_level_values(0):
                                 d_h = veri_dogrula[s_tam]
                             else:
-                                continue
+                                d_h = None
 
-                            d_h = d_h.dropna(subset=["Open"])
-                            if d_h.empty or not isinstance(d_h.index, pd.DatetimeIndex):
-                                continue
+                            if d_h is not None and not d_h.empty and isinstance(d_h.index, pd.DatetimeIndex):
+                                d_h = d_h.dropna(subset=["Open"])
+                                tarih_str_idx = d_h.index.strftime("%Y-%m-%d")
+                                sonraki_gunler = d_h[tarih_str_idx > t_tarih]
+                                if not sonraki_gunler.empty:
+                                    gercek_fiyat = float(sonraki_gunler["Open"].iat[0])
 
-                            tarih_str_idx = d_h.index.strftime("%Y-%m-%d")
-                            sonraki_gunler = d_h[tarih_str_idx > t_tarih]
-                            if not sonraki_gunler.empty:
-                                gercek_acilis = float(sonraki_gunler["Open"].iat[0])
-                                fark_yz = ((gercek_acilis - kap_f) / kap_f) * 100.0
-                                df_kontrol.at[idx_r, "Ertesi Gün Açılış (₺)"] = f"{gercek_acilis:.2f}"
+                            # Gece yarısından sonra kaydedilen tahminler veya gecikmeli barlar için anlık Türk kaynağı kontrolü
+                            if gercek_fiyat is None and seans_acik_mi_d and t_tarih <= bugun_str:
+                                tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(h_kod, harici_api_url)
+                                if tr_son and tr_son > 0:
+                                    if tr_onc and abs(float(tr_onc) - kap_f) <= (kap_f * 0.015):
+                                        gercek_fiyat = float(tr_son)
+                                    elif t_tarih < bugun_str:
+                                        gercek_fiyat = float(tr_son)
+
+                            if gercek_fiyat is not None and gercek_fiyat > 0:
+                                fark_yz = ((gercek_fiyat - kap_f) / kap_f) * 100.0
+                                df_kontrol.at[idx_r, "Ertesi Gün Açılış (₺)"] = f"{gercek_fiyat:.2f}"
                                 df_kontrol.at[idx_r, "Açılış Farkı (%)"] = f"{fark_yz:+.2f}%"
                                 if fark_yz > 0:
                                     df_kontrol.at[idx_r, "Sonuç"] = "✅ Pozitif Açıldı"
