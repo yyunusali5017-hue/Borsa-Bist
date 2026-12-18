@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v14.6",
+    page_title="Ünalın BIST Robotu Pro v14.7",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v14.6")
+st.title("📈 Ünalın BIST Robotu Pro v14.7")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -3966,7 +3966,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (GÜNCEL v13.1 - YARIN DİKKAT RENKLİ KARTLAR) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v14.7) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4013,9 +4013,9 @@ def tablo_sade_gorunum_al(df):
             lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
         )
     return df_sade
-
+# ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v14.7) ====================
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
-    """27 indikatör ve bilanço analizini karmaşık sayılara boğmadan sade Türkçe özet olarak gösterir."""
+    """27 indikatör, hacim, para akışı, bilanço ve hedef potansiyelini sade Türkçe özet kartı olarak gösterir."""
     if df_tablo is None or df_tablo.empty:
         return
     if "Robot Özeti" not in df_tablo.columns:
@@ -4026,12 +4026,20 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             fiyat = satir.get("Güncel Fiyat", "-")
             gunluk = satir.get("Günlük (%)", 0.0)
             sinyal = str(satir.get("Karar / Sinyal", "-"))
-            yorum = satir.get("Robot Özeti", "")
+            yorum = str(satir.get("Robot Özeti", ""))
             satis_plani = satir.get("Kademeli Satış Planı", "")
             al_bolge = satir.get("Al Bölgesi", "-")
             stop_f = satir.get("Stop-Loss", "-")
             h1_f = satir.get("Hedef 1", "-")
+            h2_f = satir.get("Hedef 2", "-")
             fk_val = satir.get("F/K")
+            pddd_val = satir.get("PD/DD")
+            hacim_orani = satir.get("Hacim Oranı")
+            cmf_val = satir.get("CMF Para Girişi")
+            adx_val = satir.get("Trend Gücü (ADX)")
+            kalite_val = satir.get("Kalite Endeksi")
+            sektor_txt = str(satir.get("Sektör Gücü (%)", ""))
+            kontrol_not = str(satir.get("Kontrol Notları", ""))
 
             if "🔴 YARIN DİKKAT" in sinyal or "AŞAĞI KIRILIM" in sinyal or "UYGUN DEĞİL" in sinyal or "SATILABİLİR" in sinyal or "STOP" in sinyal:
                 kenar_renk = "#ff5252"
@@ -4049,7 +4057,64 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             except Exception:
                 g_str = str(gunluk)
 
+            ek_detaylar = []
+            try:
+                if pd.notna(hacim_orani) and float(hacim_orani) > 0:
+                    h_f = float(hacim_orani)
+                    h_durum = "güçlü" if h_f >= 1.4 else ("dengeli" if h_f >= 0.9 else "zayıf")
+                    ek_detaylar.append(f"📊 <b>Hacim:</b> {h_f:.2f}x ({h_durum})")
+            except Exception:
+                pass
+
+            try:
+                if pd.notna(cmf_val):
+                    c_f = float(cmf_val)
+                    c_durum = "Güçlü Para Girişi" if c_f >= 0.05 else ("Para Girişi Var" if c_f > 0 else "Para Çıkışı")
+                    ek_detaylar.append(f"💵 <b>Para Akışı:</b> {c_durum} ({c_f:+.2f})")
+            except Exception:
+                pass
+
+            try:
+                if pd.notna(adx_val):
+                    a_f = float(adx_val)
+                    a_durum = "Güçlü Trend" if a_f >= 25 else ("Orta Trend" if a_f >= 18 else "Yatay/Zayıf")
+                    ek_detaylar.append(f"📈 <b>Trend (ADX):</b> {a_f:.1f} ({a_durum})")
+            except Exception:
+                pass
+
+            try:
+                f_num = float(fiyat)
+                h1_num = float(h1_f)
+                s_num = float(stop_f)
+                if f_num > 0 and h1_num > f_num:
+                    pot_getiri = ((h1_num - f_num) / f_num) * 100.0
+                    stop_risk = ((f_num - s_num) / f_num) * 100.0 if s_num > 0 else 0.0
+                    ek_detaylar.append(f"🎯 <b>Hedef 1 Marjı:</b> +%{pot_getiri:.1f} (Stop Riski: -%{stop_risk:.1f})")
+            except Exception:
+                pass
+
+            if sektor_txt and "Veri Yok" not in sektor_txt:
+                ek_detaylar.append(f"🏛️ <b>Sektör:</b> {sektor_txt}")
+
+            detay_satir_html = ""
+            if ek_detaylar:
+                detay_satir_html = (
+                    f"<div style='color:#cbd5e0;font-size:0.85rem;margin-top:6px;"
+                    f"background-color:rgba(255,255,255,0.04);padding:5px 8px;border-radius:4px;'>"
+                    f"{' &nbsp;|&nbsp; '.join(ek_detaylar)}</div>"
+                )
+
+            kontrol_html = ""
+            if kontrol_not and kontrol_not not in ("Standart görünüm", "Yeterli teknik veri yok"):
+                kontrol_html = (
+                    f"<div style='color:#90cdf4;font-size:0.83rem;margin-top:4px;'>"
+                    f"🛡️ <b>Kontrol Notu:</b> {kontrol_not}</div>"
+                )
+
             fk_metin = f" • <b>F/K:</b> {fk_val}" if pd.notna(fk_val) and fk_val is not None else ""
+            pddd_metin = f" • <b>PD/DD:</b> {pddd_val}" if pd.notna(pddd_val) and pddd_val is not None else ""
+            kalite_metin = f" • <b>Kalite:</b> {int(kalite_val)}/100" if pd.notna(kalite_val) else ""
+
             plan_html = ""
             if satis_plani and satis_plani != "Pozisyon Önerilmiyor":
                 plan_html = (
@@ -4075,10 +4140,13 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
                 f"📌 {hisse} | {sinyal} | {fiyat} ₺ ({g_str})</div>"
                 f"<div style='color:#e2e8f0;font-size:0.93rem;margin-top:6px;line-height:1.48;'>"
                 f"{yorum}</div>"
+                f"{detay_satir_html}"
+                f"{kontrol_html}"
                 f"{plan_html}"
                 f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
                 f"<b>{bolge_baslik}:</b> {al_bolge_goster} • <b>Stop:</b> {stop_f} ₺ • "
-                f"<b>Hedef 1:</b> {h1_f} ₺{fk_metin}</div>"
+                f"<b>Hedef 1:</b> {h1_f} ₺ • <b>Hedef 2:</b> {h2_f} ₺"
+                f"{fk_metin}{pddd_metin}{kalite_metin}</div>"
                 f"</div>"
             )
             st.markdown(kart_html, unsafe_allow_html=True)
