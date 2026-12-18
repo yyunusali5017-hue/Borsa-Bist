@@ -2331,7 +2331,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v9.9 - TRADINGVIEW & İŞ YATIRIM F/K ÖNCELİKLİ) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v14.4 - NET SIKIŞMA & PATLAMA) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2368,26 +2368,23 @@ def hisse_analiz_et(
         zirve_20_kirilim and (hacim_x < 1.25 or not temiz_mum)
     )
 
-    son_3_sikisma = bool(df.get("SIKISMA").tail(3).any())
+    son_5_sikisma = bool(df.get("SIKISMA").tail(5).any())
     bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
 
     patlama_var = bool(
-        son_3_sikisma
-        and hacim_x >= 1.75
-        and getiri >= 1.5
-        and cmf_son > 0.05
-        and adx_son >= 20
-        and adx_son > adx_onceki
-        and st_son_yon == 1
-        and psar_pozitif
-        and temiz_mum
+        son_5_sikisma
+        and hacim_x >= 1.35
+        and getiri >= 1.2
+        and cmf_son > 0.02
+        and (st_son_yon == 1 or psar_pozitif)
+        and (kapanis > acilis)
         and not gap_veya_tavan_riski
     )
 
     if patlama_var:
         sikisma_etiket = "🚀 ONAYLI PATLAMA"
-    elif bugun_sikisma and sqz_mom_son > 0:
-        sikisma_etiket = "🔥 POZİTİF SIKIŞMA"
+    elif bugun_sikisma and sqz_mom_son >= 0:
+        sikisma_etiket = "🔥 SIKIŞTI (Patlamaya Hazır)"
     elif bugun_sikisma:
         sikisma_etiket = "⚠️ NEGATİF SIKIŞMA"
     else:
@@ -2473,7 +2470,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v12.6 - DENGELİ VADE FİLTRELERİ) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v14.4 - SIKIŞMA FİLTRE KORUMASI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2503,12 +2500,12 @@ def hisse_analiz_et(
         if patlama_filtre_aktif and not patlama_var:
             return None, None
 
-        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son > 0 and not patlama_var)
+        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son >= 0 and not patlama_var)
         if sikisma_filtre_aktif and not sikisma_hazirlik:
             return None, None
 
         min_tl_esik = ayarlar.get("min_tl_hacim", 20_000_000)
-        if not momentum_avcisi and not patlama_filtre_aktif:
+        if not momentum_avcisi and not patlama_filtre_aktif and not sikisma_filtre_aktif:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
                     return None, None
@@ -2530,7 +2527,7 @@ def hisse_analiz_et(
 
         min_r = ayarlar.get("min_rsi", 40)
         max_r = 85 if (momentum_avcisi or patlama_filtre_aktif) else ayarlar.get("max_rsi", 72)
-        etkin_min_r = min(min_r, 32) if erken_dip_donusu else min_r
+        etkin_min_r = min(min_r, 32) if (erken_dip_donusu or sikisma_filtre_aktif) else min_r
         aktif_rsi = (
             haftalik_rsi
             if (vade == "Uzun Vade" and haftalik_veri_var)
@@ -2541,7 +2538,7 @@ def hisse_analiz_et(
         if aktif_rsi > max_r:
             return None, None
 
-        if ayarlar.get("trend_sarti", True):
+        if ayarlar.get("trend_sarti", True) and not sikisma_filtre_aktif:
             if vade == "Günlük Al-Sat":
                 ort_ust = (kapanis > ema9) and (kapanis > ema21 * 0.995)
                 yon_ust = (
@@ -2577,7 +2574,7 @@ def hisse_analiz_et(
             if g_oran_on < 50.0 or g_puan_on < 50:
                 return None, None
 
-        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif:
+        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif and not sikisma_filtre_aktif:
             if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
 # ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v13.6 - KESİN RİSK KORUMASI & TEMİZLİK) ====================
@@ -3104,7 +3101,7 @@ def hisse_analiz_et(
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v13.5 - SARI ÖZET & MAVİ KUTU TAM UYUMLU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v14.4 - NET SIKIŞMA KARARI) ====================
     elif gunluk_ayrisma_yetersiz and al_onay >= 6:
         karar = "🟡 ENDEKSTEN AYRIŞAMADI — BEKLE"
         destek_ifade = (
@@ -3244,6 +3241,13 @@ def hisse_analiz_et(
                 f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), "
                 f"belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
             )
+    elif bugun_sikisma and sqz_mom_son >= 0 and not patlama_var:
+        karar = f"🔥 SIKIŞTI ({hacim_x:.1f}x) — PATLAMA BEKLİYOR"
+        ozet = (
+            f"Bollinger bantları Keltner kanalı içine daraldı ve hisse enerji "
+            f"biriktiriyor (Hacim: {hacim_x:.1f}x). Yukarı kırılım onayı için "
+            f"{kontrol_esik_fiyat} ₺ üzerini izle.{temel_cumle}"
+        )
     elif al_onay >= 5:
         karar = "🟡 ONAY EKSİK — BEKLE"
         destek_ifade = (
@@ -4441,7 +4445,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A - GÜNCEL v12.3 - TV ÖN ELEME & TAM PİYASA GENİŞLİĞİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v14.4) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4498,6 +4502,7 @@ with sekme1:
         sinyal = str(satir.get("Karar / Sinyal", ""))
         return (
             ("PATLAMA" in sp)
+            or ("SIKIŞTI" in sp)
             or ("POZİTİF SIKIŞMA" in sp)
             or ("Pozitif Uyumsuzluk" in uyum)
             or (mum != "Standart")
@@ -4546,6 +4551,7 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
+        # ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v14.4) ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
@@ -4607,7 +4613,7 @@ with sekme1:
                     )
                     if satir_bilgi is not None:
                         sinyal_kontrol = str(satir_bilgi.get("Karar / Sinyal", ""))
-                        if not (sadece_al_bolgesi and _sinyal_oncelik_puani(sinyal_kontrol) != 5.0):
+                        if not (sadece_al_bolgesi and _sinyal_oncelik_puani(sinyal_kontrol) < 3.5):
                             satir_sonuc = satir_bilgi
                 except Exception:
                     pass
