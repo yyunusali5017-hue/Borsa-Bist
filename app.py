@@ -4809,7 +4809,7 @@ with sekme1:
                                     return None
 
                     return satir_dict                                              
-# ==================== PARÇA 21 / 26 (KISIM B2 - GÜNCEL v14.4) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v14.5) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=6) as havuz:
@@ -4933,6 +4933,139 @@ with sekme1:
                     f"İndirilen {gecerli_piyasa_sayac} hisseden mevcut "
                     "kriterlere uyan aday çıkmadı."
                 )
+# ==================== PARÇA 21 / 26 (KISIM B2-2 - GÜNCEL v14.5) ====================
+    st.caption(
+        "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı "
+        "olasılığı değildir. Canlı seans verileri geçici olabilir."
+    )
+
+    if "piyasa_genisligi_yuzde" in st.session_state:
+        pg_yuzde = st.session_state["piyasa_genisligi_yuzde"]
+        pg_detay = st.session_state.get("piyasa_genisligi_detay", "")
+        if pg_yuzde >= 60.0:
+            st.info(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Geniş Tabanlı Ralli Ortamı**"
+            )
+        elif pg_yuzde >= 40.0:
+            st.warning(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Dengeli / Seçici Piyasa**"
+            )
+        else:
+            st.error(
+                f"🌡️ **Piyasa Genişliği (Isı Ölçer):** Hisselerin yalnızca "
+                f"**%{pg_yuzde}**'i ({pg_detay}) 21 günlük ortalamasının "
+                "üzerinde — **Genel Baskı Var, Seçici Olun**"
+            )
+
+    if (
+        "tarama_son_df" in st.session_state
+        and not st.session_state["tarama_son_df"].empty
+    ):
+        df_sonuc = st.session_state["tarama_son_df"]
+        grafikler = st.session_state.get("tarama_son_grafikler", {})
+        t_toplam = st.session_state.get("tarama_son_toplam", len(df_sonuc))
+        t_vade = st.session_state.get("tarama_son_vade", vade_secimi)
+
+        st.success(
+            f"Tarama tamamlandı! ({t_toplam} hisse tarandı) **{t_vade}** "
+            f"için en net **{len(df_sonuc)}** sonuç listelendi."
+        )
+        df_tam_hazir = tablo_stil_uygula(df_sonuc)
+        st.dataframe(
+            tablo_sade_gorunum_al(df_tam_hazir),
+            use_container_width=True,
+            hide_index=True,
+            column_config=sutun_ayarlari_getir()
+        )
+
+        pt1, pt2 = st.columns((2, 1.5))
+        with pt1:
+            eklenecek_tarama_kod = st.selectbox(
+                "Portföye Aktarılacak Tarama Hissesi",
+                options=df_sonuc["Hisse"].tolist(),
+                key="tarama_portfoy_sec"
+            )
+        with pt2:
+            st.write("")
+            st.write("")
+            if st.button(
+                "➕ Seçili Hisseyi Önerilen Lot ile Portföye Ekle",
+                use_container_width=True,
+                key="tarama_portfoy_ekle_btn"
+            ):
+                sec_satir = df_sonuc[
+                    df_sonuc["Hisse"] == eklenecek_tarama_kod
+                ].iloc[0]
+                if int(sec_satir.get("Önerilen Lot") or 0) <= 0:
+                    st.warning(
+                        f"⚠️ **{eklenecek_tarama_kod}** şu an **BEKLE / "
+                        "UYGUN DEĞİL** sınıfında olduğu için eklenmedi."
+                    )
+                else:
+                    bilgi_msg = portfoye_hizli_ekle(
+                        eklenecek_tarama_kod,
+                        sec_satir.get("Güncel Fiyat"),
+                        sec_satir.get("Önerilen Lot"),
+                        sec_satir.get("Hedef 1"),
+                        sec_satir.get("Stop-Loss")
+                    )
+                    st.toast(bilgi_msg)
+                    st.success(bilgi_msg)
+
+        robot_yorumlari_genis_goster(
+            df_sonuc,
+            baslik="🤖 Robotun Sade Karar ve Yorum Kartları"
+        )
+
+        with st.expander(
+            "📊 27 İndikatörün Detaylı Rakamsal Tablosunu Göster",
+            expanded=False
+        ):
+            st.dataframe(
+                df_tam_hazir,
+                use_container_width=True,
+                hide_index=True,
+                column_config=sutun_ayarlari_getir()
+            )
+
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+            tablo_sutun_sirala(df_sonuc).to_excel(
+                writer, index=False, sheet_name='BIST_Elit_Tarama'
+            )
+        st.download_button(
+            "📥 Excel Olarak İndir",
+            data=buffer.getvalue(),
+            file_name="unalin_bist_robotu_pro_v14_tarama.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key="tarama_excel_btn"
+        )
+
+        haftalik_grafik_aktif = t_vade in ("Orta Vade", "Uzun Vade")
+        adet = min(grafik_sayisi, len(df_sonuc))
+        st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
+        for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+            sembol_tam = f"{satir.get('Hisse')}.IS"
+            if grafikler.get(sembol_tam) is not None:
+                st.plotly_chart(
+                    grafik_ciz(
+                        sembol_tam,
+                        grafikler.get(sembol_tam),
+                        satir,
+                        idx + 1,
+                        haftalik_mod=haftalik_grafik_aktif
+                    ),
+                    use_container_width=True,
+                    config={"scrollZoom": True, "displayModeBar": True},
+                    key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
+                )                
 # ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v14.1) ====================
 with sekme3:
     st.subheader(
