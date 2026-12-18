@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v14.7",
+    page_title="Ünalın BIST Robotu Pro v14.8",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v14.7")
+st.title("📈 Ünalın BIST Robotu Pro v14.8")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -156,7 +156,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v12.5 - SEMBOl VERİSİ İNDİRME EKLENDİ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v14.8 - 15 SN KARANLIK ODA FİYAT SENKRONİZASYONU) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -192,7 +192,6 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
     except Exception:
         pass
 
-    # Yedek kaynak: borsapy
     def _bp_gecmis():
         t = bp.Ticker(kod)
         d = t.history(period=period)
@@ -219,9 +218,9 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=45, show_spinner=False)
+@st.cache_data(ttl=15, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """BIST hisseleri için anlık fiyatı (Bigpara -> borsapy -> TV), gerçek önceki kapanışı ve hacmi çeker."""
+    """BIST hisseleri için anlık ve karanlık oda kapanış fiyatını (15 sn önbellekle) çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -234,7 +233,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     onceki_fiyat = None
     hacim_deger = None
 
-    # 1. Özel API tanımlıysa ilk olarak onu dene
     if api_url and api_url.strip():
         try:
             url = api_url.strip().replace("{SEMBOL}", temiz_kod)
@@ -257,7 +255,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. Bigpara (Seans içinde anlık fiyat ve resmi önceki kapanış)
     if son_fiyat is None or onceki_fiyat is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -288,7 +285,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 3. borsapy Anlık Fast Info
     if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_cek():
             t = bp.Ticker(temiz_kod)
@@ -314,7 +310,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
 
-    # 4. TradingView Türkiye (Yedek Kaynak)
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
         if son_fiyat is None and tv_son and tv_son > 0:
@@ -2989,7 +2984,7 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v13.7 - ESNEK ŞİŞME EŞİĞİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v14.8 - KESİN ZİRVE GEVŞEME FRENİ) ====================
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
@@ -3054,7 +3049,7 @@ def hisse_analiz_et(
             f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
             f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
         )
-    elif gunluk_zirve_bozuldu and al_onay >= 5:
+    elif gunluk_zirve_bozuldu and not patlama_var:
         karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
         ozet = (
             f"Hisse gün içi zirvesinden (%{zirveden_gevseme_yuzde:.1f}) geri "
@@ -3966,7 +3961,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v14.7) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v14.8) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4013,7 +4008,7 @@ def tablo_sade_gorunum_al(df):
             lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
         )
     return df_sade
-# ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v14.7) ====================
+# ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v14.8) ====================
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
     """27 indikatör, hacim, para akışı, bilanço ve hedef potansiyelini sade Türkçe özet kartı olarak gösterir."""
     if df_tablo is None or df_tablo.empty:
@@ -5357,7 +5352,7 @@ with sekme3:
                         )
                         st.toast(ekle_msg)
                         st.success(ekle_msg)
-# ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v6.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.8 - MOBİL KART UYUMU) ====================
                 m1, m2, m3, m4, m5, m6 = st.columns(6)
                 with m1:
                     fiyat_karti_goster(
@@ -5375,9 +5370,10 @@ with sekme3:
                     "Önerilen Lot",
                     f"{bilgi.get('Önerilen Lot')} Lot"
                 )
+                bilanco_kisa = str(bilgi.get('Bilanço Durumu') or '-').replace("Normal", "Norm.")
                 m4.metric(
                     "F/K | Bilanço",
-                    f"{bilgi.get('F/K') or '-'} | {bilgi.get('Bilanço Durumu')}"
+                    f"{bilgi.get('F/K') or '-'} | {bilanco_kisa}"
                 )
                 m5.metric(
                     "Stop-Loss",
