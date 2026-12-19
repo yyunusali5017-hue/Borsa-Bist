@@ -1,4 +1,4 @@
- # ==================== PARÇA 1 / 26 ====================
+# ==================== PARÇA 1 / 26 ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -31,6 +31,27 @@ st.set_page_config(
 st.title("📈 Ünalın BIST Robotu Pro v14.9")
 st.markdown("""
 <style>
+html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
+    font-family: "Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", sans-serif !important;
+}
+.block-container {
+    max-width: 100% !important;
+    padding-left: 1.5rem !important;
+    padding-right: 1.5rem !important;
+}
+[data-testid="stAlert"], [data-testid="stAlert"] > div, [data-testid="stAlert"] p, [data-testid="stAlert"] div {
+    max-width: 100% !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    overflow: visible !important;
+}
+[data-testid="stMetricValue"] {
+    font-size: 1.35rem !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+}
 [data-testid="stDataFrame"] * {
     font-size: 11px !important;
 }
@@ -40,6 +61,29 @@ st.markdown("""
 }
 </style>
 """, unsafe_allow_html=True)
+
+def pc_simge_duzelt(metin):
+    """Eski Windows bilgisayarlarda kutu ([X]) görünen yeni emojileri klasik simgelere çevirir."""
+    s = str(metin or "")
+    degisimler = {
+        "🟢": "●",
+        "🟡": "●",
+        "🟠": "●",
+        "🔴": "●",
+        "✅": "✔",
+        "🛡️": "🛡",
+        "🛑": "■",
+        "🚀": "▲",
+        "🔥": "▲",
+        "📥": "▼",
+        "📤": "▲",
+        "⏳": "⌛",
+        "💡": "*",
+        "✨": "*"
+    }
+    for eski, yeni in degisimler.items():
+        s = s.replace(eski, yeni)
+    return s
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     if yuzde > 0:
@@ -67,7 +111,7 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     <div style="padding: 6px 0;">
         <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
             margin-bottom:4px;">{baslik}</div>
-        <div style="font-size:2.1rem;font-weight:700;
+        <div style="font-size:2.0rem;font-weight:700;
             color:var(--text-color);line-height:1.15;">
             {fiyat:.2f} ₺</div>
         <div style="display:inline-block;
@@ -80,7 +124,7 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     """, unsafe_allow_html=True)
 
 def sinyal_karti_goster(baslik, sinyal_metin):
-    metin = str(sinyal_metin or "-")
+    metin = pc_simge_duzelt(sinyal_metin or "-")
     if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin and "TEMKİNLİ" not in metin:
         renk = "#00c853"
         arka = "rgba(0, 200, 83, 0.15)"
@@ -97,7 +141,7 @@ def sinyal_karti_goster(baslik, sinyal_metin):
             margin-bottom:6px;">{baslik}</div>
         <div style="background-color:{arka};border-left:4px solid {renk};
             color:{renk};padding:8px 10px;border-radius:8px;
-            font-size:1.05rem;font-weight:700;line-height:1.3;
+            font-size:1.0rem;font-weight:700;line-height:1.3;
             white-space:normal;word-break:break-word;">
             {metin}
         </div>
@@ -140,7 +184,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
             mevcut_df.loc[idx, "Hedef_Satis"] = str(hedef_val)
         if stop_val > 0:
             mevcut_df.loc[idx, "Ozel_Stop"] = str(stop_val)
-        mesaj = f"✅ **{temiz_kod}** portföyde güncellendi! (Yeni Toplam: {yeni_top_lot} Lot | Ort. Maliyet: {yeni_ort_mal:.2f} ₺)"
+        mesaj = f"✔ **{temiz_kod}** portföyde güncellendi! (Yeni Toplam: {yeni_top_lot} Lot | Ort. Maliyet: {yeni_ort_mal:.2f} ₺)"
     else:
         yeni_satir = pd.DataFrame([{
             "Hisse": temiz_kod,
@@ -150,12 +194,12 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
             "Ozel_Stop": str(stop_val)
         }])
         mevcut_df = pd.concat([mevcut_df, yeni_satir], ignore_index=True)
-        mesaj = f"✅ **{temiz_kod}** ({lot_sayi} Lot @ {maliyet_val:.2f} ₺ | Stop: {stop_val:.2f} ₺) portföye eklendi!"
+        mesaj = f"✔ **{temiz_kod}** ({lot_sayi} Lot @ {maliyet_val:.2f} ₺ | Stop: {stop_val:.2f} ₺) portföye eklendi!"
 
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj  
+    return mesaj
 # ==================== PARÇA 2 / 26 (GÜNCEL v14.8 - 15 SN KARANLIK ODA FİYAT SENKRONİZASYONU) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
@@ -5352,8 +5396,8 @@ with sekme3:
                         )
                         st.toast(ekle_msg)
                         st.success(ekle_msg)
-# ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.8 - MOBİL KART UYUMU) ====================
-                m1, m2, m3, m4, m5, m6 = st.columns(6)
+# ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.9 - PC & MOBİL TAM UYUM) ====================
+                m1, m2, m3, m4, m5, m6 = st.columns((1.1, 1.3, 0.85, 1.05, 0.95, 0.95))
                 with m1:
                     fiyat_karti_goster(
                         "Güncel Fiyat",
@@ -5370,7 +5414,11 @@ with sekme3:
                     "Önerilen Lot",
                     f"{bilgi.get('Önerilen Lot')} Lot"
                 )
-                bilanco_kisa = str(bilgi.get('Bilanço Durumu') or '-').replace("Normal", "Norm.")
+                bilanco_kisa = pc_simge_duzelt(
+                    str(bilgi.get('Bilanço Durumu') or '-')
+                    .replace("Normal", "Norm.")
+                    .replace("Güçlü", "Güç.")
+                )
                 m4.metric(
                     "F/K | Bilanço",
                     f"{bilgi.get('F/K') or '-'} | {bilanco_kisa}"
@@ -5381,18 +5429,18 @@ with sekme3:
                 )
                 m6.metric(
                     "İz Süren Stop",
-                    bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺")
+                    pc_simge_duzelt(bilgi.get("İz Süren Stop Metin", f"{bilgi.get('İz Süren Stop')} ₺"))
                 )
 
                 c1, c2, c3, c4 = st.columns(4)
-                al_bolge_deger = bilgi.get('Al Bölgesi', '')
+                al_bolge_deger = pc_simge_duzelt(bilgi.get('Al Bölgesi', ''))
 
                 if al_bolge_deger == "Alım Uygun Değil" or "Tekrar Kontrol" in str(al_bolge_deger):
                     c1.error(f"🚫 **Alım Yok** | {al_bolge_deger}")
                 elif ("ALINABİLİR" in sinyal_durum or "DİREKT AL" in sinyal_durum or "GÜÇLÜ AL" in sinyal_durum) and "SATILABİLİR" not in sinyal_durum:
-                    c1.success(f"🟢 **Al Bölgesi:** {al_bolge_deger} ₺")
+                    c1.success(f"● **Al Bölgesi:** {al_bolge_deger} ₺")
                 else:
-                    c1.warning(f"🟡 **Destek İzleme Bölgesi:** {al_bolge_deger} ₺")
+                    c1.warning(f"● **Destek İzleme Bölgesi:** {al_bolge_deger} ₺")
 
                 c2.warning(
                     "🎯 **Hedef 1:** "
@@ -5400,12 +5448,12 @@ with sekme3:
                     f"R/Ö: {bilgi.get('Risk/Ödül')}"
                 )
                 c3.error(
-                    "🚀 **Hedef 2:** "
+                    "▲ **Hedef 2:** "
                     f"{bilgi.get('Hedef 2')} ₺"
                 )
 
                 sektor_str = str(bilgi.get('Sektör Gücü (%)', ''))
-                uyum_str = str(bilgi.get('Uyumsuzluk', ''))
+                uyum_str = pc_simge_duzelt(str(bilgi.get('Uyumsuzluk', '')))
                 c4_metin = f"📊 **Sektör & Uyumsuzluk:** {sektor_str} | {uyum_str}"
                 if "Negatif Uyumsuzluk" in uyum_str or (": -" in sektor_str and "Pozitif Uyumsuzluk" not in uyum_str):
                     c4.error(c4_metin)
