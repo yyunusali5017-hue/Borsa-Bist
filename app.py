@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v14.9",
+    page_title="Ünalın BIST Robotu Pro v15.0",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v14.9")
+st.title("📈 Ünalın BIST Robotu Pro v15.0")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -1896,7 +1896,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (GÜNCEL v11.0 - DİNAMİK SEKTÖR & HIZLI ÖN ELEME) ====================
+# ==================== PARÇA 10 / 26 (GÜNCEL v15.0 - HIZLI TARAMA BAYRAĞI & DÜŞÜK RAM) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1920,12 +1920,14 @@ def hisse_analiz_et(
             'max_fk': 20.0,
             'trend_sarti': True,
             'sadece_sikisma': False,
-            'sadece_patlama': False
+            'sadece_patlama': False,
+            'hizli_tarama': False
         }
 
     temiz = sembol.replace(".IS", "")
     vade = ayarlar.get('vade', 'Günlük Al-Sat')
     tv = temel_veriler.get(temiz, {})
+    hizli_tarama = bool(ayarlar.get("hizli_tarama", False)) and (not tekil_mod)
 
     min_bar = (
         205 if vade == "Uzun Vade"
@@ -2823,10 +2825,16 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v13.8 - HACİM PATLAMALI ERKEN TİYO) ====================
-    gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
-        gecmis_sinyal_karnesi_hesapla(df, vade=vade)
-    )
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v15.0 - KARNE ERTELEME) ====================
+    if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
+        gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
+            0, 50.0, 0.0, "Aday Doğrulamada", 50
+        )
+    else:
+        gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
+            gecmis_sinyal_karnesi_hesapla(df, vade=vade)
+        )
+
     al_onay = sum([
         kapanis > aktif_vwap,
         st_son_yon == 1,
@@ -2878,7 +2886,7 @@ def hisse_analiz_et(
 
     endeks_baskili = endeks_degisim <= -1.5
     zayif_gecmis_riski = bool(
-        gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
+        (not hizli_tarama) and gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
     gunluk_al_sartlari_guclu = (
         (kapanis > ema9)
@@ -3555,7 +3563,7 @@ def hisse_analiz_et(
         skor = max(skor - 12, 0)
     if vbts_tedbir_suphesi:
         skor = max(skor - 8, 0)
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v13.2 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v15.0 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3574,9 +3582,14 @@ def hisse_analiz_et(
     nihai_skor = int(np.clip(skor, 0, 100))
 
     rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
-    kalite_endeksi = int(
-        round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
-    )
+    if hizli_tarama:
+        kalite_endeksi = int(
+            round((nihai_skor * 0.75) + (rr_puan * 0.25))
+        )
+    else:
+        kalite_endeksi = int(
+            round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
+        )
     if endeks_degisim <= -2.5:
         kalite_endeksi = max(0, kalite_endeksi - 8)
     elif endeks_degisim <= -1.5:
@@ -4654,18 +4667,23 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
-        # ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v14.4) ====================
+# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.0 - HIZLI TARAMA & DÜŞÜK RAM) ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
         key="tarama_baslat_btn"
     ):
-        import gc
         tarama_baslangic_ts = time.time()
         st.session_state.pop("tarama_son_df", None)
         st.session_state.pop("tarama_son_grafikler", None)
         _piyasa_verisi_cek_önbellekli.clear()
         gc.collect()
+
+        tarama_ayarlar = {**ayarlar_sozluk, "hizli_tarama": True}
+        indirme_periyodu = (
+            "2y" if vade_secimi == "Uzun Vade"
+            else ("1y" if vade_secimi == "Orta Vade" else "6mo")
+        )
 
         durum_kutusu = st.status("🚀 Hızlı ön eleme ve düşük bellek modunda tarama başlatıldı...", expanded=True)
         with durum_kutusu:
@@ -4709,7 +4727,7 @@ with sekme1:
                 try:
                     satir_bilgi, _ = hisse_analiz_et(
                         sembol, df_hisse, temel_veriler,
-                        filtre_uygula=True, ayarlar=ayarlar_sozluk, tekil_mod=False,
+                        filtre_uygula=True, ayarlar=tarama_ayarlar, tekil_mod=False,
                         endeks_degisim=xu_degisim,
                         sektor_degisimleri=sektor_degisim_haritasi,
                         api_url=harici_api_url
@@ -4727,7 +4745,7 @@ with sekme1:
                 paket_veri = {}
                 try:
                     veri = yf.download(
-                        paket, period="1y", group_by="ticker",
+                        paket, period=indirme_periyodu, group_by="ticker",
                         auto_adjust=True, progress=False,
                         threads=True, timeout=10
                     )
@@ -4766,7 +4784,7 @@ with sekme1:
                                 ema21_ustu_sayac += 1
                         if satir_sonuc is not None:
                             sonuclar.append(satir_sonuc)
-                            toplu_veri[sembol] = df_h.tail(180).copy()
+                            toplu_veri[sembol] = df_h.tail(120).copy()
 
                 islenen_sayac = min(p_idx + len(paket), toplam_aday_islem)
                 ilerleme.progress(min(islenen_sayac / toplam_aday_islem, 1.0))
