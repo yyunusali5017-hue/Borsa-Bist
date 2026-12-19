@@ -6466,7 +6466,7 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - AKILLI GECE TARİHLİ TARAMA) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v15.2 - PC & MOBİL HIZLANDIRILMIŞ YARIN AÇILIŞ) ====================
     if yarin_tara_btn:
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
@@ -6496,38 +6496,14 @@ with sekme2:
                 if on_secili:
                     hedef_havuz = on_secili
 
-            st.write(f"📡 **{len(hedef_havuz)}** aday hisse 60'arlı paketler halinde inceleniyor...")
+            st.write(f"📡 **{len(hedef_havuz)}** aday hisse 45'erli paketler halinde inceleniyor...")
             y_prog = st.progress(0)
             y_adaylar = []
             toplam_y = max(len(hedef_havuz), 1)
 
-            for idx_p in range(0, len(hedef_havuz), 60):
-                paket = hedef_havuz[idx_p:idx_p + 60]
-                paket_map = {}
-                try:
-                    veri_y = yf.download(
-                        paket, period="3mo", group_by="ticker",
-                        auto_adjust=True, progress=False, threads=True, timeout=10
-                    )
-                    if veri_y is not None and not veri_y.empty:
-                        for s in paket:
-                            try:
-                                if len(paket) == 1:
-                                    d_sub = veri_y.copy()
-                                elif isinstance(veri_y.columns, pd.MultiIndex) and s in veri_y.columns.get_level_values(0):
-                                    d_sub = veri_y[s].copy()
-                                else:
-                                    d_sub = None
-                                if d_sub is not None and not d_sub.empty:
-                                    for c in ("Open", "High", "Low", "Close", "Volume"):
-                                        if c in d_sub.columns:
-                                            d_sub[c] = d_sub[c].astype("float32")
-                                    paket_map[s] = d_sub
-                            except Exception:
-                                pass
-                    del veri_y
-                except Exception:
-                    pass
+            for idx_p in range(0, len(hedef_havuz), 45):
+                paket = hedef_havuz[idx_p:idx_p + 45]
+                paket_map = _piyasa_verisi_cek_önbellekli(tuple(paket), "3mo")
 
                 for s_kod, d_veri in paket_map.items():
                     sonuc_y = _yarin_acilis_hisse_puanla(s_kod, d_veri, tv_temel)
@@ -6535,7 +6511,6 @@ with sekme2:
                         y_adaylar.append(sonuc_y)
 
                 y_prog.progress(min((idx_p + len(paket)) / toplam_y, 1.0))
-                paket_map.clear()
                 gc.collect()
 
             if y_adaylar:
@@ -6548,7 +6523,6 @@ with sekme2:
                 df_yarin_sonuc.insert(0, "Sıra", range(1, len(df_yarin_sonuc) + 1))
                 st.session_state["yarin_acilis_df"] = df_yarin_sonuc
 
-                # Gece 00:00 - 09:55 arası yapılan taramaları bir önceki seans gününe kaydet
                 tz_ist = pytz.timezone("Europe/Istanbul")
                 simdi_ist = datetime.now(tz_ist)
                 if simdi_ist.hour < 10:
