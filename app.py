@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v15.1",
+    page_title="Ünalın BIST Robotu Pro v15.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v15.1")
+st.title("📈 Ünalın BIST Robotu Pro v15.2")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -4713,7 +4713,7 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
-# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.0 - HIZLI TARAMA & DÜŞÜK RAM) ====================
+# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.2 - PC & MOBİL HIZLANDIRILMIŞ TARAMA) ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
@@ -4722,7 +4722,6 @@ with sekme1:
         tarama_baslangic_ts = time.time()
         st.session_state.pop("tarama_son_df", None)
         st.session_state.pop("tarama_son_grafikler", None)
-        _piyasa_verisi_cek_önbellekli.clear()
         gc.collect()
 
         tarama_ayarlar = {**ayarlar_sozluk, "hizli_tarama": True}
@@ -4746,7 +4745,7 @@ with sekme1:
                     f"kalan **{len(hisseler)}** güçlü aday taranıyor..."
                 )
             else:
-                st.write(f"📡 **{len(hisseler)}** hisse 60'arlı paketler halinde taranıyor...")
+                st.write(f"📡 **{len(hisseler)}** hisse 45'erli paketler halinde taranıyor...")
             ilerleme = st.progress(0)
 
             ema21_ustu_sayac = 0
@@ -4786,41 +4785,11 @@ with sekme1:
                     pass
                 return sembol, df_hisse, ema21_durum, satir_sonuc
 
-            for p_idx in range(0, len(hisseler), 60):
-                paket = hisseler[p_idx:p_idx + 60]
-                paket_veri = {}
-                try:
-                    veri = yf.download(
-                        paket, period=indirme_periyodu, group_by="ticker",
-                        auto_adjust=True, progress=False,
-                        threads=True, timeout=10
-                    )
-                    if veri is not None and not veri.empty:
-                        for s in paket:
-                            try:
-                                if len(paket) == 1:
-                                    d = veri.copy()
-                                elif (
-                                    isinstance(veri.columns, pd.MultiIndex)
-                                    and s in veri.columns.get_level_values(0)
-                                ):
-                                    d = veri[s].copy()
-                                else:
-                                    d = None
-                                if d is not None:
-                                    d = d.dropna(subset=["Close"])
-                                    if not d.empty:
-                                        for c in ("Open", "High", "Low", "Close", "Volume"):
-                                            if c in d.columns:
-                                                d[c] = d[c].astype("float32")
-                                        paket_veri[s] = d
-                            except Exception:
-                                pass
-                    del veri
-                except Exception:
-                    pass
+            for p_idx in range(0, len(hisseler), 45):
+                paket = hisseler[p_idx:p_idx + 45]
+                paket_veri = _piyasa_verisi_cek_önbellekli(tuple(paket), indirme_periyodu)
 
-                with ThreadPoolExecutor(max_workers=6) as tarama_havuzu:
+                with ThreadPoolExecutor(max_workers=4) as tarama_havuzu:
                     for sembol, df_h, ema21_durum, satir_sonuc in tarama_havuzu.map(
                         _paralel_hisse_tara, paket_veri.items()
                     ):
@@ -4834,7 +4803,6 @@ with sekme1:
 
                 islenen_sayac = min(p_idx + len(paket), toplam_aday_islem)
                 ilerleme.progress(min(islenen_sayac / toplam_aday_islem, 1.0))
-                paket_veri.clear()
                 gc.collect()
 
             if gecerli_piyasa_sayac == 0 and not sonuclar:
@@ -4983,10 +4951,10 @@ with sekme1:
                                     return None, None
 
                     return satir_dict, islenmis_g_df                                              
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.1 - TEKRARSIZ GRAFİK MOTORU) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.2 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
-                with ThreadPoolExecutor(max_workers=10) as havuz:
+                with ThreadPoolExecutor(max_workers=5) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
