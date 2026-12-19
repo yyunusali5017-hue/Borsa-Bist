@@ -6466,7 +6466,7 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v15.2 - PC & MOBİL HIZLANDIRILMIŞ YARIN AÇILIŞ) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v15.3 - HIZLI TARAMA + PARALEL KAP KALKANI) ====================
     if yarin_tara_btn:
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
@@ -6514,52 +6514,90 @@ with sekme2:
                 gc.collect()
 
             if y_adaylar:
-                df_yarin_sonuc = (
-                    pd.DataFrame(y_adaylar)
-                    .sort_values(by=["Açılış Puanı", "Hacim Katı", "Günlük (%)"], ascending=[False, False, False])
-                    .head(yarin_aday_limit)
-                    .reset_index(drop=True)
-                )
-                df_yarin_sonuc.insert(0, "Sıra", range(1, len(df_yarin_sonuc) + 1))
-                st.session_state["yarin_acilis_df"] = df_yarin_sonuc
+                # Sadece en güçlü ilk 20 adaya paralel KAP risk kontrolü uygula (PC'yi yavaşlatmadan tam koruma)
+                on_adaylar = sorted(
+                    y_adaylar,
+                    key=lambda x: (x["Açılış Puanı"], x["Hacim Katı"], x["Günlük (%)"]),
+                    reverse=True
+                )[:20]
 
-                tz_ist = pytz.timezone("Europe/Istanbul")
-                simdi_ist = datetime.now(tz_ist)
-                if simdi_ist.hour < 10:
-                    seans_ts = pd.Timestamp(simdi_ist.date()) - pd.Timedelta(days=1)
-                    while seans_ts.weekday() >= 5:
-                        seans_ts -= pd.Timedelta(days=1)
-                    tarih_bugun = seans_ts.strftime("%Y-%m-%d")
+                def _yarin_kap_denetle(aday_item):
+                    kod_k = aday_item["Hisse"]
+                    haberler_kap = son_kap_haberleri_getir(kod_k, adet=2)
+                    risk_kelimeler = (
+                        "devre kesici", "tedbir", "brüt takas", "işlem yasağı",
+                        "kredili işlem", "sermaye azaltımı", "iflas", "konkordato"
+                    )
+                    for hb in haberler_kap:
+                        b_kucuk = hb.get("baslik", "").lower()
+                        if any(rk in b_kucuk for rk in risk_kelimeler):
+                            yeni_p = max(0, int(aday_item["Açılış Puanı"]) - 18)
+                            aday_item["Açılış Puanı"] = yeni_p
+                            aday_item["Pozitif Açılış Olasılığı (%)"] = round(
+                                min(82.0, max(50.0, 46.0 + (yeni_p * 0.36))), 1
+                            )
+                            aday_item["Tahmin Sebepleri"] = (
+                                "⚠️ KAP Riskli Haber • " + aday_item["Tahmin Sebepleri"]
+                            )
+                            break
+                    return aday_item if int(aday_item["Açılış Puanı"]) >= 56 else None
+
+                with ThreadPoolExecutor(max_workers=5) as kap_havuzu:
+                    temiz_adaylar = [
+                        x for x in kap_havuzu.map(_yarin_kap_denetle, on_adaylar)
+                        if x is not None
+                    ]
+
+                if temiz_adaylar:
+                    df_yarin_sonuc = (
+                        pd.DataFrame(temiz_adaylar)
+                        .sort_values(by=["Açılış Puanı", "Hacim Katı", "Günlük (%)"], ascending=[False, False, False])
+                        .head(yarin_aday_limit)
+                        .reset_index(drop=True)
+                    )
+                    df_yarin_sonuc.insert(0, "Sıra", range(1, len(df_yarin_sonuc) + 1))
+                    st.session_state["yarin_acilis_df"] = df_yarin_sonuc
+
+                    tz_ist = pytz.timezone("Europe/Istanbul")
+                    simdi_ist = datetime.now(tz_ist)
+                    if simdi_ist.hour < 10:
+                        seans_ts = pd.Timestamp(simdi_ist.date()) - pd.Timedelta(days=1)
+                        while seans_ts.weekday() >= 5:
+                            seans_ts -= pd.Timedelta(days=1)
+                        tarih_bugun = seans_ts.strftime("%Y-%m-%d")
+                    else:
+                        tarih_bugun = simdi_ist.strftime("%Y-%m-%d")
+
+                    mevcut_kayit = st.session_state.yarin_gecmis_df.copy()
+                    if not mevcut_kayit.empty and "Tahmin Tarihi" in mevcut_kayit.columns:
+                        mevcut_kayit = mevcut_kayit[mevcut_kayit["Tahmin Tarihi"] != tarih_bugun].reset_index(drop=True)
+
+                    yeni_satirlar = []
+                    for _, r_y in df_yarin_sonuc.iterrows():
+                        yeni_satirlar.append({
+                            "Tahmin Tarihi": tarih_bugun,
+                            "Hisse": str(r_y["Hisse"]),
+                            "Kapanış (₺)": f"{float(r_y['Kapanış (₺)']):.2f}",
+                            "Günlük (%)": f"{float(r_y['Günlük (%)']):+.2f}",
+                            "Açılış Puanı": str(int(r_y["Açılış Puanı"])),
+                            "Pozitif Açılış Olasılığı (%)": f"{float(r_y['Pozitif Açılış Olasılığı (%)']):.1f}",
+                            "Hacim Katı": f"{float(r_y['Hacim Katı']):.2f}",
+                            "Tahmin Sebepleri": str(r_y["Tahmin Sebepleri"]),
+                            "Ertesi Gün Açılış (₺)": "Bekleniyor",
+                            "Açılış Farkı (%)": "-",
+                            "Sonuç": "⏳ Bekleniyor"
+                        })
+
+                    guncel_kayit = pd.concat([pd.DataFrame(yeni_satirlar), mevcut_kayit], ignore_index=True)
+                    guncel_kayit.to_csv(yarin_kayit_dosyasi, index=False)
+                    st.session_state.yarin_gecmis_df = guncel_kayit
+                    yarin_durum.update(
+                        label=f"✅ Yarın açılış için KAP onaylı en güçlü {len(df_yarin_sonuc)} aday belirlendi ({tarih_bugun} kapanış bazlı)!",
+                        state="complete", expanded=False
+                    )
                 else:
-                    tarih_bugun = simdi_ist.strftime("%Y-%m-%d")
-
-                mevcut_kayit = st.session_state.yarin_gecmis_df.copy()
-                if not mevcut_kayit.empty and "Tahmin Tarihi" in mevcut_kayit.columns:
-                    mevcut_kayit = mevcut_kayit[mevcut_kayit["Tahmin Tarihi"] != tarih_bugun].reset_index(drop=True)
-
-                yeni_satirlar = []
-                for _, r_y in df_yarin_sonuc.iterrows():
-                    yeni_satirlar.append({
-                        "Tahmin Tarihi": tarih_bugun,
-                        "Hisse": str(r_y["Hisse"]),
-                        "Kapanış (₺)": f"{float(r_y['Kapanış (₺)']):.2f}",
-                        "Günlük (%)": f"{float(r_y['Günlük (%)']):+.2f}",
-                        "Açılış Puanı": str(int(r_y["Açılış Puanı"])),
-                        "Pozitif Açılış Olasılığı (%)": f"{float(r_y['Pozitif Açılış Olasılığı (%)']):.1f}",
-                        "Hacim Katı": f"{float(r_y['Hacim Katı']):.2f}",
-                        "Tahmin Sebepleri": str(r_y["Tahmin Sebepleri"]),
-                        "Ertesi Gün Açılış (₺)": "Bekleniyor",
-                        "Açılış Farkı (%)": "-",
-                        "Sonuç": "⏳ Bekleniyor"
-                    })
-
-                guncel_kayit = pd.concat([pd.DataFrame(yeni_satirlar), mevcut_kayit], ignore_index=True)
-                guncel_kayit.to_csv(yarin_kayit_dosyasi, index=False)
-                st.session_state.yarin_gecmis_df = guncel_kayit
-                yarin_durum.update(
-                    label=f"✅ Yarın açılış için en güçlü {len(df_yarin_sonuc)} aday belirlendi ({tarih_bugun} kapanış bazlı)!",
-                    state="complete", expanded=False
-                )
+                    yarin_durum.update(label="⚠️ KAP filtresi sonrası güçlü aday kalmadı", state="complete", expanded=False)
+                    st.warning("Teknik adaylar bulunsa da KAP risk filtresini geçen güçlü hisse kalmadı.")
             else:
                 yarin_durum.update(label="⚠️ Güçlü açılış adayı bulunamadı", state="complete", expanded=False)
                 st.warning("Bugün kapanış gücü ve hacim şartlarını sağlayan aday çıkmadı.")
