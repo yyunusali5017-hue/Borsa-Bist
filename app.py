@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 26 ====================
+ # ==================== PARÇA 1 / 26 ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v14.8",
+    page_title="Ünalın BIST Robotu Pro v14.9",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v14.8")
+st.title("📈 Ünalın BIST Robotu Pro v14.9")
 st.markdown("""
 <style>
 [data-testid="stDataFrame"] * {
@@ -43,32 +43,32 @@ st.markdown("""
 
 def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     if yuzde > 0:
-        renk = "#00e676"
-        arka = "rgba(0, 230, 118, 0.15)"
+        renk = "#00c853"
+        arka = "rgba(0, 200, 83, 0.16)"
         isaret = f"▲ +%{yuzde:.2f}"
     elif yuzde < 0:
         renk = "#ff5252"
-        arka = "rgba(255, 82, 82, 0.15)"
+        arka = "rgba(255, 82, 82, 0.16)"
         isaret = f"▼ %{yuzde:.2f}"
     else:
-        renk = "#d0d0d0"
-        arka = "rgba(208, 208, 208, 0.15)"
+        renk = "#718096"
+        arka = "rgba(113, 128, 150, 0.16)"
         isaret = f"• %{yuzde:.2f}"
 
     onceki_html = ""
     if onceki is not None:
         onceki_html = (
-            "<div style='color:#e2e8f0;font-size:0.85rem;"
+            "<div style='color:var(--text-color);opacity:0.82;font-size:0.85rem;"
             "margin-top:6px;'>Önceki Kapanış: "
             f"<b>{onceki:.2f} ₺</b></div>"
         )
 
     st.markdown(f"""
     <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:#a0aec0;
+        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
             margin-bottom:4px;">{baslik}</div>
         <div style="font-size:2.1rem;font-weight:700;
-            color:#ffffff;line-height:1.15;">
+            color:var(--text-color);line-height:1.15;">
             {fiyat:.2f} ₺</div>
         <div style="display:inline-block;
             background-color:{arka};color:{renk};
@@ -82,18 +82,18 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
 def sinyal_karti_goster(baslik, sinyal_metin):
     metin = str(sinyal_metin or "-")
     if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin and "TEMKİNLİ" not in metin:
-        renk = "#00e676"
-        arka = "rgba(0, 230, 118, 0.14)"
+        renk = "#00c853"
+        arka = "rgba(0, 200, 83, 0.15)"
     elif "AŞAĞI KIRILIM" in metin or "STOP" in metin or "UYGUN DEĞİL" in metin or "SATILABİLİR" in metin or "KAR AL" in metin:
         renk = "#ff5252"
-        arka = "rgba(255, 82, 82, 0.14)"
+        arka = "rgba(255, 82, 82, 0.15)"
     else:
-        renk = "#ffb74d"
-        arka = "rgba(255, 183, 77, 0.14)"
+        renk = "#ef6c00"
+        arka = "rgba(255, 183, 77, 0.18)"
 
     st.markdown(f"""
     <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:#a0aec0;
+        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
             margin-bottom:6px;">{baslik}</div>
         <div style="background-color:{arka};border-left:4px solid {renk};
             color:{renk};padding:8px 10px;border-radius:8px;
@@ -155,7 +155,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj
+    return mesaj  
 # ==================== PARÇA 2 / 26 (GÜNCEL v14.8 - 15 SN KARANLIK ODA FİYAT SENKRONİZASYONU) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
@@ -5468,7 +5468,7 @@ with sekme3:
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
                 )
-# ==================== PARÇA 23 / 26 (GÜNCEL v14.1) ====================
+# ==================== PARÇA 23 / 26 (GÜNCEL v14.9 - PC & MOBİL UYUMLU KIYASLAMA) ====================
 with sekme4:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
     col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
@@ -5510,10 +5510,8 @@ with sekme4:
                     "5y" if kiyas_vade == "Uzun Vade"
                     else ("3y" if kiyas_vade == "Orta Vade" else "2y")
                 )
-                kiyas_sonuclar = []
-                kiyas_grafikler = {}
 
-                for kod_k in kiyas_secim:
+                def _tek_kiyas_islem(kod_k):
                     sembol_k = f"{kod_k}.IS"
                     veri_k = sembol_verisi_indir(kod_k, period=kiyas_periyot)
                     bilgi_k, df_k = hisse_analiz_et(
@@ -5531,9 +5529,16 @@ with sekme4:
                         sektor_degisimleri=sektor_degisim_haritasi,
                         api_url=harici_api_url
                     )
-                    if bilgi_k is not None:
-                        kiyas_sonuclar.append(bilgi_k)
-                        kiyas_grafikler[sembol_k] = df_k
+                    return sembol_k, bilgi_k, df_k
+
+                kiyas_sonuclar = []
+                kiyas_grafikler = {}
+                with ThreadPoolExecutor(max_workers=4) as havuz_k:
+                    for sembol_k, bilgi_k, df_k in havuz_k.map(_tek_kiyas_islem, kiyas_secim):
+                        if bilgi_k is not None:
+                            kiyas_sonuclar.append(bilgi_k)
+                            if df_k is not None and not df_k.empty:
+                                kiyas_grafikler[sembol_k] = df_k.tail(90).copy()
 
                 if kiyas_sonuclar:
                     df_kiyas = (
@@ -5544,27 +5549,42 @@ with sekme4:
                         )
                         .reset_index(drop=True)
                     )
-                    st.dataframe(
-                        tablo_stil_uygula(
-                            df_kiyas, ["Günlük (%)", "Rölatif Güç (%)"]
-                        ),
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config=sutun_ayarlari_getir()
-                    )
-                    robot_yorumlari_genis_goster(
-                        df_kiyas,
-                        baslik="🤖 Kıyaslanan Hisseler — Genişletilmiş Robot Yorumu ve Kontrol Notları"
-                    )
-                    if kiyas_grafikler:
-                        st.plotly_chart(
-                            kiyaslama_grafik_ciz(kiyas_grafikler),
-                            use_container_width=True,
-                            config={"scrollZoom": True, "displayModeBar": True},
-                            key="kiyaslama_dokunmatik_grafik"
-                        )
+                    st.session_state["kiyas_son_df"] = df_kiyas
+                    st.session_state["kiyas_son_grafikler"] = kiyas_grafikler
                 else:
+                    st.session_state.pop("kiyas_son_df", None)
+                    st.session_state.pop("kiyas_son_grafikler", None)
                     st.error("Seçilen hisseler için veri alınamadı.")
+
+    if "kiyas_son_df" in st.session_state and not st.session_state["kiyas_son_df"].empty:
+        df_kiyas_goster = st.session_state["kiyas_son_df"]
+        kiyas_grafik_goster = st.session_state.get("kiyas_son_grafikler", {})
+        df_kiyas_hazir = tablo_stil_uygula(df_kiyas_goster)
+
+        st.dataframe(
+            tablo_sade_gorunum_al(df_kiyas_hazir),
+            use_container_width=True,
+            hide_index=True,
+            column_config=sutun_ayarlari_getir()
+        )
+        robot_yorumlari_genis_goster(
+            df_kiyas_goster,
+            baslik="🤖 Kıyaslanan Hisseler — Genişletilmiş Robot Yorumu ve Kontrol Notları"
+        )
+        with st.expander("📊 Kıyaslama 27 İndikatör Detay Tablosu", expanded=False):
+            st.dataframe(
+                df_kiyas_hazir,
+                use_container_width=True,
+                hide_index=True,
+                column_config=sutun_ayarlari_getir()
+            )
+        if kiyas_grafik_goster and PLOTLY_AKTIF:
+            st.plotly_chart(
+                kiyaslama_grafik_ciz(kiyas_grafik_goster),
+                use_container_width=True,
+                config={"scrollZoom": True, "displayModeBar": True},
+                key="kiyaslama_dokunmatik_grafik"
+            )
 # ==================== PARÇA 24 / 26 (KISIM 1 - GÜNCEL v14.1) ====================
 with sekme5:
     st.subheader("💼 Portföy Takip Listesi & CSV Yedekleme")
