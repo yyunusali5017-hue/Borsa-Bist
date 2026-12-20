@@ -4444,7 +4444,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v12.9) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v15.7 - ERKEN KIRILIM %3.6) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4512,18 +4512,18 @@ with sekme1:
                 "Güç Endeksi (RSI) Aralığı",
                 min_value=10,
                 max_value=95,
-                value=(40, 72),
+                value=(40, 70),
                 key="tarama_rsi_slider"
             )
             max_gunluk_getiri = st.slider(
                 "🎯 Maks. Günlük Yükseliş (% — Erken Kırılım)",
                 min_value=1.0,
                 max_value=8.0,
-                value=4.2,
+                value=3.6,
                 step=0.2,
                 help=(
                     "Günlük Al-Sat modunda yukarı kırılımın henüz "
-                    "başındaki (%0.5-%4.2 civarı) hisseleri yakalar."
+                    "başındaki (%0.3-%3.6 civarı) hisseleri yakalar."
                 ),
                 key="tarama_max_gunluk_slider"
             )
