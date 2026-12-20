@@ -3356,7 +3356,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v13.7 - ERKEN TİYO & TEK MERKEZ PLAN) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B - GÜNCEL v15.6 - ERKEN KIRILIM & TEKİL TAM UYUM) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3399,7 +3399,12 @@ def hisse_analiz_et(
         karar = f"🔴 YARIN DİKKAT (Düşüş Riski) | {karar}"
         if "YARIN DİKKAT" not in ozet:
             ozet += " | 🔴 YARIN DİKKAT: Satış baskısı ve destek kırılımı nedeniyle yarın da düşüş riski sürüyor."
-    elif yarin_dikkat_adayi and "SATILABİLİR" not in karar and "UYGUN DEĞİL" not in karar:
+    elif (
+        yarin_dikkat_adayi
+        and "SATILABİLİR" not in karar
+        and "UYGUN DEĞİL" not in karar
+        and "ERKEN KIRILIM GEÇTİ" not in karar
+    ):
         if "ŞİŞTİ" in karar or "HIZLI YÜKSELDİ" in karar:
             karar = f"🟢 ERKEN TİYO (Destekten İzle) | {karar}"
             if "ERKEN TİYO" not in ozet:
@@ -4838,7 +4843,7 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v15.5 - 45 SIKIŞMA HAVUZU) ====================
+ # ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v15.6 - TARAMA & TEKİL TAM UYUM) ====================
             if sonuclar:
                 on_eleme_limiti = (
                     45 if (sadece_sikisma or sadece_patlama)
@@ -4903,14 +4908,13 @@ with sekme1:
                 def _hizli_canli_fiyat_guncelle(satir_dict):
                     kod_h = satir_dict["Hisse"]
                     sembol_yenile = f"{kod_h}.IS"
-                    tv_kayit = temel_veriler.get(kod_h, {}) if isinstance(temel_veriler, dict) else {}
-                    tv_son = tv_kayit.get("son_fiyat")
-
-                    if tv_son and float(tv_son) > 0:
-                        canli_f = round(float(tv_son), 2)
+                    tr_son, _, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
+                    if tr_son and float(tr_son) > 0:
+                        canli_f = round(float(tr_son), 2)
                     else:
-                        tr_son, _, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
-                        canli_f = round(float(tr_son), 2) if (tr_son and tr_son > 0) else 0.0
+                        tv_kayit = temel_veriler.get(kod_h, {}) if isinstance(temel_veriler, dict) else {}
+                        tv_son = tv_kayit.get("son_fiyat")
+                        canli_f = round(float(tv_son), 2) if (tv_son and float(tv_son) > 0) else 0.0
 
                     islenmis_g_df = None
                     if sembol_yenile in toplu_veri:
@@ -4933,7 +4937,6 @@ with sekme1:
                     karar_guncel = str(satir_dict.get("Karar / Sinyal", ""))
                     sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
                     canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
-                    erken_tiyo_var = "ERKEN TİYO" in karar_guncel
 
                     if sadece_sikisma and "SIKIŞTI" not in sp_guncel and "SIKIŞTI" not in karar_guncel:
                         return None, None
@@ -4949,19 +4952,19 @@ with sekme1:
                         if any(etk in karar_guncel for etk in olumsuz_etiketler):
                             return None, None
 
-                        if not sadece_patlama and not sadece_sikisma and not erken_tiyo_var:
+                        if not sadece_patlama and not sadece_sikisma:
                             if momentum_avcisi:
                                 if canli_getiri < 2.00 or canli_getiri > 7.80:
                                     return None, None
                             else:
                                 if vade_secimi == "Günlük Al-Sat" and (
-                                    canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri
+                                    canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
                                 ):
                                     return None, None
                                 if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
                                     return None, None
 
-                    return satir_dict, islenmis_g_df                                          
+                    return satir_dict, islenmis_g_df                                         
 # ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.5 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
