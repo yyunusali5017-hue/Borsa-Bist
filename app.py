@@ -2019,7 +2019,7 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v15.1 - CLV & 5G İVME) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v15.5 - SIKIŞMA RSI & CLV) ====================
     tablo_son = float(df.get("Close").iat[-1])
     if canli_fiyat is not None and abs(canli_fiyat - tablo_son) > 0.001:
         son_idx = df.index.max()
@@ -2145,7 +2145,7 @@ def hisse_analiz_et(
             if gun_zirve_uzaklik > 2.50:
                 return None, None
         else:
-            if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False):
+            if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not ayarlar.get("sadece_sikisma", False):
                 if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.5:
                     return None, None
                 if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.35:
@@ -2164,9 +2164,12 @@ def hisse_analiz_et(
         # Ağır döngülü indikatörler (SuperTrend, PSAR) öncesi hızlı RSI ön kontrolü
         on_rsi = float(hesapla_rsi(df.get("Close").tail(60), 14).iat[-1])
         min_r_on = min(ayarlar.get("min_rsi", 35), 28)
-        max_r_on = 88 if (momentum_avcisi or ayarlar.get("sadece_patlama", False)) else ayarlar.get("max_rsi", 75)
+        max_r_on = (
+            88 if (momentum_avcisi or ayarlar.get("sadece_patlama", False) or ayarlar.get("sadece_sikisma", False))
+            else ayarlar.get("max_rsi", 75)
+        )
         if vade != "Uzun Vade" and (np.isnan(on_rsi) or on_rsi < min_r_on or on_rsi > max_r_on):
-            return None, None
+            return None, None    
 # ==================== PARÇA 11 / 26 ====================
     st_carpan = 2.2 if vade == "Orta Vade" else 3.0
     st_cizgi, st_yon = hesapla_supertrend(
@@ -2533,7 +2536,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v14.4 - SIKIŞMA FİLTRE KORUMASI) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v15.5 - SIKIŞMA FİLTRE KORUMASI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2589,7 +2592,10 @@ def hisse_analiz_et(
             return None, None
 
         min_r = ayarlar.get("min_rsi", 40)
-        max_r = 85 if (momentum_avcisi or patlama_filtre_aktif) else ayarlar.get("max_rsi", 72)
+        max_r = (
+            85 if (momentum_avcisi or patlama_filtre_aktif or sikisma_filtre_aktif)
+            else ayarlar.get("max_rsi", 72)
+        )
         etkin_min_r = min(min_r, 32) if (erken_dip_donusu or sikisma_filtre_aktif) else min_r
         aktif_rsi = (
             haftalik_rsi
@@ -4607,18 +4613,18 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v14.4) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v15.5 - HIZLI PAKET İNDİRME) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
-        for i in range(0, len(liste), 60):
-            paket = liste[i:i + 60]
+        for i in range(0, len(liste), 90):
+            paket = liste[i:i + 90]
             try:
                 veri = yf.download(
                     paket, period=periyot, group_by="ticker",
                     auto_adjust=True, progress=False,
-                    threads=True, timeout=10
+                    threads=True, timeout=6
                 )
                 if veri is not None and not veri.empty:
                     for s in paket:
@@ -4713,7 +4719,7 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
-# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.2 - PC & MOBİL HIZLANDIRILMIŞ TARAMA) ====================
+# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.5 - PC & MOBİL DENGELİ TARAMA) ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
@@ -4745,7 +4751,7 @@ with sekme1:
                     f"kalan **{len(hisseler)}** güçlü aday taranıyor..."
                 )
             else:
-                st.write(f"📡 **{len(hisseler)}** hisse 45'erli paketler halinde taranıyor...")
+                st.write(f"📡 **{len(hisseler)}** hisse 90'arlı paketler halinde taranıyor...")
             ilerleme = st.progress(0)
 
             ema21_ustu_sayac = 0
@@ -4785,11 +4791,11 @@ with sekme1:
                     pass
                 return sembol, df_hisse, ema21_durum, satir_sonuc
 
-            for p_idx in range(0, len(hisseler), 45):
-                paket = hisseler[p_idx:p_idx + 45]
+            for p_idx in range(0, len(hisseler), 90):
+                paket = hisseler[p_idx:p_idx + 90]
                 paket_veri = _piyasa_verisi_cek_önbellekli(tuple(paket), indirme_periyodu)
 
-                with ThreadPoolExecutor(max_workers=4) as tarama_havuzu:
+                with ThreadPoolExecutor(max_workers=3) as tarama_havuzu:
                     for sembol, df_h, ema21_durum, satir_sonuc in tarama_havuzu.map(
                         _paralel_hisse_tara, paket_veri.items()
                     ):
@@ -4826,20 +4832,19 @@ with sekme1:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
                     (tv_ort_ustu / tv_gecerli) * 100.0, 1
                 )
-                st.session_state["piyasa_genisligi_detay"] = (
-                    f"{tv_ort_ustu}/{tv_gecerli}"
-                )
+                st.session_state["piyasa_genisligi_detay"] = f"{tv_ort_ustu}/{tv_gecerli}"
             elif gecerli_piyasa_sayac > 0:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
-                st.session_state["piyasa_genisligi_detay"] = (
-                    f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-                )
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v15.1 - 25 ADAY HAVUZU & TV HIZLI DOĞRULAMA) ====================
+                st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v15.5 - 45 SIKIŞMA HAVUZU) ====================
             if sonuclar:
-                on_eleme_limiti = min(max(maks_aday_sayisi + 10, 22), 25)
-                kota_dilim = max(8, on_eleme_limiti // 3)
+                on_eleme_limiti = (
+                    45 if (sadece_sikisma or sadece_patlama)
+                    else min(max(maks_aday_sayisi + 10, 22), 25)
+                )
+                kota_dilim = max(12, on_eleme_limiti // 3)
                 st.write(
                     f"🔎 En güçlü **{min(len(sonuclar), on_eleme_limiti)}** "
                     "aday canlı fiyat, geçmiş karne ve saatlik VWAP ile doğrulanıyor..."
@@ -4926,8 +4931,14 @@ with sekme1:
                             islenmis_g_df = g_df
 
                     karar_guncel = str(satir_dict.get("Karar / Sinyal", ""))
+                    sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
                     canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
                     erken_tiyo_var = "ERKEN TİYO" in karar_guncel
+
+                    if sadece_sikisma and "SIKIŞTI" not in sp_guncel and "SIKIŞTI" not in karar_guncel:
+                        return None, None
+                    if sadece_patlama and "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
+                        return None, None
 
                     if not piyasa_rontgeni:
                         olumsuz_etiketler = (
@@ -4950,11 +4961,11 @@ with sekme1:
                                 if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
                                     return None, None
 
-                    return satir_dict, islenmis_g_df                                              
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.2 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
+                    return satir_dict, islenmis_g_df                                          
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.5 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
-                with ThreadPoolExecutor(max_workers=5) as havuz:
+                with ThreadPoolExecutor(max_workers=3) as havuz:
                     ham_sonuclar = list(
                         havuz.map(_hizli_canli_fiyat_guncelle, aday_listesi)
                     )
@@ -5071,7 +5082,7 @@ with sekme1:
                     f"İndirilen {gecerli_piyasa_sayac} hisseden mevcut "
                     "kriterlere uyan aday çıkmadı."
                 )
-# ==================== PARÇA 21 / 26 (KISIM B2-2 - GÜNCEL v14.5) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-2 - GÜNCEL v15.5 - PC GRAFİK HIZ KORUMALI) ====================
     st.caption(
         "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı "
         "olasılığı değildir. Canlı seans verileri geçici olabilir."
@@ -5178,7 +5189,7 @@ with sekme1:
         st.download_button(
             "📥 Excel Olarak İndir",
             data=buffer.getvalue(),
-            file_name="unalin_bist_robotu_pro_v14_tarama.xlsx",
+            file_name="unalin_bist_robotu_pro_v15_tarama.xlsx",
             mime=(
                 "application/vnd.openxmlformats-officedocument."
                 "spreadsheetml.sheet"
@@ -5188,22 +5199,25 @@ with sekme1:
 
         haftalik_grafik_aktif = t_vade in ("Orta Vade", "Uzun Vade")
         adet = min(grafik_sayisi, len(df_sonuc))
-        st.subheader(f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiği")
-        for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
-            sembol_tam = f"{satir.get('Hisse')}.IS"
-            if grafikler.get(sembol_tam) is not None:
-                st.plotly_chart(
-                    grafik_ciz(
-                        sembol_tam,
-                        grafikler.get(sembol_tam),
-                        satir,
-                        idx + 1,
-                        haftalik_mod=haftalik_grafik_aktif
-                    ),
-                    use_container_width=True,
-                    config={"scrollZoom": True, "displayModeBar": True},
-                    key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
-                )                
+        with st.expander(
+            f"📊 En Yüksek Kalite Endeksli İlk {adet} Hisse Grafiğini Aç (PC Hız Korumalı)",
+            expanded=False
+        ):
+            for idx, satir in df_sonuc.head(grafik_sayisi).iterrows():
+                sembol_tam = f"{satir.get('Hisse')}.IS"
+                if grafikler.get(sembol_tam) is not None:
+                    st.plotly_chart(
+                        grafik_ciz(
+                            sembol_tam,
+                            grafikler.get(sembol_tam),
+                            satir,
+                            idx + 1,
+                            haftalik_mod=haftalik_grafik_aktif
+                        ),
+                        use_container_width=True,
+                        config={"scrollZoom": True, "displayModeBar": True},
+                        key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
+                    )
 # ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v14.1) ====================
 with sekme3:
     st.subheader(
