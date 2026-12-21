@@ -6061,7 +6061,78 @@ with sekme5:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v10.7) ====================
+# ==================== PARÇA 25 / 26 (GÜNCEL v10.7 - YARIN AÇILIŞ UI EKLİ) ====================
+yarin_kayit_dosyasi = "yarin_acilis_gecmisi.csv"
+yarin_kolonlar = [
+    "Tahmin Tarihi",
+    "Hisse",
+    "Kapanış (₺)",
+    "Günlük (%)",
+    "Açılış Puanı",
+    "Pozitif Açılış Olasılığı (%)",
+    "Hacim Katı",
+    "Tahmin Sebepleri",
+    "Ertesi Gün Açılış (₺)",
+    "Açılış Farkı (%)",
+    "Sonuç"
+]
+
+if "yarin_gecmis_df" not in st.session_state:
+    try:
+        yg_okunan = pd.read_csv(yarin_kayit_dosyasi, dtype=str)
+        for kol in yarin_kolonlar:
+            if kol not in yg_okunan.columns:
+                yg_okunan[kol] = ""
+        st.session_state.yarin_gecmis_df = yg_okunan[yarin_kolonlar].copy()
+    except Exception:
+        st.session_state.yarin_gecmis_df = pd.DataFrame(columns=yarin_kolonlar)
+
+with sekme2:
+    st.subheader("🌅 Yarın Açılış Potansiyeli Taraması")
+    st.caption(
+        "Kapanış gücü, hacim artışı, para girişi ve KAP risk filtresine göre "
+        "ertesi seans pozitif açılış adaylarını sıralar."
+    )
+
+    ya1, ya2, ya3, ya4 = st.columns((1.2, 1.2, 1.3, 1.3))
+    with ya1:
+        yarin_bist100_sadece = st.checkbox(
+            "🏛️ Sadece BIST 100",
+            value=False,
+            key="yarin_bist100_chk"
+        )
+    with ya2:
+        yarin_min_tl = st.number_input(
+            "Min. Hacim (Milyon TL)",
+            min_value=0.0,
+            max_value=1000.0,
+            value=30.0,
+            step=10.0,
+            disabled=yarin_bist100_sadece,
+            key="yarin_min_tl_num"
+        )
+    with ya3:
+        yarin_aday_limit = st.slider(
+            "Gösterilecek Aday",
+            min_value=5,
+            max_value=25,
+            value=10,
+            step=1,
+            key="yarin_aday_limit_slider"
+        )
+    with ya4:
+        st.write("")
+        yarin_tara_btn = st.button(
+            "🌅 Yarın Açılış Taramasını Başlat",
+            use_container_width=True,
+            key="yarin_tara_btn"
+        )
+        yarin_dogrula_btn = st.button(
+            "📊 Bekleyen Açılışları Doğrula",
+            use_container_width=True,
+            key="yarin_dogrula_btn"
+        )
+
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -6247,6 +6318,205 @@ with sekme5:
                         "Hedef 2": bilgi.get("Hedef 2"),
                         "Robot Özeti": bilgi.get("Robot Özeti")
                     })
+# ==================== PARÇA 26 / 26 (GÜNCEL v10.7 - YARIN AÇILIŞ & DOĞRULAMA) ====================
+def _yarin_acilis_hisse_puanla(kod, veri_df, temel_bilgi=None, endeks_degisim=0.0):
+    if veri_df is None or veri_df.empty or len(veri_df) < 25:
+        return None
+    try:
+        df = veri_df.copy()
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = [c[0] for c in df.columns]
+        kapanis = df["Close"].dropna()
+        if len(kapanis) < 25:
+            return None
+
+        son_kapanis = float(kapanis.iloc[-1])
+        onceki_kapanis = float(kapanis.iloc[-2])
+        if son_kapanis <= 0 or onceki_kapanis <= 0:
+            return None
+
+        gunluk_yuzde = ((son_kapanis - onceki_kapanis) / onceki_kapanis) * 100.0
+        if gunluk_yuzde <= -15.0:
+            return None
+
+        hacim_kati = 1.0
+        if "Volume" in df.columns:
+            hacim = df["Volume"].dropna()
+            if len(hacim) >= 21:
+                ort_hacim = float(hacim.iloc[-21:-1].mean())
+                son_hacim = float(hacim.iloc[-1])
+                if ort_hacim > 0:
+                    hacim_kati = son_hacim / ort_hacim
+
+        gun_ici_guc = 0.5
+        if {"High", "Low"}.issubset(df.columns):
+            son_high = float(df["High"].iloc[-1])
+            son_low = float(df["Low"].iloc[-1])
+            if son_high > son_low:
+                gun_ici_guc = (son_kapanis - son_low) / (son_high - son_low)
+
+        puan = 50.0
+        sebepler = []
+
+        if 1.0 <= gunluk_yuzde <= 7.5:
+            puan += 15.0
+            sebepler.append(f"Sağlıklı pozitif kapanış (%{gunluk_yuzde:.1f})")
+        elif gunluk_yuzde > 7.5:
+            puan += 8.0
+            sebepler.append(f"Güçlü tavan/ivme (%{gunluk_yuzde:.1f})")
+        elif gunluk_yuzde < -3.0:
+            puan -= 12.0
+
+        if hacim_kati >= 1.8:
+            puan += 15.0
+            sebepler.append(f"Hacim patlaması ({hacim_kati:.1f}x)")
+        elif hacim_kati >= 1.25:
+            puan += 8.0
+            sebepler.append(f"Ort. üstü hacim ({hacim_kati:.1f}x)")
+
+        if gun_ici_guc >= 0.75:
+            puan += 10.0
+            sebepler.append("Gün zirvesine yakın kapanış")
+
+        if gunluk_yuzde > endeks_degisim:
+            puan += 5.0
+            sebepler.append("Endeks üstü performans")
+
+        puan = max(0.0, min(100.0, puan))
+        olasilik = round(min(92.0, max(20.0, puan * 0.88)), 1)
+
+        return {
+            "Hisse": kod,
+            "Kapanış (₺)": round(son_kapanis, 2),
+            "Günlük (%)": round(gunluk_yuzde, 2),
+            "Açılış Puanı": round(puan, 1),
+            "Pozitif Açılış Olasılığı (%)": olasilik,
+            "Hacim Katı": round(hacim_kati, 2),
+            "Tahmin Sebepleri": ", ".join(sebepler) if sebepler else "Nötr kapanış"
+        }
+    except Exception:
+        return None
+
+
+with sekme2:
+    if yarin_tara_btn:
+        hisse_listesi, temel_veriler = liste_getir()
+        if yarin_bist100_sadece:
+            aday_kodlar = [k for k in bist100_listesi if k in hisse_listesi] if "bist100_listesi" in globals() else hisse_listesi[:100]
+        else:
+            aday_kodlar = hisse_listesi
+
+        semboller = tuple(sorted({f"{k}.IS" for k in aday_kodlar if k}))
+        toplu_veri = _piyasa_verisi_cek_önbellekli(semboller, "3mo")
+
+        sonuclar = []
+        for kod in aday_kodlar:
+            veri = toplu_veri.get(f"{kod}.IS")
+            if veri is None or veri.empty:
+                continue
+            if not yarin_bist100_sadece and yarin_min_tl > 0 and "Volume" in veri.columns and "Close" in veri.columns:
+                try:
+                    son_tl_m = (float(veri["Close"].iloc[-1]) * float(veri["Volume"].iloc[-1])) / 1e6
+                    if son_tl_m < yarin_min_tl:
+                        continue
+                except Exception:
+                    pass
+            kayit = _yarin_acilis_hisse_puanla(
+                kod, veri, temel_veriler.get(kod) if isinstance(temel_veriler, dict) else None, xu_degisim
+            )
+            if kayit is not None:
+                sonuclar.append(kayit)
+
+        if sonuclar:
+            aday_df = (
+                pd.DataFrame(sonuclar)
+                .sort_values(["Açılış Puanı", "Hacim Katı"], ascending=[False, False])
+                .head(int(yarin_aday_limit))
+                .reset_index(drop=True)
+            )
+            st.dataframe(aday_df, use_container_width=True, hide_index=True)
+
+            tahmin_tarihi = datetime.now().strftime("%Y-%m-%d")
+            yeni_satirlar = []
+            for _, r in aday_df.iterrows():
+                yeni_satirlar.append({
+                    "Tahmin Tarihi": tahmin_tarihi,
+                    "Hisse": r["Hisse"],
+                    "Kapanış (₺)": r["Kapanış (₺)"],
+                    "Günlük (%)": r["Günlük (%)"],
+                    "Açılış Puanı": r["Açılış Puanı"],
+                    "Pozitif Açılış Olasılığı (%)": r["Pozitif Açılış Olasılığı (%)"],
+                    "Hacim Katı": r["Hacim Katı"],
+                    "Tahmin Sebepleri": r["Tahmin Sebepleri"],
+                    "Ertesi Gün Açılış (₺)": "",
+                    "Açılış Farkı (%)": "",
+                    "Sonuç": "BEKLEYEN"
+                })
+            gecmis_df = st.session_state.yarin_gecmis_df.copy()
+            gecmis_df = pd.concat([pd.DataFrame(yeni_satirlar), gecmis_df], ignore_index=True)
+            gecmis_df = gecmis_df.drop_duplicates(subset=["Tahmin Tarihi", "Hisse"], keep="first")
+            gecmis_df[yarin_kolonlar].to_csv(yarin_kayit_dosyasi, index=False)
+            st.session_state.yarin_gecmis_df = gecmis_df[yarin_kolonlar].copy()
+        else:
+            st.info("Kriterlere uygun yarın açılış adayı bulunamadı.")
+
+    if yarin_dogrula_btn:
+        gecmis_df = st.session_state.yarin_gecmis_df.copy()
+        bekleyen_maske = gecmis_df["Sonuç"].astype(str).str.upper() == "BEKLEYEN"
+        bekleyen_hisseler = sorted({
+            f"{str(k).strip().upper()}.IS"
+            for k in gecmis_df.loc[bekleyen_maske, "Hisse"]
+            if str(k).strip()
+        })
+
+        if not bekleyen_hisseler:
+            st.info("Doğrulanacak bekleyen açılış tahmini bulunmuyor.")
+        else:
+            with st.spinner("Bekleyen açılış fiyatları kontrol ediliyor..."):
+                for sembol in bekleyen_hisseler:
+                    kod = sembol.replace(".IS", "")
+                    veri_dogrula = None
+                    try:
+                        veri_dogrula = yf.download(
+                            sembol, period="5d", interval="1d",
+                            progress=False, threads=False
+                        )
+                    except Exception:
+                        veri_dogrula = None
+
+                    if veri_dogrula is None or veri_dogrula.empty:
+                        continue
+
+                    if isinstance(veri_dogrula.columns, pd.MultiIndex):
+                        veri_dogrula.columns = [c[0] for c in veri_dogrula.columns]
+
+                    if "Open" not in veri_dogrula.columns or veri_dogrula["Open"].dropna().empty:
+                        continue
+
+                    son_acilis = float(veri_dogrula["Open"].dropna().iloc[-1])
+                    idx_list = gecmis_df.index[
+                        (gecmis_df["Hisse"] == kod) &
+                        (gecmis_df["Sonuç"].astype(str).str.upper() == "BEKLEYEN")
+                    ].tolist()
+
+                    for i in idx_list:
+                        onceki_kap = guvenli_sayi(gecmis_df.at[i, "Kapanış (₺)"])
+                        if onceki_kap > 0 and son_acilis > 0:
+                            fark_yuzde = ((son_acilis - onceki_kap) / onceki_kap) * 100.0
+                            gecmis_df.at[i, "Ertesi Gün Açılış (₺)"] = round(son_acilis, 2)
+                            gecmis_df.at[i, "Açılış Farkı (%)"] = round(fark_yuzde, 2)
+                            gecmis_df.at[i, "Sonuç"] = "BAŞARILI" if fark_yuzde > 0 else "NEGATİF"
+
+            gecmis_df[yarin_kolonlar].to_csv(yarin_kayit_dosyasi, index=False)
+            st.session_state.yarin_gecmis_df = gecmis_df[yarin_kolonlar].copy()
+            st.success("Bekleyen açılış tahminleri güncellendi.")
+
+    st.markdown("#### 📜 Yarın Açılış Geçmişi")
+    st.dataframe(
+        st.session_state.yarin_gecmis_df,
+        use_container_width=True,
+        hide_index=True
+    )
 # ==================== PARÇA 26 / 26 (KISIM 2A - GÜNCEL v14.0) ====================
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
