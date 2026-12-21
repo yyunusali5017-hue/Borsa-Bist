@@ -2443,7 +2443,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v16.2 - TUZAK KORUMALI ERKEN PATLAMA) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v16.5 - SON 3G SIKIŞMA & PATLAMA UYUMU) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2481,24 +2481,25 @@ def hisse_analiz_et(
     )
 
     son_5_sikisma = bool(df.get("SIKISMA").tail(5).any())
+    son_3_sikisma = bool(df.get("SIKISMA").tail(3).any())
     bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
 
     # Tuzak Korumalı Erken Patlama:
-    # Sıkışma + Hacim >= 1.30x + Gerçek Para Girişi (CMF > 0.03) + Alıcılı Kapanış (CLV >= 0.65)
+    # Son 5 günde sıkışma + Hacim >= 1.25x + Para Girişi > 0.015 + Alıcılı Kapanış
     patlama_var = bool(
         son_5_sikisma
-        and hacim_x >= 1.30
-        and getiri >= 0.65
-        and cmf_son > 0.03
-        and kapanis_konum_clv >= 0.65
+        and hacim_x >= 1.25
+        and getiri >= 0.55
+        and cmf_son > 0.015
+        and kapanis_konum_clv >= 0.60
         and (st_son_yon == 1 or psar_pozitif)
-        and (kapanis > acilis)
+        and (kapanis >= acilis)
         and not gap_veya_tavan_riski
     )
 
     if patlama_var:
         sikisma_etiket = "🚀 ONAYLI PATLAMA"
-    elif bugun_sikisma and sqz_mom_son >= 0:
+    elif (bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0:
         sikisma_etiket = "🔥 SIKIŞTI (Patlamaya Hazır)"
     elif bugun_sikisma:
         sikisma_etiket = "⚠️ NEGATİF SIKIŞMA"
@@ -2585,77 +2586,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v15.5 - SIKIŞMA FİLTRE KORUMASI) ====================
-    ema5 = float(df.get("EMA5").iat[-1])
-    erken_dip_donusu = bool(
-        ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
-        and (cmf_son > 0.02)
-        and (kapanis > ema9 and kapanis > ema5)
-    )
-    erken_uzun_vade_aday = bool(
-        (kapanis > sma50)
-        and (ema21 > sma50)
-        and (cmf_son > 0.01)
-        and (st_son_yon == 1)
-    )
-
-    rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
-    momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
-    patlama_filtre_aktif = bool(ayarlar.get("sadece_patlama", False))
-    sikisma_filtre_aktif = bool(ayarlar.get("sadece_sikisma", False))
-
-    if filtre_uygula and not rontgen_aktif:
-        if bolunme_temettu_suphesi or vbts_tedbir_suphesi:
-            return None, None
-
-        if ayarlar.get("sadece_bist100", True):
-            if temiz not in BIST100_DERINLIKLI:
-                return None, None
-
-        if patlama_filtre_aktif and not patlama_var:
-            return None, None
-
-        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son >= 0 and not patlama_var)
-        if sikisma_filtre_aktif and not sikisma_hazirlik:
-            return None, None
-
-        min_tl_esik = ayarlar.get("min_tl_hacim", 20_000_000)
-        if not momentum_avcisi and not patlama_filtre_aktif and not sikisma_filtre_aktif:
-            if vade == "Günlük Al-Sat":
-                if gap_veya_tavan_riski or erken_prim_astimi:
-                    return None, None
-                if getiri < 0.0:
-                    return None, None
-            elif vade == "Orta Vade":
-                if getiri <= -3.0:
-                    return None, None
-
-        etkin_hacim_lot = max(bugun_h, ort_h20)
-        if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
-            if etkin_hacim_lot > 0:
-                if (kapanis * etkin_hacim_lot) < min_tl_esik:
-                    return None, None
-
-        min_hacim_esik = ayarlar.get("min_hacim", 0.85)
-        if not momentum_avcisi and not sikisma_filtre_aktif and hacim_x < min_hacim_esik:
-            return None, None
-
-        min_r = ayarlar.get("min_rsi", 40)
-        max_r = (
-            85 if (momentum_avcisi or patlama_filtre_aktif or sikisma_filtre_aktif)
-            else ayarlar.get("max_rsi", 72)
-        )
-        etkin_min_r = min(min_r, 32) if (erken_dip_donusu or sikisma_filtre_aktif) else min_r
-        aktif_rsi = (
-            haftalik_rsi
-            if (vade == "Uzun Vade" and haftalik_veri_var)
-            else rsi
-        )
-        if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r:
-            return None, None
-        if aktif_rsi > max_r:
-            return None, None
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.4 - 1.20x HACİMLİ SIKIŞMA) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.5 - TEKİL & 1.20x SIKIŞMA) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2686,7 +2617,7 @@ def hisse_analiz_et(
         if patlama_filtre_aktif and not patlama_var:
             return None, None
 
-        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son >= 0 and not patlama_var)
+        sikisma_hazirlik = bool((bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0 and not patlama_var)
         if hacimli_sikisma_aktif and not (sikisma_hazirlik and hacim_x >= 1.20):
             return None, None
         if sikisma_filtre_aktif and not sikisma_hazirlik:
@@ -3481,7 +3412,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.3 - HACİMLİ SIKIŞMA LOT PLANI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.5 - SIKIŞMA KORUMA FİLTRESİ) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3548,7 +3479,7 @@ def hisse_analiz_et(
         "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI"
     )
 
-    hacimli_sikisma_hazir = bool("SIKIŞTI" in karar and hacim_x >= 1.40)
+    hacimli_sikisma_hazir = bool("SIKIŞTI" in karar and hacim_x >= 1.20)
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -3632,6 +3563,12 @@ def hisse_analiz_et(
     elif "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
         ozet += " | ✨ Destek: Dipten yukarı dönüş işareti var."
 
+    sikisma_veya_patlama_aktif = bool(
+        ayarlar.get("sadece_sikisma", False)
+        or ayarlar.get("sadece_hacimli_sikisma", False)
+        or ayarlar.get("sadece_patlama", False)
+    )
+
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
         olumsuz_etiketler = (
             "BÖLÜNME",
@@ -3644,8 +3581,9 @@ def hisse_analiz_et(
             "ÇOK HIZLI YÜKSELDİ",
             "HACİM ZAYIF"
         )
-        if any(etiket in karar for etiket in olumsuz_etiketler):
-            return None, None
+        if not sikisma_veya_patlama_aktif:
+            if any(etiket in karar for etiket in olumsuz_etiketler):
+                return None, None
 # ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v15.1 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
     kap_skor_etki = 0
     kap_not = ""
