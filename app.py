@@ -6342,7 +6342,7 @@ with sekme5:
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
-# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v16.1) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v16.2 - ÇİFT KAP CEZASI TEMİZLENDİ) ====================
 with sekme2:
     st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
     st.caption(
@@ -6481,7 +6481,7 @@ with sekme2:
             sikisma_s, sqz_mom_s = hesapla_squeeze_pro(df_c["High"], df_c["Low"], df_c["Close"], 20)
             son_sikisma = bool(sikisma_s.tail(3).any()) and float(sqz_mom_s.iat[-1]) > 0
 
-            puan = 30
+            puan = 32
             sebepler = []
 
             if 0.80 <= gunluk_getiri <= 3.50:
@@ -6534,19 +6534,11 @@ with sekme2:
                 sebepler.append("Yatay sıkışma yukarı kırılıyor")
 
             if rsi_val > 66.0:
-                puan -= 7
+                puan -= 6
                 sebepler.append(f"RSI sınırda ({rsi_val:.1f})")
 
-            haberler_kap = son_kap_haberleri_getir(kod, adet=2)
-            for hb in haberler_kap:
-                b_kucuk = hb.get("baslik", "").lower()
-                if "devre kesici" in b_kucuk or "tedbir" in b_kucuk or "brüt takas" in b_kucuk:
-                    puan -= 18
-                    sebepler.insert(0, "⚠️ Devre Kesici/KAP Uyarısı")
-                    break
-
             nihai_puan = int(np.clip(puan, 0, 100))
-            if nihai_puan < 56:
+            if nihai_puan < 54:
                 return None
 
             olasilik = round(min(84.0, max(55.0, 46.0 + (nihai_puan * 0.37))), 1)
