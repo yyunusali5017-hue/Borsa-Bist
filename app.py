@@ -6342,7 +6342,7 @@ with sekme5:
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
-# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v16.0) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v16.1) ====================
 with sekme2:
     st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
     st.caption(
@@ -6437,7 +6437,7 @@ with sekme2:
 
             # 1. Günlük & 5 Günlük Aşırı Prim (Yorgunluk) Freni
             gunluk_getiri = ((kapanis - onceki_kap) / onceki_kap) * 100.0
-            if gunluk_getiri < 0.35 or gunluk_getiri > 4.20:
+            if gunluk_getiri < 0.35 or gunluk_getiri > 4.50:
                 return None
 
             bes_gun_once = float(df_c["Close"].iat[-6]) if len(df_c) >= 6 else onceki_kap
@@ -6445,18 +6445,18 @@ with sekme2:
             if getiri_5g > 14.0:
                 return None
 
-            # 2. Sıkı Kapanış Konumu (CLV >= 0.80) ve Zirve Yakınlığı (<= %0.95)
+            # 2. Dengeli Kapanış Konumu (CLV >= 0.68) ve Zirve Yakınlığı (<= %1.80)
             gun_aralik = max(yuksek - dusuk, 1e-9)
             clv_oran = (kapanis - dusuk) / gun_aralik if (yuksek - dusuk) > 0 else 0.50
             zirve_uzaklik = ((yuksek - kapanis) / yuksek) * 100.0 if yuksek > 0 else 99.0
-            if clv_oran < 0.80 or zirve_uzaklik > 0.95:
+            if clv_oran < 0.68 or zirve_uzaklik > 1.80:
                 return None
 
             ort_vol20 = float(df_c["Volume"].iloc[:-1].tail(20).mean())
             if ort_vol20 <= 0:
                 return None
             hacim_kat = seans_hacim_carpani_hesapla(bugun_vol, ort_vol20)
-            if hacim_kat < 1.05:
+            if hacim_kat < 1.00:
                 return None
 
             islem_hacmi_tl = kapanis * max(bugun_vol, ort_vol20)
@@ -6471,11 +6471,11 @@ with sekme2:
 
             # 3. Yüksek RSI Kesicisi (RSI > 70 olan şişmiş tahtaları ele)
             rsi_val = float(hesapla_rsi(df_c["Close"], 14).iat[-1])
-            if np.isnan(rsi_val) or rsi_val < 46.0 or rsi_val > 70.0:
+            if np.isnan(rsi_val) or rsi_val < 45.0 or rsi_val > 70.0:
                 return None
 
             cmf_val = float(hesapla_cmf(df_c["High"], df_c["Low"], df_c["Close"], df_c["Volume"], 20).iat[-1])
-            if np.isnan(cmf_val) or cmf_val < 0.02:
+            if np.isnan(cmf_val) or cmf_val < 0.015:
                 return None
 
             sikisma_s, sqz_mom_s = hesapla_squeeze_pro(df_c["High"], df_c["Low"], df_c["Close"], 20)
@@ -6505,12 +6505,15 @@ with sekme2:
                 puan += 10
                 sebepler.append("Çok günlü yükseliş trendi sıralı")
 
-            if zirve_uzaklik <= 0.40:
-                puan += 13
+            if zirve_uzaklik <= 0.50:
+                puan += 14
                 sebepler.append(f"Tam zirvede kapanış (%{zirve_uzaklik:.2f} fark)")
-            else:
-                puan += 8
+            elif zirve_uzaklik <= 1.10:
+                puan += 10
                 sebepler.append(f"Alıcılı kapanış (zirveye %{zirve_uzaklik:.2f})")
+            else:
+                puan += 5
+                sebepler.append(f"Güçlü kapanış (zirveye %{zirve_uzaklik:.2f})")
 
             if hacim_kat >= 1.8:
                 puan += 12
@@ -6530,12 +6533,10 @@ with sekme2:
                 puan += 8
                 sebepler.append("Yatay sıkışma yukarı kırılıyor")
 
-            # Yüksek RSI Cezası (66 - 70 arası şişmeye yaklaşanlara puan kırpma)
             if rsi_val > 66.0:
                 puan -= 7
                 sebepler.append(f"RSI sınırda ({rsi_val:.1f})")
 
-            # KAP / Devre Kesici & Tedbir kontrolü
             haberler_kap = son_kap_haberleri_getir(kod, adet=2)
             for hb in haberler_kap:
                 b_kucuk = hb.get("baslik", "").lower()
@@ -6545,7 +6546,7 @@ with sekme2:
                     break
 
             nihai_puan = int(np.clip(puan, 0, 100))
-            if nihai_puan < 58:
+            if nihai_puan < 56:
                 return None
 
             olasilik = round(min(84.0, max(55.0, 46.0 + (nihai_puan * 0.37))), 1)
