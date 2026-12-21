@@ -2438,7 +2438,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v14.4 - NET SIKIŞMA & PATLAMA) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v16.2 - TUZAK KORUMALI ERKEN PATLAMA) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2478,11 +2478,14 @@ def hisse_analiz_et(
     son_5_sikisma = bool(df.get("SIKISMA").tail(5).any())
     bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
 
+    # Tuzak Korumalı Erken Patlama:
+    # Sıkışma + Hacim >= 1.30x + Gerçek Para Girişi (CMF > 0.03) + Alıcılı Kapanış (CLV >= 0.65)
     patlama_var = bool(
         son_5_sikisma
-        and hacim_x >= 1.35
-        and getiri >= 1.2
-        and cmf_son > 0.02
+        and hacim_x >= 1.30
+        and getiri >= 0.65
+        and cmf_son > 0.03
+        and kapanis_konum_clv >= 0.65
         and (st_son_yon == 1 or psar_pozitif)
         and (kapanis > acilis)
         and not gap_veya_tavan_riski
@@ -4661,7 +4664,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v15.5 - HIZLI PAKET İNDİRME) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v16.2 - HACİMLİ SIKIŞMA ÖNCELİKLİ) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4703,10 +4706,15 @@ with sekme1:
         metin = str(sinyal_metin or "")
         if "SATILABİLİR" in metin or "AŞAĞI KIRILIM" in metin or "UYGUN DEĞİL" in metin:
             return 1.0
-        if "TEMKİNLİ" in metin:
-            return 3.5
         if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
             return 5.0
+        if "SIKIŞTI" in metin:
+            m_hacim = re.search(r"\((\d+(?:\.\d+)?)x\)", metin)
+            if m_hacim and float(m_hacim.group(1)) >= 1.40:
+                return 4.6
+            return 3.8
+        if "TEMKİNLİ" in metin:
+            return 3.5
         if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
             return 3.0
         return 2.0
