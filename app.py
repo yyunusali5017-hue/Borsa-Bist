@@ -3418,7 +3418,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.5 - SIKIŞMA KORUMA FİLTRESİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.9 - SAF SIKIŞMA FİLTRESİ) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3569,13 +3569,19 @@ def hisse_analiz_et(
     elif "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
         ozet += " | ✨ Destek: Dipten yukarı dönüş işareti var."
 
-    sikisma_veya_patlama_aktif = bool(
+    saf_sikisma_modu = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
-        or ayarlar.get("sadece_patlama", False)
+    )
+    sikisma_veya_patlama_aktif = bool(
+        saf_sikisma_modu or ayarlar.get("sadece_patlama", False)
     )
 
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
+        # Sıkışma modu seçiliyse zaten primlenmiş veya zirveden gevşemiş hisseleri ele; sadece saf SIKIŞTI kalsın
+        if saf_sikisma_modu and "SIKIŞTI" not in karar:
+            return None, None
+
         olumsuz_etiketler = (
             "BÖLÜNME",
             "AŞAĞI KIRILIM",
