@@ -6444,7 +6444,7 @@ with sekme2:
         use_container_width=True,
         hide_index=True
     )
-# ==================== PARÇA 26 / 26 (KISIM 2A - GÜNCEL v14.0) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2A - GÜNCEL v17.8) ====================
             if takip_listesi:
                 genel_kz_tl = toplam_guncel_tl - toplam_maliyet_tl
                 genel_kz_yuzde = (
@@ -6580,7 +6580,7 @@ with sekme2:
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
-# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v17.8 - TAM BLOK) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v17.8) ====================
 with sekme2:
     st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
     st.caption(
@@ -6676,7 +6676,6 @@ with sekme2:
             if kapanis <= 0 or onceki_kap <= 0:
                 return None
 
-            # 1. Günlük & 5 Günlük Aşırı Prim (Yorgunluk) Freni
             gunluk_getiri = ((kapanis - onceki_kap) / onceki_kap) * 100.0
             if gunluk_getiri < 0.35 or gunluk_getiri > 4.50:
                 return None
@@ -6686,7 +6685,6 @@ with sekme2:
             if getiri_5g > 14.0:
                 return None
 
-            # 2. Dengeli Kapanış Konumu (CLV >= 0.68) ve Zirve Yakınlığı (<= %1.80)
             gun_aralik = max(yuksek - dusuk, 1e-9)
             clv_oran = (kapanis - dusuk) / gun_aralik if (yuksek - dusuk) > 0 else 0.50
             zirve_uzaklik = ((yuksek - kapanis) / yuksek) * 100.0 if yuksek > 0 else 99.0
@@ -6710,7 +6708,6 @@ with sekme2:
             if kapanis <= ema9 or kapanis <= ema21 or kapanis < sma50 * 0.99:
                 return None
 
-            # 3. Yüksek RSI Kesicisi (RSI > 70 olan şişmiş tahtaları ele)
             rsi_val = float(hesapla_rsi(df_c["Close"], 14).iat[-1])
             if np.isnan(rsi_val) or rsi_val < 45.0 or rsi_val > 70.0:
                 return None
@@ -6723,7 +6720,7 @@ with sekme2:
             son_sikisma = bool(sikisma_s.tail(3).any()) and float(sqz_mom_s.iat[-1]) > 0
 
             puan = 32
-            sebepler = []
+            sebepler = list()
 
             if 0.80 <= gunluk_getiri <= 3.50:
                 puan += 15
