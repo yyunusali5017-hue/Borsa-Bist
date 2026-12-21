@@ -2586,7 +2586,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.5 - TEKİL & 1.20x SIKIŞMA) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v17.0 - HACİMLİ SIKIŞMA & ERKEN PATLAMA) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2618,9 +2618,9 @@ def hisse_analiz_et(
             return None, None
 
         sikisma_hazirlik = bool((bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0 and not patlama_var)
-        if hacimli_sikisma_aktif and not (sikisma_hazirlik and hacim_x >= 1.20):
+        if hacimli_sikisma_aktif and not ((sikisma_hazirlik or patlama_var) and hacim_x >= 1.20):
             return None, None
-        if sikisma_filtre_aktif and not sikisma_hazirlik:
+        if sikisma_filtre_aktif and not (sikisma_hazirlik or patlama_var):
             return None, None
 
         herhangi_sikisma_modu = sikisma_filtre_aktif or hacimli_sikisma_aktif
@@ -3418,7 +3418,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.9 - SAF SIKIŞMA FİLTRESİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.0 - SIKIŞMA & ERKEN PATLAMA UYUMU) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3578,8 +3578,8 @@ def hisse_analiz_et(
     )
 
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
-        # Sıkışma modu seçiliyse zaten primlenmiş veya zirveden gevşemiş hisseleri ele; sadece saf SIKIŞTI kalsın
-        if saf_sikisma_modu and "SIKIŞTI" not in karar:
+        # Sıkışma modu seçiliyse SIKIŞTI veya sıkışmadan yeni kopmuş PATLAMA adaylarını koru; diğerlerini ele
+        if saf_sikisma_modu and ("SIKIŞTI" not in karar and "PATLAMA" not in karar and not patlama_var):
             return None, None
 
         olumsuz_etiketler = (
