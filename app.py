@@ -3150,12 +3150,19 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v17.3 - ELİNDEKİ HİSSEYİ KORUMA MODU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v18.1 - TAVAN & POZİSYON KORUMA) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
     )
     pozisyonda_mi = bool(float(ayarlar.get("kisisel_maliyet", 0.0) or 0.0) > 0)
+    guclu_tavan_akisi = bool(
+        getiri >= 4.0
+        and hacim_x >= 1.35
+        and cmf_son > 0.03
+        and kapanis_konum_clv >= 0.78
+        and kapanis > iz_suren_stop
+    )
 
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
@@ -3215,18 +3222,19 @@ def hisse_analiz_et(
                 f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa "
                 f"tekrar kontrol et."
             )
-    elif (gap_veya_tavan_riski or getiri >= 8.5) and not momentum_avcisi:
+    elif (gap_veya_tavan_riski or getiri >= 8.5 or guclu_tavan_akisi) and not momentum_avcisi:
         if pozisyonda_mi:
-            karar = "🟢 TAVAN / GÜÇLÜ RALLİ — TUT (İZ SÜREN STOPLA)"
+            karar = f"🟢 RALLİ / TAVAN AKIŞI (%{getiri:+.2f}) — İZ SÜREN STOPLA TUT"
             ozet = (
-                f"Hisse tavana/zirveye yürüyor! Elindeki pozisyonu hemen satma; "
-                f"{iz_suren_stop} ₺ iz süren stop kırılmadığı sürece kârı büyüt."
+                f"Hisse güçlü hacim ({hacim_x:.1f}x) ve alıcı baskısıyla zirveye/tavana yürüyor! "
+                f"Erken satma; {iz_suren_stop} ₺ iz süren stop kırılmadığı sürece kârı büyüt."
             )
         else:
-            karar = "🟡 ÇOK HIZLI YÜKSELDİ — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
+            karar = f"🟡 GÜÇLÜ YÜKSELİŞ (%{getiri:+.2f}) — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
             ozet = (
-                f"Hisse çok hızlı yükseldi; dışarıdaysan tepeden atlama ({al_alt}-{al_ust} ₺ desteğini bekle). "
-                f"💡 Elinde hisse varsa SATMA: {iz_suren_stop} ₺ iz süren stop kırılmadıkça yükselişi sürdür."
+                f"Dışarıdaysan %{maks_gunluk_esik:.1f} erken giriş sınırını aştığı için tepeden atlama "
+                f"({al_alt}-{al_ust} ₺ desteğini bekle). 💡 Elinde hisse varsa SATMA: Hacim ({hacim_x:.1f}x) "
+                f"ve momentum güçlü, {iz_suren_stop} ₺ iz süren stop kırılmadıkça tavana kadar tutulabilir."
             )
     elif gunluk_zirve_bozuldu and not patlama_var and not sikisma_modu_aktif:
         karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
@@ -3251,19 +3259,19 @@ def hisse_analiz_et(
                 f"({al_alt}-{al_ust} ₺ desteğini bekle). 💡 Elinde hisse varsa SATMA: Trend pozitif, "
                 f"{iz_suren_stop} ₺ iz süren stop korunduğu sürece tavana/hedefe kadar tutulabilir."
             )
-    elif rsi >= 78 or (mfi >= 85 and ilk_dirence_geldi):
+    elif (rsi >= 82 or (mfi >= 88 and ilk_dirence_geldi)) and kapanis_konum_clv < 0.72:
         karar = "🔴 DİRENCE DAYANDI / ŞİŞTİ — SATILABİLİR"
         ozet = (
-            f"Yükseliş aşırı doygunluğa ulaştı ve direnç bölgesine gelindi, "
+            f"Yükseliş aşırı doygunluğa ulaştı ve zirveden gevşeme başladı, "
             f"elinde varsa kâr alınabilir. Yeni alım için "
             f"{al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
         )
     elif (rsi >= 76 or (willr_son >= -5.0 and rsi >= 72)) and not ilk_dirence_geldi:
         karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
         ozet = (
-            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana "
-            f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için {al_alt}-{al_ust} ₺ "
-            f"desteğini bekle; elinde varsa {iz_suren_stop} ₺ stop ile tutabilirsin."
+            f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak alıcılar "
+            f"hâlâ güçlü. Yeni alım için {al_alt}-{al_ust} ₺ desteğini bekle; "
+            f"elinde varsa {iz_suren_stop} ₺ stop ile tutabilirsin."
         )
     elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
@@ -5292,7 +5300,7 @@ with sekme1:
                         config={"scrollZoom": True, "displayModeBar": True},
                         key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                     )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v14.1) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v18.1 - MALİYET AKTARIMI) ====================
 with sekme3:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -5394,6 +5402,7 @@ with sekme3:
                 'vade': tek_vade,
                 'max_gunluk_getiri': st.session_state.get("tarama_max_gunluk_slider", 4.2),
                 'momentum_avcisi': st.session_state.get("tarama_momentum_avcisi_chk", False),
+                'kisisel_maliyet': kisisel_maliyet,
                 'toplam_sermaye': toplam_sermaye_input,
                 'risk_yuzde': risk_yuzde_input
             }
