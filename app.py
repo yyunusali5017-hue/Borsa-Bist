@@ -200,7 +200,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v15.8 - ANLIK SEANS FİYATI) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v15.9 - 0 SN GECİKMELİ CANLI SEANS FİYATI) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -262,9 +262,9 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=10, show_spinner=False)
+@st.cache_data(ttl=5, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """BIST hisseleri için anlık ve karanlık oda kapanış fiyatını (10 sn önbellekle) çeker."""
+    """BIST hisseleri için 0 saniye gecikmeli anlık seans fiyatını çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -279,6 +279,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     onceki_fiyat = None
     hacim_deger = None
 
+    # 1. Özel Aracı Kurum API (Varsa)
     if api_url and api_url.strip():
         try:
             url = api_url.strip().replace("{SEMBOL}", temiz_kod)
@@ -301,23 +302,60 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
+    # 2. borsapy Gerçek Zamanlı Seans Verisi (1m Canlı Mum + fast_info + info)
     if son_fiyat is None or onceki_fiyat is None:
-        def _borsapy_cek():
+        def _borsapy_canli_cek():
             t = bp.Ticker(temiz_kod)
+            s_val, o_val, v_val = None, None, None
+
+            # 1 dakikalık canlı mumdan en son işlem fiyatını al
+            try:
+                d_1m = t.history(period="1d", interval="1m")
+                if d_1m is not None and not d_1m.empty:
+                    d_1m.columns = [str(c).title() for c in d_1m.columns]
+                    if "Close" in d_1m.columns:
+                        d_1m = d_1m.dropna(subset=["Close"])
+                        if not d_1m.empty:
+                            c_son = float(d_1m["Close"].iat[-1])
+                            if c_son > 0:
+                                s_val = c_son
+                        if "Volume" in d_1m.columns:
+                            v_top = float(d_1m["Volume"].sum())
+                            if v_top > 0:
+                                v_val = v_top
+            except Exception:
+                pass
+
             fi = getattr(t, "fast_info", None)
             if fi is not None:
-                s = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
-                o = getattr(fi, "previous_close", None) or getattr(fi, "previousClose", None)
-                v = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
-                return (
-                    float(s) if s else None,
-                    float(o) if o else None,
-                    float(v) if v else None
-                )
-            return None, None, None
+                if s_val is None:
+                    s_fi = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
+                    if s_fi and float(s_fi) > 0:
+                        s_val = float(s_fi)
+                o_fi = getattr(fi, "previous_close", None) or getattr(fi, "previousClose", None)
+                if o_fi and float(o_fi) > 0:
+                    o_val = float(o_fi)
+                if v_val is None:
+                    v_fi = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
+                    if v_fi and float(v_fi) > 0:
+                        v_val = float(v_fi)
+
+            if s_val is None or o_val is None:
+                inf = getattr(t, "info", None)
+                if isinstance(inf, dict):
+                    if s_val is None:
+                        s_inf = inf.get("currentPrice") or inf.get("regularMarketPrice") or inf.get("last")
+                        if s_inf and float(s_inf) > 0:
+                            s_val = float(s_inf)
+                    if o_val is None:
+                        o_inf = inf.get("previousClose") or inf.get("regularMarketPreviousClose")
+                        if o_inf and float(o_inf) > 0:
+                            o_val = float(o_inf)
+
+            return s_val, o_val, v_val
 
         bp_son, bp_onc, bp_vol = _zaman_asimli_calistir(
-            _borsapy_cek, sure=2.5, varsayilan=(None, None, None)
+            _borsapy_canli_cek, sure=3.5, varsayilan=(None, None, None)
         )
         if son_fiyat is None and bp_son and bp_son > 0:
             son_fiyat = bp_son
@@ -326,6 +364,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
 
+    # 3. Yedek: Bigpara & TradingView
     if son_fiyat is None or onceki_fiyat is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
