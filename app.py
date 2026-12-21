@@ -2586,7 +2586,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v17.0 - HACİMLİ SIKIŞMA & ERKEN PATLAMA) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v17.4 - DİNAMİK HACİMLİ SIKIŞMA) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2617,8 +2617,11 @@ def hisse_analiz_et(
         if patlama_filtre_aktif and not patlama_var:
             return None, None
 
+        min_hacim_esik = float(ayarlar.get("min_hacim", 0.85))
+        etkin_hacimli_sikisma_esik = max(1.20, min_hacim_esik)
+
         sikisma_hazirlik = bool((bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0 and not patlama_var)
-        if hacimli_sikisma_aktif and not ((sikisma_hazirlik or patlama_var) and hacim_x >= 1.20):
+        if hacimli_sikisma_aktif and not ((sikisma_hazirlik or patlama_var) and hacim_x >= etkin_hacimli_sikisma_esik):
             return None, None
         if sikisma_filtre_aktif and not (sikisma_hazirlik or patlama_var):
             return None, None
@@ -2641,7 +2644,6 @@ def hisse_analiz_et(
                 if (kapanis * etkin_hacim_lot) < min_tl_esik:
                     return None, None
 
-        min_hacim_esik = ayarlar.get("min_hacim", 0.85)
         if not momentum_avcisi and not herhangi_sikisma_modu and hacim_x < min_hacim_esik:
             return None, None
 
@@ -3439,7 +3441,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.0 - SIKIŞMA & ERKEN PATLAMA UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.4 - DİNAMİK HACİM EŞİK UYUMU) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3506,7 +3508,8 @@ def hisse_analiz_et(
         "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI"
     )
 
-    hacimli_sikisma_hazir = bool("SIKIŞTI" in karar and hacim_x >= 1.20)
+    etkin_sikisma_lot_esik = max(1.20, float(ayarlar.get("min_hacim", 0.85)))
+    hacimli_sikisma_hazir = bool("SIKIŞTI" in karar and hacim_x >= etkin_sikisma_lot_esik)
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
@@ -3599,7 +3602,6 @@ def hisse_analiz_et(
     )
 
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
-        # Sıkışma modu seçiliyse SIKIŞTI veya sıkışmadan yeni kopmuş PATLAMA adaylarını koru; diğerlerini ele
         if saf_sikisma_modu and ("SIKIŞTI" not in karar and "PATLAMA" not in karar and not patlama_var):
             return None, None
 
