@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v17.7",
+    page_title="Ünalın BIST Robotu Pro v18.0",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v17.7")
+st.title("📈 Ünalın BIST Robotu Pro v18.0")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -200,17 +200,17 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v15.9 - 0 SN GECİKMELİ CANLI SEANS FİYATI) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v18.0 - TEK HAVUZ RAM KORUMALI) ====================
+_GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
+
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
-    """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
-    havuz = ThreadPoolExecutor(max_workers=1)
-    islem = havuz.submit(fn)
+    """Yeni thread oluşturmadan ortak havuz üzerinden zaman aşımı koruyucusu çalıştırır."""
+    islem = _GLOBAL_ZAMAN_ASIMI_HAVUZU.submit(fn)
     try:
         return islem.result(timeout=sure)
     except Exception:
+        islem.cancel()
         return varsayilan
-    finally:
-        havuz.shutdown(wait=False, cancel_futures=True)
 
 @st.cache_data(ttl=300, show_spinner=False)
 def sembol_verisi_indir(temiz_kod, period="2y"):
@@ -264,7 +264,7 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
 
 @st.cache_data(ttl=5, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """BIST hisseleri için 0 saniye gecikmeli anlık seans fiyatını çeker."""
+    """BIST hisseleri için anlık seans fiyatını çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -279,7 +279,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     onceki_fiyat = None
     hacim_deger = None
 
-    # 1. Özel Aracı Kurum API (Varsa)
     if api_url and api_url.strip():
         try:
             url = api_url.strip().replace("{SEMBOL}", temiz_kod)
@@ -302,13 +301,11 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. borsapy Gerçek Zamanlı Seans Verisi (1m Canlı Mum + fast_info + info)
     if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_canli_cek():
             t = bp.Ticker(temiz_kod)
             s_val, o_val, v_val = None, None, None
 
-            # 1 dakikalık canlı mumdan en son işlem fiyatını al
             try:
                 d_1m = t.history(period="1d", interval="1m")
                 if d_1m is not None and not d_1m.empty:
@@ -364,7 +361,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
 
-    # 3. Yedek: Bigpara & TradingView
     if son_fiyat is None or onceki_fiyat is None:
         try:
             bp_ana = "https://bigpara." + "hurriyet.com.tr"
@@ -2590,18 +2586,21 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v17.4 - DİNAMİK HACİMLİ SIKIŞMA) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v18.0 - AYRI HACİM & VADE HASSASİYETİ) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
-        and (cmf_son > 0.02)
+        and (cmf_son > 0.025)
         and (kapanis > ema9 and kapanis > ema5)
+        and (hacim_x >= 1.15)
     )
     erken_uzun_vade_aday = bool(
         (kapanis > sma50)
         and (ema21 > sma50)
-        and (cmf_son > 0.01)
+        and (cmf_son > 0.02)
         and (st_son_yon == 1)
+        and (roe is None or roe >= 12.0)
+        and (borc_ozsermaye is None or borc_ozsermaye <= 200.0)
     )
 
     rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
@@ -2642,11 +2641,12 @@ def hisse_analiz_et(
                 if getiri <= -3.0:
                     return None, None
 
-        etkin_hacim_lot = max(bugun_h, ort_h20)
+        # Gerçek işlem hacmi ve 20G ortalama hacmi ayrı değerlendir (sığ gün tuzağını önler)
         if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
-            if etkin_hacim_lot > 0:
-                if (kapanis * etkin_hacim_lot) < min_tl_esik:
-                    return None, None
+            ort_tl_hacim = kapanis * ort_h20
+            tahmini_gun_tl = kapanis * (ort_h20 * hacim_x) if ort_h20 > 0 else (kapanis * bugun_h)
+            if ort_tl_hacim < (min_tl_esik * 0.70) or tahmini_gun_tl < min_tl_esik:
+                return None, None
 
         if not momentum_avcisi and not herhangi_sikisma_modu and hacim_x < min_hacim_esik:
             return None, None
@@ -2686,7 +2686,7 @@ def hisse_analiz_et(
             elif vade == "Uzun Vade":
                 bulut_ok = (kapanis > ichi_ust) or (kapanis > sma50)
                 if not (
-                    (kapanis > sma200 and bulut_ok and st_son_yon == 1)
+                    (kapanis > sma200 and bulut_ok and st_son_yon == 1 and cmf_son > 0.0)
                     or erken_uzun_vade_aday
                 ):
                     return None, None
@@ -6558,7 +6558,7 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v15.3 - HIZLI TARAMA + PARALEL KAP KALKANI) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v18.0 - KALİBRE OLASILIK & 35 KAP KALKANI) ====================
     if yarin_tara_btn:
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
@@ -6578,7 +6578,7 @@ with sekme2:
                     of = kayit.get("onceki_fiyat")
                     hc = kayit.get("hacim") or 0.0
                     if not yarin_bist100_sadece and yarin_min_tl > 0 and sf and hc > 0:
-                        if (float(sf) * float(hc)) < (yarin_min_tl * 1_000_000 * 0.45):
+                        if (float(sf) * float(hc)) < (yarin_min_tl * 1_000_000 * 0.55):
                             continue
                     if sf and of and float(of) > 0:
                         g_tv = ((float(sf) - float(of)) / float(of)) * 100.0
@@ -6606,12 +6606,22 @@ with sekme2:
                 gc.collect()
 
             if y_adaylar:
-                # Sadece en güçlü ilk 20 adaya paralel KAP risk kontrolü uygula (PC'yi yavaşlatmadan tam koruma)
+                # Geçmiş doğrulama verisi varsa gerçek başarı oranıyla kalibrasyon katsayısı hesapla
+                kalibrasyon_fark = 0.0
+                df_gecmis_kal = st.session_state.get("yarin_gecmis_df", pd.DataFrame())
+                if not df_gecmis_kal.empty and "Sonuç" in df_gecmis_kal.columns:
+                    tamamlanan_k = df_gecmis_kal[df_gecmis_kal["Sonuç"].astype(str).str.contains("Açıldı")]
+                    if len(tamamlanan_k) >= 10:
+                        poz_k = tamamlanan_k[tamamlanan_k["Sonuç"].astype(str).str.contains("Pozitif Açıldı")]
+                        gercek_oran = (len(poz_k) / len(tamamlanan_k)) * 100.0
+                        kalibrasyon_fark = np.clip((gercek_oran - 68.0) * 0.40, -12.0, 12.0)
+
+                # İlk 35 adaya paralel KAP risk kontrolü uygula (elenenlerin yerine yedekler hemen girer)
                 on_adaylar = sorted(
                     y_adaylar,
                     key=lambda x: (x["Açılış Puanı"], x["Hacim Katı"], x["Günlük (%)"]),
                     reverse=True
-                )[:20]
+                )[:35]
 
                 def _yarin_kap_denetle(aday_item):
                     kod_k = aday_item["Hisse"]
@@ -6625,14 +6635,18 @@ with sekme2:
                         if any(rk in b_kucuk for rk in risk_kelimeler):
                             yeni_p = max(0, int(aday_item["Açılış Puanı"]) - 18)
                             aday_item["Açılış Puanı"] = yeni_p
-                            aday_item["Pozitif Açılış Olasılığı (%)"] = round(
-                                min(82.0, max(50.0, 46.0 + (yeni_p * 0.36))), 1
-                            )
                             aday_item["Tahmin Sebepleri"] = (
                                 "⚠️ KAP Riskli Haber • " + aday_item["Tahmin Sebepleri"]
                             )
                             break
-                    return aday_item if int(aday_item["Açılış Puanı"]) >= 56 else None
+                    nihai_p = int(aday_item["Açılış Puanı"])
+                    if nihai_p < 56:
+                        return None
+                    ham_olasilik = 46.0 + (nihai_p * 0.37) + kalibrasyon_fark
+                    aday_item["Pozitif Açılış Olasılığı (%)"] = round(
+                        min(86.0, max(50.0, ham_olasilik)), 1
+                    )
+                    return aday_item
 
                 with ThreadPoolExecutor(max_workers=5) as kap_havuzu:
                     temiz_adaylar = [
