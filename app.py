@@ -6396,8 +6396,6 @@ def _yarin_acilis_hisse_puanla(kod, veri_df, temel_bilgi=None, endeks_degisim=0.
         }
     except Exception:
         return None
-
-
 with sekme2:
     if yarin_tara_btn:
         hisse_listesi, temel_veriler = liste_getir()
