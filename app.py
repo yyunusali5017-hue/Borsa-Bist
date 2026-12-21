@@ -5418,7 +5418,7 @@ with sekme3:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2A - v7.5) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v18.2 - YEŞİL RALLİ KUTUSU) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get("Robot Özeti")
                 sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
@@ -5429,7 +5429,6 @@ with sekme3:
                     or "DESTEK KAYBI" in sinyal_durum
                     or "UYGUN DEĞİL" in sinyal_durum
                     or "SATILABİLİR" in sinyal_durum
-                    or "STOP" in sinyal_durum
                     or "SERT DÜŞÜŞ" in sinyal_durum
                 ):
                     st.error(f"❌ {ust_mesaj}")
@@ -5438,6 +5437,8 @@ with sekme3:
                         "ALINABİLİR" in sinyal_durum
                         or "DİREKT AL" in sinyal_durum
                         or "GÜÇLÜ AL" in sinyal_durum
+                        or "POZİSYONU TUT" in sinyal_durum
+                        or "RALLİ / TAVAN AKIŞI" in sinyal_durum
                     )
                     and "TEMKİNLİ" not in sinyal_durum
                 ):
@@ -5499,7 +5500,12 @@ with sekme3:
                         )
 
                 satis_plani_tek = bilgi.get("Kademeli Satış Planı", "")
-                if satis_plani_tek and satis_plani_tek != "Pozisyon Önerilmiyor":
+                if kisisel_maliyet > 0 and ("POZİSYONU TUT" in sinyal_durum or "RALLİ / TAVAN AKIŞI" in sinyal_durum):
+                    st.success(
+                        f"🛡️ **Pozisyon Koruma Planı:** Mevcut pozisyonunuzu koruyun; "
+                        f"İz Süren Stop (**{bilgi.get('İz Süren Stop')} ₺**) kırılmadıkça satış önerilmez."
+                    )
+                elif satis_plani_tek and satis_plani_tek != "Pozisyon Önerilmiyor":
                     if "📥" in satis_plani_tek:
                         st.success(
                             f"📋 **Kademeli Alım Planı:** {satis_plani_tek}"
@@ -5513,7 +5519,7 @@ with sekme3:
                         st.info(f"📋 **İşlem Durumu:** {satis_plani_tek}")
 
                 onerilen_lot_sayi = int(bilgi.get("Önerilen Lot") or 0)
-                if onerilen_lot_sayi > 0:
+                if onerilen_lot_sayi > 0 and kisisel_maliyet <= 0:
                     if st.button(
                         f"➕ {temiz_tek} Hissesini Önerilen Lot "
                         f"({onerilen_lot_sayi} Lot) ile Portföye Ekle",
