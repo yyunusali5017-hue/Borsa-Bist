@@ -3143,11 +3143,12 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v17.1 - PATLAMA & SIKIŞMA ÖNCELİKLİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v17.3 - ELİNDEKİ HİSSEYİ KORUMA MODU) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
     )
+    pozisyonda_mi = bool(float(ayarlar.get("kisisel_maliyet", 0.0) or 0.0) > 0)
 
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
@@ -3208,11 +3209,18 @@ def hisse_analiz_et(
                 f"tekrar kontrol et."
             )
     elif (gap_veya_tavan_riski or getiri >= 8.5) and not momentum_avcisi:
-        karar = "🟡 ÇOK HIZLI YÜKSELDİ — BEKLE"
-        ozet = (
-            f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
-            f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
-        )
+        if pozisyonda_mi:
+            karar = "🟢 TAVAN / GÜÇLÜ RALLİ — TUT (İZ SÜREN STOPLA)"
+            ozet = (
+                f"Hisse tavana/zirveye yürüyor! Elindeki pozisyonu hemen satma; "
+                f"{iz_suren_stop} ₺ iz süren stop kırılmadığı sürece kârı büyüt."
+            )
+        else:
+            karar = "🟡 ÇOK HIZLI YÜKSELDİ — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
+            ozet = (
+                f"Hisse çok hızlı yükseldi; dışarıdaysan tepeden atlama ({al_alt}-{al_ust} ₺ desteğini bekle). "
+                f"💡 Elinde hisse varsa SATMA: {iz_suren_stop} ₺ iz süren stop kırılmadıkça yükselişi sürdür."
+            )
     elif gunluk_zirve_bozuldu and not patlama_var and not sikisma_modu_aktif:
         karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
         ozet = (
@@ -3222,12 +3230,20 @@ def hisse_analiz_et(
             f"desteğini bekle.{temel_cumle}"
         )
     elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
-        karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — BEKLE"
-        ozet = (
-            f"Hisse günlük %{getiri:+.2f} yükselerek "
-            f"%{maks_gunluk_esik:.1f} erken giriş sınırını aştı, tepeden "
-            f"kovalama. Geri çekilmede {al_alt}-{al_ust} ₺ desteğini bekle."
-        )
+        if pozisyonda_mi:
+            karar = f"🟢 YÜKSELİŞ SÜRÜYOR (%{getiri:+.2f}) — POZİSYONU TUT"
+            ozet = (
+                f"Hisse günlük %{getiri:+.2f} primle ivmesini koruyor! "
+                f"Maliyetin aşağıda olduğu için erken satma; {iz_suren_stop} ₺ iz süren stop "
+                f"veya {hedef_1} ₺ hedefine kadar pozisyonu koru."
+            )
+        else:
+            karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
+            ozet = (
+                f"Dışarıdaysan %{maks_gunluk_esik:.1f} erken giriş sınırını aştığı için tepeden kovalama "
+                f"({al_alt}-{al_ust} ₺ desteğini bekle). 💡 Elinde hisse varsa SATMA: Trend pozitif, "
+                f"{iz_suren_stop} ₺ iz süren stop korunduğu sürece tavana/hedefe kadar tutulabilir."
+            )
     elif rsi >= 78 or (mfi >= 85 and ilk_dirence_geldi):
         karar = "🔴 DİRENCE DAYANDI / ŞİŞTİ — SATILABİLİR"
         ozet = (
@@ -3236,11 +3252,11 @@ def hisse_analiz_et(
             f"{al_alt}-{al_ust} ₺ desteğine çekilmesini bekle."
         )
     elif (rsi >= 76 or (willr_son >= -5.0 and rsi >= 72)) and not ilk_dirence_geldi:
-        karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — BEKLE"
+        karar = "🟡 HIZLI TOPARLANDI / ŞİŞTİ — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
         ozet = (
             f"Kısa vadeli göstergeler aşırı alım bölgesine girdi ancak ana "
-            f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için "
-            f"{al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
+            f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için {al_alt}-{al_ust} ₺ "
+            f"desteğini bekle; elinde varsa {iz_suren_stop} ₺ stop ile tutabilirsin."
         )
     elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
