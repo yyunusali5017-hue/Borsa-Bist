@@ -6580,7 +6580,69 @@ with sekme2:
                     bos_gecmis.to_csv(gecmis_dosyasi, index=False)
                     st.session_state.gecmis_df = bos_gecmis
                     st.rerun()
-# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v17.8 - SENKRON KAPANIŞ) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2B - YARIN AÇILIŞ TARAMA MOTORU v17.8 - TAM BLOK) ====================
+with sekme2:
+    st.subheader("🌅 Yarın Pozitif Açılış Adayları & Başarı Takibi")
+    st.caption(
+        "Mevcut günlük al-sat ve erken tiyo motorundan tamamen bağımsız çalışır. "
+        "Son 5 günde aşırı primlenmiş yorgun tahtaları ve kapanışta zirvesinden "
+        "gevşeyen hisseleri eleyerek ertesi sabah pozitif açılış potansiyeli yüksek adayları seçer."
+    )
+
+    yarin_kayit_dosyasi = "yarin_acilis_kayit.csv"
+    yarin_kolonlar = [
+        "Tahmin Tarihi", "Hisse", "Kapanış (₺)", "Günlük (%)",
+        "Açılış Puanı", "Pozitif Açılış Olasılığı (%)", "Hacim Katı",
+        "Tahmin Sebepleri", "Ertesi Gün Açılış (₺)", "Açılış Farkı (%)", "Sonuç"
+    ]
+
+    if "yarin_gecmis_df" not in st.session_state:
+        try:
+            st.session_state.yarin_gecmis_df = pd.read_csv(yarin_kayit_dosyasi, dtype=str)
+        except Exception:
+            st.session_state.yarin_gecmis_df = pd.DataFrame(columns=yarin_kolonlar)
+
+    yc1, yc2, yc3 = st.columns((1.3, 1.3, 1.4))
+    with yc1:
+        yarin_bist100_sadece = st.checkbox(
+            "🏛️ Sadece BIST 100 (Kapalı = Tüm BIST)",
+            value=False,
+            key="yarin_acilis_bist100_chk"
+        )
+    with yc2:
+        yarin_min_tl = st.number_input(
+            "Min. İşlem Hacmi (Milyon TL)",
+            min_value=0.0,
+            max_value=500.0,
+            value=25.0,
+            step=5.0,
+            key="yarin_acilis_min_tl"
+        )
+    with yc3:
+        yarin_aday_limit = st.slider(
+            "Gösterilecek Aday Sayısı",
+            min_value=10,
+            max_value=15,
+            value=12,
+            step=1,
+            key="yarin_acilis_limit"
+        )
+
+    yb1, yb2 = st.columns((1.6, 1.4))
+    with yb1:
+        yarin_tara_btn = st.button(
+            "🌅 Yarın Açılış Adaylarını Tara (Tüm BIST)",
+            type="primary",
+            use_container_width=True,
+            key="yarin_acilis_tara_btn"
+        )
+    with yb2:
+        yarin_dogrula_btn = st.button(
+            "📊 Ertesi Gün Gerçek Açılışları Doğrula",
+            use_container_width=True,
+            key="yarin_acilis_dogrula_btn"
+        )
+
     def _yarin_acilis_hisse_puanla(sembol, df_h, tv_sozluk):
         if df_h is None or len(df_h) < 55:
             return None
@@ -6732,7 +6794,6 @@ with sekme2:
             }
         except Exception:
             return None
-
 # ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v17.8 - GENİŞLETİLMİŞ KAP KALKANI) ====================
     if yarin_tara_btn:
         gc.collect()
