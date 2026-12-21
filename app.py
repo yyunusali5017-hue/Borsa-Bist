@@ -2650,8 +2650,82 @@ def hisse_analiz_et(
             return None, None
         if aktif_rsi > max_r:
             return None, None
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.3 - HACİMLİ SIKIŞMA FİLTRESİ) ====================
+    ema5 = float(df.get("EMA5").iat[-1])
+    erken_dip_donusu = bool(
+        ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
+        and (cmf_son > 0.02)
+        and (kapanis > ema9 and kapanis > ema5)
+    )
+    erken_uzun_vade_aday = bool(
+        (kapanis > sma50)
+        and (ema21 > sma50)
+        and (cmf_son > 0.01)
+        and (st_son_yon == 1)
+    )
 
-        if ayarlar.get("trend_sarti", True) and not sikisma_filtre_aktif:
+    rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
+    momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
+    patlama_filtre_aktif = bool(ayarlar.get("sadece_patlama", False))
+    sikisma_filtre_aktif = bool(ayarlar.get("sadece_sikisma", False))
+    hacimli_sikisma_aktif = bool(ayarlar.get("sadece_hacimli_sikisma", False))
+
+    if filtre_uygula and not rontgen_aktif:
+        if bolunme_temettu_suphesi or vbts_tedbir_suphesi:
+            return None, None
+
+        if ayarlar.get("sadece_bist100", True):
+            if temiz not in BIST100_DERINLIKLI:
+                return None, None
+
+        if patlama_filtre_aktif and not patlama_var:
+            return None, None
+
+        sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son >= 0 and not patlama_var)
+        if hacimli_sikisma_aktif and not (sikisma_hazirlik and hacim_x >= 1.40):
+            return None, None
+        if sikisma_filtre_aktif and not sikisma_hazirlik:
+            return None, None
+
+        herhangi_sikisma_modu = sikisma_filtre_aktif or hacimli_sikisma_aktif
+        min_tl_esik = ayarlar.get("min_tl_hacim", 20_000_000)
+        if not momentum_avcisi and not patlama_filtre_aktif and not herhangi_sikisma_modu:
+            if vade == "Günlük Al-Sat":
+                if gap_veya_tavan_riski or erken_prim_astimi:
+                    return None, None
+                if getiri < 0.0:
+                    return None, None
+            elif vade == "Orta Vade":
+                if getiri <= -3.0:
+                    return None, None
+
+        etkin_hacim_lot = max(bugun_h, ort_h20)
+        if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
+            if etkin_hacim_lot > 0:
+                if (kapanis * etkin_hacim_lot) < min_tl_esik:
+                    return None, None
+
+        min_hacim_esik = ayarlar.get("min_hacim", 0.85)
+        if not momentum_avcisi and not herhangi_sikisma_modu and hacim_x < min_hacim_esik:
+            return None, None
+
+        min_r = ayarlar.get("min_rsi", 40)
+        max_r = (
+            85 if (momentum_avcisi or patlama_filtre_aktif or herhangi_sikisma_modu)
+            else ayarlar.get("max_rsi", 72)
+        )
+        etkin_min_r = min(min_r, 32) if (erken_dip_donusu or herhangi_sikisma_modu) else min_r
+        aktif_rsi = (
+            haftalik_rsi
+            if (vade == "Uzun Vade" and haftalik_veri_var)
+            else rsi
+        )
+        if pd.isna(aktif_rsi) or aktif_rsi < etkin_min_r:
+            return None, None
+        if aktif_rsi > max_r:
+            return None, None
+
+        if ayarlar.get("trend_sarti", True) and not herhangi_sikisma_modu:
             if vade == "Günlük Al-Sat":
                 ort_ust = (kapanis > ema9) and (kapanis > ema21 * 0.995)
                 yon_ust = (
@@ -2687,7 +2761,7 @@ def hisse_analiz_et(
             if g_oran_on < 50.0 or g_puan_on < 50:
                 return None, None
 
-        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif and not sikisma_filtre_aktif:
+        if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif and not herhangi_sikisma_modu:
             if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
 # ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v13.6 - KESİN RİSK KORUMASI & TEMİZLİK) ====================
@@ -3402,7 +3476,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v15.7) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v16.3 - HACİMLİ SIKIŞMA LOT PLANI) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3469,6 +3543,8 @@ def hisse_analiz_et(
         "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI"
     )
 
+    hacimli_sikisma_hazir = bool("SIKIŞTI" in karar and hacim_x >= 1.40)
+
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"Tekrar Kontrol: {kontrol_esik_fiyat} ₺ Üstü"
@@ -3476,6 +3552,21 @@ def hisse_analiz_et(
             f"📤 Satış/Çıkış Planı: Elinde varsa kademeli azalt | "
             f"Yeni alım için {kontrol_esik_fiyat} ₺ üstünü bekle"
         )
+    elif hacimli_sikisma_hazir:
+        al_bolgesi_metin = f"{al_alt} - {al_ust}"
+        if onerilen_lot <= 0 and kapanis > stop_loss and kapanis > 0:
+            onerilen_lot = max(1, int(np.floor(risk_tutari_tl / risk)))
+        if onerilen_lot >= 2:
+            alim_l1 = onerilen_lot // 2
+            alim_l2 = onerilen_lot - alim_l1
+            satis_plani_metin = (
+                f"🔥 Öncü Sıkışma Planı — 1. Kademe: {al_ust}₺ ({alim_l1} Lot) | "
+                f"Kırılım ({kontrol_esik_fiyat}₺): {alim_l2} Lot"
+            )
+        elif onerilen_lot == 1:
+            satis_plani_metin = (
+                f"🔥 Öncü Sıkışma Planı — {al_alt} - {al_ust}₺ veya {kontrol_esik_fiyat}₺ üstü (1 Lot)"
+            )
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
@@ -3550,122 +3641,6 @@ def hisse_analiz_et(
         )
         if any(etiket in karar for etiket in olumsuz_etiketler):
             return None, None
-# ==================== PARÇA 16 / 26 (KISIM A - GÜNCEL v15.1 - CLV & 5G İVME PUANLAMA) ====================
-    skor = 0
-
-    if vade == "Günlük Al-Sat":
-        skor += 18 if (kapanis > aktif_vwap and temiz_mum) else (8 if kapanis > aktif_vwap else 0)
-        skor += 18 if hacim_x >= 1.8 else (10 if hacim_x >= 1.2 else 0)
-        skor += 15 if cmf_son > 0.08 else (7 if cmf_son > 0 else 0)
-        skor += 15 if (st_son_yon == 1 and psar_pozitif) else 0
-        skor += 12 if rolatif_guc >= 1.5 else (6 if rolatif_guc > 0 else 0)
-        skor += 12 if (52 <= rsi <= 70) else (5 if 45 <= rsi < 52 else 0)
-        skor += 10 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
-        if taze_kirilim and not yanlis_kirilim_riski and not boga_tuzagi_riski:
-            skor += 6
-        if kapanis > ema5 and kapanis <= ema9 * 1.01 and hacim_x >= 1.2:
-            skor += 5
-        if kapanis_konum_clv >= 0.78:
-            skor += 5
-        elif kapanis_konum_clv < 0.42:
-            skor = max(skor - 8, 0)
-        if tekil_mod and not gun_ici_veri_tam:
-            skor = max(skor - 5, 0)
-        elif tekil_mod and not gun_ici_onay:
-            skor = max(skor - 8, 0)
-        if gap_veya_tavan_riski:
-            skor = max(skor - 20, 0)
-
-    elif vade == "Orta Vade":
-        skor += 16 if patlama_var else (8 if (bugun_sikisma and sqz_mom_son > 0) else 0)
-        skor += 15 if (st_son_yon == 1 and kapanis > ema21 > sma50) else (8 if st_son_yon == 1 else 0)
-        skor += 14 if cmf_son > 0.05 else (6 if cmf_son > 0 else 0)
-        skor += 12 if adx_son >= 22 else (6 if adx_son >= 18 else 0)
-        skor += 12 if kapanis > ichi_ust else 0
-        skor += 10 if hacim_x >= 1.3 else (5 if hacim_x >= 1.0 else 0)
-        skor += 11 if (gecmis_adet >= 3 and gecmis_oran >= 60) else (5 if gecmis_oran >= 50 else 0)
-        if getiri_5g >= 2.0 and cmf_son > 0.02:
-            skor += 5
-        if fk is not None and 0 < fk <= 20.0:
-            skor += 5
-        if pddd is not None and 0 < pddd <= 3.0:
-            skor += 5
-        if nakit_akisi_pozitif is True:
-            skor += 4
-        if taze_kirilim and not yanlis_kirilim_riski and not boga_tuzagi_riski:
-            skor += 5
-        if erken_dip_donusu:
-            skor += 6
-        if not haftalik_onay and not erken_dip_donusu:
-            skor = max(skor - 8, 0)
-        if direnc_yakin_riski:
-            skor = max(skor - 8, 0)
-        if ortalamadan_uzak_riski:
-            skor = max(skor - 8, 0)
-        if gecmis_adet >= 3 and gecmis_oran < 50.0:
-            skor = max(skor - 6, 0)
-
-    else:
-        skor += 16 if (kapanis > sma50 > sma200 and kapanis > ichi_ust) else (10 if (kapanis > sma200 or erken_uzun_vade_aday) else 0)
-        skor += 10 if (st_son_yon == 1 and adx_son >= 20 and haftalik_st_pozitif) else (5 if st_son_yon == 1 else 0)
-        skor += 8 if cmf_son > 0.03 else 0
-        skor += 14 if (fk is not None and 0 < fk <= 14.0) else (7 if (fk is not None and fk <= 22.0) else 0)
-        skor += 14 if (pddd is not None and 0 < pddd <= 2.2) else (7 if (pddd is not None and pddd <= 3.5) else 0)
-        if roe is not None:
-            skor += 14 if roe >= 25.0 else (7 if roe >= 15.0 else 0)
-        if borc_ozsermaye is not None:
-            skor += 10 if borc_ozsermaye <= 100.0 else (5 if borc_ozsermaye <= 180.0 else 0)
-        if gelir_buyume is not None and gelir_buyume >= 20.0:
-            skor += 6
-        if nakit_akisi_pozitif is True:
-            skor += 6
-        skor += 6 if (gecmis_adet >= 3 and gecmis_oran >= 60) else 0
-        if erken_uzun_vade_aday:
-            skor += 6
-        if bilanco_eksik and tekil_mod:
-            skor = max(skor - 8, 0)
-        if not haftalik_onay and not erken_uzun_vade_aday:
-            skor = max(skor - 8, 0)
-
-    if chop_son < 45.0:
-        skor += 4
-    elif testere_piyasa_riski:
-        skor = max(skor - 7, 0)
-
-    if willr_erken_dip:
-        skor += 5
-    elif -55.0 <= willr_son <= -15.0:
-        skor += 2
-
-    if aroon_taze_trend:
-        skor += 4
-    elif aroon_down >= 75.0 and aroon_up <= 30.0:
-        skor = max(skor - 5, 0)
-
-    if sektor_degisim is not None:
-        if sektor_rolatif_guc >= 1.0:
-            skor += 4
-        elif sektor_rolatif_guc <= -1.5:
-            skor = max(skor - 4, 0)
-    else:
-        skor = max(skor - 2, 0)
-
-    if mum_formasyon != "Standart":
-        skor += 4
-
-    if "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
-        skor += 5
-    elif "Negatif Uyumsuzluk" in uyumsuzluk_durum:
-        skor = max(skor - 6, 0)
-
-    if yanlis_kirilim_riski or boga_tuzagi_riski:
-        skor = max(skor - 10, 0)
-    if yetersiz_rr:
-        skor = max(skor - 8, 0)
-    if getiri <= -3.0 and vade != "Uzun Vade":
-        skor = max(skor - 12, 0)
-    if vbts_tedbir_suphesi:
-        skor = max(skor - 8, 0)
 # ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v15.1 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
     kap_skor_etki = 0
     kap_not = ""
@@ -4491,7 +4466,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v15.7 - ERKEN KIRILIM %3.6) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v16.3 - HACİMLİ SIKIŞMA KUTUCUĞU) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4640,6 +4615,15 @@ with sekme1:
                 ),
                 key="tarama_sikisma_chk"
             )
+            sadece_hacimli_sikisma = st.checkbox(
+                "⚡ Sadece Hacimli Sıkışmalar (≥1.4x)",
+                value=False,
+                help=(
+                    "Yatay sıkışmada olup hacmi ortalamanın en az 1.4 katına "
+                    "çıkmış patlamaya en yakın hisseleri süzer."
+                ),
+                key="tarama_hacimli_sikisma_chk"
+            )
 
     maks_aday_sayisi = 15
     grafik_sayisi = 5
@@ -4659,6 +4643,7 @@ with sekme1:
         max_fk=max_fk,
         trend_sarti=trend_sarti,
         sadece_sikisma=sadece_sikisma,
+        sadece_hacimli_sikisma=sadece_hacimli_sikisma,
         sadece_patlama=sadece_patlama,
         sadece_yuksek_karne=sadece_yuksek_karne,
         toplam_sermaye=toplam_sermaye_input,
