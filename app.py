@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v16.7",
+    page_title="Ünalın BIST Robotu Pro v17.5",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v16.7")
+st.title("📈 Ünalın BIST Robotu Pro v17.5")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -3441,7 +3441,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.4 - DİNAMİK HACİM EŞİK UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.5 - AŞAĞI KIRILIM ELEMELİ SIKIŞMA) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3602,8 +3602,11 @@ def hisse_analiz_et(
     )
 
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
-        if saf_sikisma_modu and ("SIKIŞTI" not in karar and "PATLAMA" not in karar and not patlama_var):
-            return None, None
+        if saf_sikisma_modu:
+            if "SATILABİLİR" in karar or "Düşüş Riski" in karar or "UYGUN DEĞİL" in karar:
+                return None, None
+            if "SIKIŞTI" not in karar and "PATLAMA" not in karar and not patlama_var:
+                return None, None
 
         olumsuz_etiketler = (
             "BÖLÜNME",
@@ -4487,7 +4490,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v17.2 - 1.2x ETİKET UYUMU) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v17.5 - DİNAMİK X KUTUCUĞU) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4637,11 +4640,11 @@ with sekme1:
                 key="tarama_sikisma_chk"
             )
             sadece_hacimli_sikisma = st.checkbox(
-                "⚡ Sadece Hacimli Sıkışmalar (≥1.2x)",
+                "⚡ Sadece Hacimli Sıkışmalar (Dinamik x)",
                 value=False,
                 help=(
-                    "Yatay sıkışmada olup hacmi ortalamanın en az 1.2 katına "
-                    "çıkmış patlamaya en yakın hisseleri süzer."
+                    "Yatay sıkışmada olup hacmi en az 1.20x veya "
+                    "belirlediğiniz Min. Hacim Artışı katına ulaşmış hisseleri süzer."
                 ),
                 key="tarama_hacimli_sikisma_chk"
             )
