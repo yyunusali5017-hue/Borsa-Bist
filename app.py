@@ -4469,7 +4469,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v16.3 - HACİMLİ SIKIŞMA KUTUCUĞU) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v17.2 - 1.2x ETİKET UYUMU) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4619,10 +4619,10 @@ with sekme1:
                 key="tarama_sikisma_chk"
             )
             sadece_hacimli_sikisma = st.checkbox(
-                "⚡ Sadece Hacimli Sıkışmalar (≥1.4x)",
+                "⚡ Sadece Hacimli Sıkışmalar (≥1.2x)",
                 value=False,
                 help=(
-                    "Yatay sıkışmada olup hacmi ortalamanın en az 1.4 katına "
+                    "Yatay sıkışmada olup hacmi ortalamanın en az 1.2 katına "
                     "çıkmış patlamaya en yakın hisseleri süzer."
                 ),
                 key="tarama_hacimli_sikisma_chk"
