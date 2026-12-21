@@ -3590,7 +3590,45 @@ def hisse_analiz_et(
         if not sikisma_veya_patlama_aktif:
             if any(etiket in karar for etiket in olumsuz_etiketler):
                 return None, None
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v15.1 - GERÇEKÇİ ALINABİLİR BARAJI) ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v16.8 - SKOR MOTORU ONARILDI) ====================
+    skor = 30
+    if st_son_yon == 1:
+        skor += 12
+    if kapanis > aktif_vwap:
+        skor += 10
+    if kapanis > ichi_ust:
+        skor += 8
+    if obv_pozitif:
+        skor += 8
+    if macd_son > sig_son:
+        skor += 7
+    if psar_pozitif:
+        skor += 6
+    if 42 <= rsi <= 70:
+        skor += 7
+    if cmf_son >= 0.05:
+        skor += 10
+    elif cmf_son > 0.0:
+        skor += 5
+    if hacim_x >= 1.40:
+        skor += 8
+    elif hacim_x >= 1.10:
+        skor += 4
+    if adx_son >= 20:
+        skor += 6
+    if haftalik_onay:
+        skor += 6
+    if patlama_var or bugun_sikisma or son_3_sikisma:
+        skor += 7
+    if "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
+        skor += 6
+    elif "Negatif Uyumsuzluk" in uyumsuzluk_durum:
+        skor -= 8
+    if fk is not None and 0 < fk <= 15.0:
+        skor += 5
+    if roe is not None and roe >= 25.0:
+        skor += 5
+
     kap_skor_etki = 0
     kap_not = ""
     if tekil_mod:
@@ -3698,8 +3736,13 @@ def hisse_analiz_et(
         )
     )
 
-    dusuk_hacim_uyari = bool(hacim_x < 0.85)
-    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 42)
+    sikisma_veya_patlama_aktif_s = bool(
+        ayarlar.get("sadece_sikisma", False)
+        or ayarlar.get("sadece_hacimli_sikisma", False)
+        or ayarlar.get("sadece_patlama", False)
+    )
+    dusuk_hacim_uyari = bool(hacim_x < 0.85 and not sikisma_veya_patlama_aktif_s)
+    dusuk_kalite_uyari = bool(sonuc_dict["Kalite Endeksi"] < 42 and not sikisma_veya_patlama_aktif_s)
 
     if (
         kontrol["Kontrol Zekası Puanı"] < 42
