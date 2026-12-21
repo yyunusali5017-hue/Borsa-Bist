@@ -200,7 +200,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v14.8 - 15 SN KARANLIK ODA FİYAT SENKRONİZASYONU) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v15.8 - ANLIK SEANS FİYATI) ====================
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
     """Dış veri kaynaklarının arayüzü kilitlemesini önleyen zaman aşımı koruyucusu."""
     havuz = ThreadPoolExecutor(max_workers=1)
@@ -262,15 +262,17 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=15, show_spinner=False)
+@st.cache_data(ttl=10, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """BIST hisseleri için anlık ve karanlık oda kapanış fiyatını (15 sn önbellekle) çeker."""
+    """BIST hisseleri için anlık ve karanlık oda kapanış fiyatını (10 sn önbellekle) çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
         ),
-        "Accept": "application/json, text/plain, */*"
+        "Accept": "application/json, text/plain, */*",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache"
     }
 
     son_fiyat = None
@@ -300,36 +302,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
             pass
 
     if son_fiyat is None or onceki_fiyat is None:
-        try:
-            bp_ana = "https://bigpara." + "hurriyet.com.tr"
-            bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
-            r = requests.get(
-                bp_url,
-                headers={**headers, "Referer": bp_ana + "/"},
-                timeout=2.5
-            )
-            if r.status_code == 200:
-                veri = r.json().get("data", {}).get("hisseYuzeysel", {})
-                if isinstance(veri, dict):
-                    for k in ("son", "alis", "kapanis"):
-                        if veri.get(k) is not None and float(veri[k]) > 0:
-                            if son_fiyat is None:
-                                son_fiyat = float(veri[k])
-                            break
-                    for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
-                        if veri.get(ok) is not None and float(veri[ok]) > 0:
-                            if onceki_fiyat is None:
-                                onceki_fiyat = float(veri[ok])
-                            break
-                    for hk in ("hacimlot", "hacim", "toplamhacim"):
-                        if veri.get(hk) is not None and float(veri[hk]) > 0:
-                            if hacim_deger is None:
-                                hacim_deger = float(veri[hk])
-                            break
-        except Exception:
-            pass
-
-    if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_cek():
             t = bp.Ticker(temiz_kod)
             fi = getattr(t, "fast_info", None)
@@ -353,6 +325,36 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
             onceki_fiyat = bp_onc
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
+
+    if son_fiyat is None or onceki_fiyat is None:
+        try:
+            bp_ana = "https://bigpara." + "hurriyet.com.tr"
+            bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
+            r = requests.get(
+                bp_url,
+                headers={**headers, "Referer": bp_ana + "/"},
+                timeout=2.5
+            )
+            if r.status_code == 200:
+                veri = r.json().get("data", {}).get("hisseYuzeysel", {})
+                if isinstance(veri, dict):
+                    for k in ("son", "sonfiyat", "kapanis", "alis"):
+                        if veri.get(k) is not None and float(veri[k]) > 0:
+                            if son_fiyat is None:
+                                son_fiyat = float(veri[k])
+                            break
+                    for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
+                        if veri.get(ok) is not None and float(veri[ok]) > 0:
+                            if onceki_fiyat is None:
+                                onceki_fiyat = float(veri[ok])
+                            break
+                    for hk in ("hacimlot", "hacim", "toplamhacim"):
+                        if veri.get(hk) is not None and float(veri[hk]) > 0:
+                            if hacim_deger is None:
+                                hacim_deger = float(veri[hk])
+                            break
+        except Exception:
+            pass
 
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
@@ -1901,7 +1903,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (KISIM A - GÜNCEL v15.1 - TV ÖNBELLEK HIZI) ====================
+# ==================== PARÇA 10 / 26 (KISIM A - GÜNCEL v15.8 - ANLIK FİYAT ÖNCELİKLİ) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -1994,24 +1996,24 @@ def hisse_analiz_et(
     resmi_onceki = None
     canli_hacim = 0.0
 
-    # 1. Öncelik: Zaten hafızada olan TradingView tablosu (0 ms ağ gecikmesi)
-    if isinstance(tv, dict) and tv:
-        if tv.get("son_fiyat") and float(tv["son_fiyat"]) > 0:
-            canli_fiyat = float(tv["son_fiyat"])
-        if tv.get("onceki_fiyat") and float(tv["onceki_fiyat"]) > 0:
-            resmi_onceki = float(tv["onceki_fiyat"])
-        if tv.get("hacim") and float(tv["hacim"]) > 0:
-            canli_hacim = float(tv["hacim"])
-
-    # 2. Öncelik: Tekil modda yalnızca TV'de eksikse Türk kaynaklarına git
-    if tekil_mod and (canli_fiyat is None or resmi_onceki is None):
+    # 1. Öncelik: Tekil ve doğrulama modlarında doğrudan anlık Türk kaynakları (Bigpara / borsapy / Özel API)
+    if tekil_mod:
         tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
-        if canli_fiyat is None and tr_son and tr_son > 0:
-            canli_fiyat = tr_son
-        if resmi_onceki is None and tr_onc and tr_onc > 0:
-            resmi_onceki = tr_onc
-        if canli_hacim <= 0 and tr_vol and tr_vol > 0:
+        if tr_son and tr_son > 0:
+            canli_fiyat = float(tr_son)
+        if tr_onc and tr_onc > 0:
+            resmi_onceki = float(tr_onc)
+        if tr_vol and tr_vol > 0:
             canli_hacim = float(tr_vol)
+
+    # 2. Öncelik: Toplu ön eleme veya Türk kaynağı yanıt vermezse TradingView tablosu
+    if isinstance(tv, dict) and tv:
+        if canli_fiyat is None and tv.get("son_fiyat") and float(tv["son_fiyat"]) > 0:
+            canli_fiyat = float(tv["son_fiyat"])
+        if resmi_onceki is None and tv.get("onceki_fiyat") and float(tv["onceki_fiyat"]) > 0:
+            resmi_onceki = float(tv["onceki_fiyat"])
+        if canli_hacim <= 0 and tv.get("hacim") and float(tv["hacim"]) > 0:
+            canli_hacim = float(tv["hacim"])
 
     try:
         manuel_fiyat = float(manuel_fiyat or 0.0)
