@@ -3143,7 +3143,12 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v15.7 - KARAR AĞACI 1) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v17.1 - PATLAMA & SIKIŞMA ÖNCELİKLİ) ====================
+    sikisma_modu_aktif = bool(
+        ayarlar.get("sadece_sikisma", False)
+        or ayarlar.get("sadece_hacimli_sikisma", False)
+    )
+
     if bolunme_temettu_suphesi:
         karar = "⚠️ BÖLÜNME / TEMETTÜ — BEKLE"
         ozet = (
@@ -3208,7 +3213,7 @@ def hisse_analiz_et(
             f"Hisse çok hızlı yükseldi ve dirence dayandı, tepeden atlama. "
             f"{al_alt}-{al_ust} ₺ desteğine gevşediğinde tekrar kontrol et."
         )
-    elif gunluk_zirve_bozuldu and not patlama_var:
+    elif gunluk_zirve_bozuldu and not patlama_var and not sikisma_modu_aktif:
         karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
         ozet = (
             f"Hisse gün içi zirvesinden (%{zirveden_gevseme_yuzde:.1f}) geri "
@@ -3216,7 +3221,7 @@ def hisse_analiz_et(
             f"için {round(en_yuksek_gun, 2)} ₺ üzerini veya {al_alt}-{al_ust} ₺ "
             f"desteğini bekle.{temel_cumle}"
         )
-    elif erken_prim_astimi:
+    elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
         karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — BEKLE"
         ozet = (
             f"Hisse günlük %{getiri:+.2f} yükselerek "
@@ -3237,7 +3242,7 @@ def hisse_analiz_et(
             f"hedef ({hedef_1} ₺) henüz görülmedi. Yeni alım için "
             f"{al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
         )
-    elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5:
+    elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
         ozet = (
             f"Fiyat eski zirve bölgesini deniyor ama hacim veya para girişi "
@@ -3245,14 +3250,14 @@ def hisse_analiz_et(
             f"üzerinde hacimli kalıcı olursa veya {al_alt}-{al_ust} ₺ desteğine "
             f"çekilirse tekrar kontrol et."
         )
-    elif testere_piyasa_riski and al_onay >= 5 and not patlama_var:
+    elif testere_piyasa_riski and al_onay >= 5 and not patlama_var and not sikisma_modu_aktif:
         karar = "🟡 YATAY SEYİR — BEKLE"
         ozet = (
             f"Hisse yatay bantta sıkışıyor, yön henüz net değil. "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
             f"{temel_cumle}"
         )
-    elif gunluk_ayrisma_yetersiz and al_onay >= 6:
+    elif gunluk_ayrisma_yetersiz and al_onay >= 6 and not sikisma_modu_aktif:
         karar = "🟡 ENDEKSTEN AYRIŞAMADI — BEKLE"
         destek_ifade = (
             f"fiyat destek bölgesinde ({al_alt}-{al_ust} ₺) tutunuyor, piyasanın sakinleşmesini bekle."
@@ -3264,7 +3269,7 @@ def hisse_analiz_et(
             f"yeterince güçlü duramıyor (Göreli Güç: %{rolatif_guc:+.2f}), "
             f"{destek_ifade}{temel_cumle}"
         )
-    elif ilk_dirence_geldi and al_onay >= 6:
+    elif ilk_dirence_geldi and al_onay >= 6 and not sikisma_modu_aktif:
         karar = "⚠️ DİRENCE GELDİ — BEKLE"
         destek_ifade = (
             f"Fiyat şu an {al_alt}-{al_ust} ₺ destek bölgesinde; {round(en_yakin_direnc, 2)} ₺ direncinin hacimli kırılmasını bekle."
@@ -4878,7 +4883,7 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v16.6 - TARAMA & DOĞRULAMA TAM UYUM) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v17.1 - SIKIŞMA & PATLAMA DOĞRULAMA UYUMU) ====================
             if sonuclar:
                 herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
@@ -4974,7 +4979,12 @@ with sekme1:
                     sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
                     canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
 
-                    if herhangi_sikisma_tarama and "SIKIŞTI" not in sp_guncel and "SIKIŞTI" not in karar_guncel:
+                    if herhangi_sikisma_tarama and (
+                        "SIKIŞTI" not in sp_guncel
+                        and "SIKIŞTI" not in karar_guncel
+                        and "PATLAMA" not in sp_guncel
+                        and "PATLAMA" not in karar_guncel
+                    ):
                         return None, None
                     if sadece_patlama and "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
                         return None, None
@@ -4999,7 +5009,7 @@ with sekme1:
                             if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
                                 return None, None
 
-                    return satir_dict, islenmis_g_df                                         
+                    return satir_dict, islenmis_g_df                                    
 # ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.5 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
