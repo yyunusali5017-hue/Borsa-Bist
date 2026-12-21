@@ -510,7 +510,7 @@ def sektor_endeks_kodu_bul(temiz_kod, dinamik_sorgu=False, tv_sektor_metin=""):
     if not dinamik_sorgu:
         return "XUSIN"
     return _dinamik_sektor_bul_cached(kod)
-# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v15.1 - 5 GÜNLÜK ENDEKS & ULTRA HIZLI AÇILIŞ) ====================
+# ==================== PARÇA 3 / 26 (KISIM B - GÜNCEL v17.6 - SABAH SAHTE HACİM FRENLİ) ====================
 SEKTOR_TEMSILCI_HISSELER = {
     "XBANK": ("AKBNK", "GARAN", "ISCTR", "YKBNK"),
     "XUTEK": ("ASELS", "MIATK", "LOGO", "ARDYZ"),
@@ -625,17 +625,19 @@ def seans_hacim_carpani_hesapla(bugun_h, ort_h20):
     if simdi.weekday() < 5 and 10 <= simdi.hour < 18:
         gecen_dk = max((simdi.hour - 10) * 60 + simdi.minute, 20)
         ilerleme = min(gecen_dk / 480.0, 1.0)
-        if gecen_dk <= 60:
-            beklenen_pay = max(ilerleme * 1.35, 0.14)
+        if gecen_dk <= 90:
+            beklenen_pay = max(ilerleme * 1.60, 0.18)
+        elif gecen_dk <= 150:
+            beklenen_pay = ilerleme * 1.30
         elif 180 <= gecen_dk <= 250:
             # 13:00 - 14:10 arası öğle durgunluğu düzeltmesi
-            beklenen_pay = ilerleme * 0.84
-        elif 120 <= gecen_dk <= 330:
-            beklenen_pay = ilerleme * 0.90
+            beklenen_pay = ilerleme * 0.85
+        elif 250 < gecen_dk <= 330:
+            beklenen_pay = ilerleme * 0.92
         else:
             beklenen_pay = ilerleme * 0.98
 
-        tahmini_gun_sonu_h = bugun_h / max(beklenen_pay, 0.08)
+        tahmini_gun_sonu_h = bugun_h / max(beklenen_pay, 0.10)
         return tahmini_gun_sonu_h / ort_h20
     return bugun_h / ort_h20
 
@@ -2060,7 +2062,7 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v16.4 - HACİMLİ SIKIŞMA ÖN ELEME UYUMU) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v17.6 - 5G YORGUNLUK FRENLİ ÖN ELEME) ====================
     tablo_son = float(df.get("Close").iat[-1])
     if canli_fiyat is not None and abs(canli_fiyat - tablo_son) > 0.001:
         son_idx = df.index.max()
@@ -2194,7 +2196,9 @@ def hisse_analiz_et(
             if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not herhangi_sikisma_on:
                 if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.5:
                     return None, None
-                if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.35:
+                if getiri_5g > 15.0:
+                    return None, None
+                if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.45:
                     return None, None
             if vade == "Orta Vade" and getiri <= -3.5:
                 return None, None
@@ -2919,7 +2923,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v16.0 - 5G YORGUNLUK & SIKI ZİRVE FİLTRELİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v17.6 - HASSAS PARA GİRİŞİ & ZİRVE FİLTRELİ) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -3005,16 +3009,17 @@ def hisse_analiz_et(
     gunluk_erken_esik = min(maks_gunluk_esik, 3.60) if not momentum_avcisi else maks_gunluk_esik
     gunluk_ilk_yukselis = bool(
         (vade == "Günlük Al-Sat")
-        and (0.30 <= getiri <= gunluk_erken_esik)
+        and (0.35 <= getiri <= gunluk_erken_esik)
+        and (getiri_5g <= 15.0)
         and (kapanis >= acilis)
         and (kapanis > ema5)
         and (kapanis > ema9)
-        and (kapanis > aktif_vwap * 0.997)
+        and (kapanis > aktif_vwap * 0.998)
         and (psar_pozitif or st_son_yon == 1)
-        and (cmf_son >= 0.025)
+        and (cmf_son >= 0.045)
         and (46 <= rsi <= 68)
-        and (hacim_x >= 1.10)
-        and (kapanis_konum_clv >= 0.62)
+        and (hacim_x >= 1.15)
+        and (kapanis_konum_clv >= 0.70)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
