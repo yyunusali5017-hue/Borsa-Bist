@@ -5433,7 +5433,7 @@ with sekme3:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v18.2 - YEŞİL RALLİ KUTUSU) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v18.4 - TEMİZ BAŞLIK) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get("Robot Özeti")
                 sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
@@ -5527,8 +5527,7 @@ with sekme3:
                         )
                     elif "📤" in satis_plani_tek:
                         st.error(
-                            f"📋 **Kademeli Satış / Çıkış Planı:** "
-                            f"{satis_plani_tek}"
+                            f"📋 **{satis_plani_tek}**"
                         )
                     else:
                         st.info(f"📋 **İşlem Durumu:** {satis_plani_tek}")
@@ -5549,7 +5548,7 @@ with sekme3:
                             bilgi.get("Stop-Loss")
                         )
                         st.toast(ekle_msg)
-                        st.success(ekle_msg)
+                        st.success(ekle_msg)            
 # ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.9 - PC & MOBİL TAM UYUM) ====================
                 m1, m2, m3, m4, m5, m6 = st.columns((1.1, 1.3, 0.85, 1.05, 0.95, 0.95))
                 with m1:
