@@ -2700,7 +2700,7 @@ def hisse_analiz_et(
         if ayarlar.get("elit_secici_mod", True) and not momentum_avcisi and not patlama_filtre_aktif and not herhangi_sikisma_modu:
             if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
-# ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v13.6 - KESİN RİSK KORUMASI & TEMİZLİK) ====================
+# ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v16.6 - SIKIŞMA & PATLAMA R/Ö UYUMU) ====================
     macd, sig, _ = hesapla_macd(df.get("Close"))
     bbl, bbu_seri = hesapla_bollinger(df.get("Close"))
     df = df.assign(BBL=bbl, BBU=bbu_seri)
@@ -2902,12 +2902,18 @@ def hisse_analiz_et(
     else:
         satis_plani_metin = "⏳ Alım Önerilmiyor (Onay Bekleniyor)"
 
+    sikisma_veya_patlama_secili = bool(
+        ayarlar.get("sadece_sikisma", False)
+        or ayarlar.get("sadece_hacimli_sikisma", False)
+        or ayarlar.get("sadece_patlama", False)
+    )
     min_rr_esik = 1.15 if vade == "Günlük Al-Sat" else 1.25
     if (
         filtre_uygula
         and ayarlar.get("elit_secici_mod", True)
         and not rontgen_aktif
         and not momentum_avcisi
+        and not sikisma_veya_patlama_secili
     ):
         if rr_oran < min_rr_esik:
             return None, None
@@ -3286,7 +3292,7 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v15.7) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v16.6 - SON 3G SIKIŞMA KARAR UYUMU) ====================
     elif endeks_baskili and al_onay >= 7 and vade != "Günlük Al-Sat":
         karar = "🟠 ENDEKS BASKILI — TEMKİNLİ AL"
         ozet = (
@@ -3338,7 +3344,7 @@ def hisse_analiz_et(
             f"Yukarı kırılım sinyali var ama geçmiş hareketleri dalgalı, "
             f"düşük miktarla alınabilir.{temel_cumle}"
         )
-    elif patlama_var and al_onay >= 6:
+    elif patlama_var and al_onay >= 5:
         karar = f"🚀 HACİMLİ PATLAMA ({hacim_x:.1f}x) — ALINABİLİR"
         ozet = (
             f"Yatay sıkışma güçlü hacimle ({hacim_x:.1f}x) yukarı kırıldı, "
@@ -3386,7 +3392,7 @@ def hisse_analiz_et(
                 f"Yükseliş trendi sağlam ve yön yukarı (hacim: {hacim_x:.1f}x), "
                 f"belirlenen bölgeden alınabilir. {para_cumle}{temel_cumle}"
             )
-    elif bugun_sikisma and sqz_mom_son >= 0 and not patlama_var:
+    elif (bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0 and not patlama_var:
         karar = f"🔥 SIKIŞTI ({hacim_x:.1f}x) — PATLAMA BEKLİYOR"
         ozet = (
             f"Bollinger bantları Keltner kanalı içine daraldı ve hisse enerji "
@@ -4823,10 +4829,11 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
- # ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v15.6 - TARAMA & TEKİL TAM UYUM) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v16.6 - TARAMA & DOĞRULAMA TAM UYUM) ====================
             if sonuclar:
+                herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
-                    45 if (sadece_sikisma or sadece_patlama)
+                    45 if (herhangi_sikisma_tarama or sadece_patlama)
                     else min(max(maks_aday_sayisi + 10, 22), 25)
                 )
                 kota_dilim = max(12, on_eleme_limiti // 3)
@@ -4918,12 +4925,12 @@ with sekme1:
                     sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
                     canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
 
-                    if sadece_sikisma and "SIKIŞTI" not in sp_guncel and "SIKIŞTI" not in karar_guncel:
+                    if herhangi_sikisma_tarama and "SIKIŞTI" not in sp_guncel and "SIKIŞTI" not in karar_guncel:
                         return None, None
                     if sadece_patlama and "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
                         return None, None
 
-                    if not piyasa_rontgeni:
+                    if not piyasa_rontgeni and not herhangi_sikisma_tarama and not sadece_patlama:
                         olumsuz_etiketler = (
                             "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ",
                             "ANA TREND AŞAĞI", "DESTEK KAYBI", "SATILABİLİR",
@@ -4932,17 +4939,16 @@ with sekme1:
                         if any(etk in karar_guncel for etk in olumsuz_etiketler):
                             return None, None
 
-                        if not sadece_patlama and not sadece_sikisma:
-                            if momentum_avcisi:
-                                if canli_getiri < 2.00 or canli_getiri > 7.80:
-                                    return None, None
-                            else:
-                                if vade_secimi == "Günlük Al-Sat" and (
-                                    canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
-                                ):
-                                    return None, None
-                                if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
-                                    return None, None
+                        if momentum_avcisi:
+                            if canli_getiri < 2.00 or canli_getiri > 7.80:
+                                return None, None
+                        else:
+                            if vade_secimi == "Günlük Al-Sat" and (
+                                canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
+                            ):
+                                return None, None
+                            if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
+                                return None, None
 
                     return satir_dict, islenmis_g_df                                         
 # ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.5 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
