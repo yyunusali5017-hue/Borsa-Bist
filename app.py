@@ -2060,7 +2060,7 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v15.5 - SIKIŞMA RSI & CLV) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v16.4 - HACİMLİ SIKIŞMA ÖN ELEME UYUMU) ====================
     tablo_son = float(df.get("Close").iat[-1])
     if canli_fiyat is not None and abs(canli_fiyat - tablo_son) > 0.001:
         son_idx = df.index.max()
@@ -2163,6 +2163,11 @@ def hisse_analiz_et(
     ):
         erken_prim_astimi = False
 
+    herhangi_sikisma_on = bool(
+        ayarlar.get("sadece_sikisma", False)
+        or ayarlar.get("sadece_hacimli_sikisma", False)
+    )
+
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
         if bolunme_temettu_suphesi:
             return None, None
@@ -2186,14 +2191,14 @@ def hisse_analiz_et(
             if gun_zirve_uzaklik > 2.50:
                 return None, None
         else:
-            if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not ayarlar.get("sadece_sikisma", False):
+            if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not herhangi_sikisma_on:
                 if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.5:
                     return None, None
                 if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.35:
                     return None, None
             if vade == "Orta Vade" and getiri <= -3.5:
                 return None, None
-            if not ayarlar.get("sadece_sikisma", False) and hacim_x < ayarlar.get("min_hacim", 0.75):
+            if not herhangi_sikisma_on and hacim_x < ayarlar.get("min_hacim", 0.75):
                 return None, None
 
         etkin_h_on = max(bugun_h, ort_h20)
@@ -2206,11 +2211,11 @@ def hisse_analiz_et(
         on_rsi = float(hesapla_rsi(df.get("Close").tail(60), 14).iat[-1])
         min_r_on = min(ayarlar.get("min_rsi", 35), 28)
         max_r_on = (
-            88 if (momentum_avcisi or ayarlar.get("sadece_patlama", False) or ayarlar.get("sadece_sikisma", False))
+            88 if (momentum_avcisi or ayarlar.get("sadece_patlama", False) or herhangi_sikisma_on)
             else ayarlar.get("max_rsi", 75)
         )
         if vade != "Uzun Vade" and (np.isnan(on_rsi) or on_rsi < min_r_on or on_rsi > max_r_on):
-            return None, None    
+            return None, None
 # ==================== PARÇA 11 / 26 ====================
     st_carpan = 2.2 if vade == "Orta Vade" else 3.0
     st_cizgi, st_yon = hesapla_supertrend(
@@ -2650,7 +2655,7 @@ def hisse_analiz_et(
             return None, None
         if aktif_rsi > max_r:
             return None, None
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.3 - HACİMLİ SIKIŞMA FİLTRESİ) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v16.4 - 1.20x HACİMLİ SIKIŞMA) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2682,7 +2687,7 @@ def hisse_analiz_et(
             return None, None
 
         sikisma_hazirlik = bool(bugun_sikisma and sqz_mom_son >= 0 and not patlama_var)
-        if hacimli_sikisma_aktif and not (sikisma_hazirlik and hacim_x >= 1.40):
+        if hacimli_sikisma_aktif and not (sikisma_hazirlik and hacim_x >= 1.20):
             return None, None
         if sikisma_filtre_aktif and not sikisma_hazirlik:
             return None, None
@@ -4649,7 +4654,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v16.2 - HACİMLİ SIKIŞMA ÖNCELİKLİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v16.4 - HACİMLİ SIKIŞMA ÖN FİLTRE) ====================
     @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4695,7 +4700,7 @@ with sekme1:
             return 5.0
         if "SIKIŞTI" in metin:
             m_hacim = re.search(r"\((\d+(?:\.\d+)?)x\)", metin)
-            if m_hacim and float(m_hacim.group(1)) >= 1.40:
+            if m_hacim and float(m_hacim.group(1)) >= 1.20:
                 return 4.6
             return 3.8
         if "TEMKİNLİ" in metin:
@@ -4725,6 +4730,7 @@ with sekme1:
 
         elenmemis = []
         min_tl_esik = ayarlar_sozluk.get("min_tl_hacim", 0)
+        herhangi_sikisma_tv = bool(sadece_sikisma or sadece_hacimli_sikisma)
         for sembol in hisse_listesi:
             kod = sembol.replace(".IS", "")
             kayit = tv_map.get(kod)
@@ -4750,7 +4756,7 @@ with sekme1:
                 if momentum_avcisi:
                     if tv_getiri < 1.50 or tv_getiri > 8.20:
                         continue
-                elif not sadece_patlama and not sadece_sikisma:
+                elif not sadece_patlama and not herhangi_sikisma_tv:
                     if vade_secimi == "Günlük Al-Sat":
                         if tv_getiri < -0.50 or tv_getiri > (max_gunluk_getiri + 1.0):
                             continue
