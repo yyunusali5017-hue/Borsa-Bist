@@ -6061,78 +6061,7 @@ with sekme5:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v10.7 - YARIN AÇILIŞ UI EKLİ) ====================
-yarin_kayit_dosyasi = "yarin_acilis_gecmisi.csv"
-yarin_kolonlar = [
-    "Tahmin Tarihi",
-    "Hisse",
-    "Kapanış (₺)",
-    "Günlük (%)",
-    "Açılış Puanı",
-    "Pozitif Açılış Olasılığı (%)",
-    "Hacim Katı",
-    "Tahmin Sebepleri",
-    "Ertesi Gün Açılış (₺)",
-    "Açılış Farkı (%)",
-    "Sonuç"
-]
-
-if "yarin_gecmis_df" not in st.session_state:
-    try:
-        yg_okunan = pd.read_csv(yarin_kayit_dosyasi, dtype=str)
-        for kol in yarin_kolonlar:
-            if kol not in yg_okunan.columns:
-                yg_okunan[kol] = ""
-        st.session_state.yarin_gecmis_df = yg_okunan[yarin_kolonlar].copy()
-    except Exception:
-        st.session_state.yarin_gecmis_df = pd.DataFrame(columns=yarin_kolonlar)
-
-with sekme2:
-    st.subheader("🌅 Yarın Açılış Potansiyeli Taraması")
-    st.caption(
-        "Kapanış gücü, hacim artışı, para girişi ve KAP risk filtresine göre "
-        "ertesi seans pozitif açılış adaylarını sıralar."
-    )
-
-    ya1, ya2, ya3, ya4 = st.columns((1.2, 1.2, 1.3, 1.3))
-    with ya1:
-        yarin_bist100_sadece = st.checkbox(
-            "🏛️ Sadece BIST 100",
-            value=False,
-            key="yarin_bist100_chk"
-        )
-    with ya2:
-        yarin_min_tl = st.number_input(
-            "Min. Hacim (Milyon TL)",
-            min_value=0.0,
-            max_value=1000.0,
-            value=30.0,
-            step=10.0,
-            disabled=yarin_bist100_sadece,
-            key="yarin_min_tl_num"
-        )
-    with ya3:
-        yarin_aday_limit = st.slider(
-            "Gösterilecek Aday",
-            min_value=5,
-            max_value=25,
-            value=10,
-            step=1,
-            key="yarin_aday_limit_slider"
-        )
-    with ya4:
-        st.write("")
-        yarin_tara_btn = st.button(
-            "🌅 Yarın Açılış Taramasını Başlat",
-            use_container_width=True,
-            key="yarin_tara_btn"
-        )
-        yarin_dogrula_btn = st.button(
-            "📊 Bekleyen Açılışları Doğrula",
-            use_container_width=True,
-            key="yarin_dogrula_btn"
-        )
-
+# ==================== PARÇA 25 / 26 (GÜNCEL v10.7) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
