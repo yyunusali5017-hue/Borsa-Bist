@@ -804,7 +804,7 @@ def hesapla_aroon(yuksek, dusuk, periyot=25):
         pd.Series(up_arr, index=yuksek.index),
         pd.Series(down_arr, index=dusuk.index)
     )
-# ==================== PARÇA 5 / 26 (GÜNCEL v4.6) ====================
+# ==================== PARÇA 5 / 26 (GÜNCEL v16.7 - BIST SIKIŞMA HASSASİYETİ) ====================
 def hesapla_supertrend(
     yuksek, dusuk, kapanis, periyot=10, carpan=3.0
 ):
@@ -885,8 +885,8 @@ def hesapla_squeeze_pro(yuksek, dusuk, kapanis, periyot=20):
     bb_ust = sma + (2.0 * std)
 
     atr = hesapla_atr(yuksek, dusuk, kapanis, periyot)
-    kc_alt = sma - (1.5 * atr)
-    kc_ust = sma + (1.5 * atr)
+    kc_alt = sma - (1.75 * atr)
+    kc_ust = sma + (1.75 * atr)
 
     sikisma = (bb_alt > kc_alt) & (bb_ust < kc_ust)
     orta_hat = (
@@ -947,7 +947,7 @@ def hesapla_uyumsuzluk(kapanis, dusuk, yuksek, rsi_seri, mfi_seri, pencere=20):
             return "🔴 Negatif Uyumsuzluk"
     except Exception:
         pass
-    return "Yok"    
+    return "Yok"
 # ==================== PARÇA 6 / 26 (GÜNCEL v9.7 - İZ SÜREN STOP DÜZELTİLDİ) ====================
 def hesapla_psar(yuksek, dusuk, kapanis, adim=0.02, maks_adim=0.2):
     y_arr = yuksek.to_numpy()
