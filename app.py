@@ -2476,7 +2476,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v16.5 - SON 3G SIKIŞMA & PATLAMA UYUMU) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v20.1 - ZİRVE GEVŞEME KORUMALI PATLAMA) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2517,14 +2517,20 @@ def hisse_analiz_et(
     son_3_sikisma = bool(df.get("SIKISMA").tail(3).any())
     bugun_sikisma = bool(df.get("SIKISMA").iat[-1])
 
-    # Tuzak Korumalı Erken Patlama:
-    # Son 5 günde sıkışma + Hacim >= 1.25x + Para Girişi > 0.015 + Alıcılı Kapanış
+    zirve_gevseme_patlama = (
+        ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0
+        if en_yuksek_gun > 0 else 0.0
+    )
+
+    # Tuzak ve Üst Fitil Korumalı Erken Patlama:
+    # Gün içi zirvesinden %1.65'ten fazla geri çekilen hisseler "Onaylı Patlama" sayılmaz
     patlama_var = bool(
         son_5_sikisma
         and hacim_x >= 1.25
         and getiri >= 0.55
         and cmf_son > 0.015
-        and kapanis_konum_clv >= 0.60
+        and kapanis_konum_clv >= 0.65
+        and zirve_gevseme_patlama <= 1.65
         and (st_son_yon == 1 or psar_pozitif)
         and (kapanis >= acilis)
         and not gap_veya_tavan_riski
@@ -4443,19 +4449,19 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 (GÜNCEL v7.3) ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v20.0 - MOBİL TABLO TAŞMA ÖNLEYİCİ) ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width=34),
-        "Hisse": st.column_config.TextColumn("Hisse", width=62),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=315),
-        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=78),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=32),
+        "Hisse": st.column_config.TextColumn("Hisse", width=58),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=215),
+        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=72),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=78),
+        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=74),
         "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
         "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
         "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
-        "Kademeli Satış Planı": st.column_config.TextColumn("📋 Kademeli Satış Planı", width="large"),
+        "Kademeli Satış Planı": st.column_config.TextColumn("📋 Kademeli Satış Planı", width="medium"),
         "Kalite Endeksi": st.column_config.ProgressColumn("🏆 Kalite Endeksi", min_value=0, max_value=100, format="%d"),
         "Skor": st.column_config.ProgressColumn("Teknik/Temel Skor", min_value=0, max_value=100, format="%d"),
         "Güven Puanı": st.column_config.ProgressColumn("Güven Puanı", min_value=0, max_value=100, format="%d"),
@@ -4485,7 +4491,7 @@ def sutun_ayarlari_getir():
         "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
         "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="large"),
+        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 (1. YARI - GÜNCEL v14.1) ====================
