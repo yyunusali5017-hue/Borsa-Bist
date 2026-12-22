@@ -2476,7 +2476,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v20.8 - ERKEN & GERÇEK PATLAMA FİLTRESİ) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v21.1 - BASKILI PİYASA ESNEK ERKEN PATLAMA) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2523,23 +2523,30 @@ def hisse_analiz_et(
     )
 
     vwap_kontrol_patlama = seans_vwap_son if seans_vwap_son > 0 else vwap
+    baskili_piyasa_var = bool(endeks_degisim <= -0.80)
 
-    # Erken & Gerçek Patlama (v20.8):
-    # - Günlük prim %0.75 ile %3.85 arasında olmalı (geç kalmayı önler)
-    # - Son 5 günde %12'den fazla şişmemiş olmalı (yorgun tahtayı eler)
-    # - Zirveden %1.10'dan fazla gevşememiş ve CLV >= 0.75 olmalı (hayali yükselişi eler)
+    if baskili_piyasa_var:
+        min_patlama_hacim = max(1.10, float(ayarlar.get("min_hacim", 0.85)))
+        min_patlama_prim = 0.40
+        min_patlama_cmf = 0.005
+    else:
+        min_patlama_hacim = max(1.25, float(ayarlar.get("min_hacim", 0.85)))
+        min_patlama_prim = 0.55
+        min_patlama_cmf = 0.015
+
+    # Baskılı Piyasa Uyumlu Erken & Gerçek Patlama (v21.1):
     patlama_var = bool(
         son_5_sikisma
-        and hacim_x >= 1.45
-        and (0.75 <= getiri <= 3.85)
-        and (getiri_5g <= 12.0)
-        and cmf_son >= 0.035
-        and kapanis_konum_clv >= 0.75
-        and zirve_gevseme_patlama <= 1.10
+        and hacim_x >= min_patlama_hacim
+        and (min_patlama_prim <= getiri <= 4.20)
+        and (getiri_5g <= 14.0)
+        and cmf_son >= min_patlama_cmf
+        and kapanis_konum_clv >= 0.68
+        and zirve_gevseme_patlama <= 1.45
         and (st_son_yon == 1 or psar_pozitif)
         and (kapanis > acilis)
         and (kapanis > ema9)
-        and (kapanis > vwap_kontrol_patlama)
+        and (kapanis > vwap_kontrol_patlama * 0.998)
         and not gap_veya_tavan_riski
     )
 
@@ -2561,7 +2568,6 @@ def hisse_analiz_et(
         except Exception:
             return None
 
-    # 1. Öncelik: TradingView Türkiye BIST Bilanço Taraması (TMS 29 güncel)
     fk = _temel_sayi(tv.get('fk'))
     pddd = _temel_sayi(tv.get('pddd'))
     roe = _temel_sayi(tv.get('roe'))
@@ -2569,7 +2575,6 @@ def hisse_analiz_et(
     gelir_buyume = None
     nakit_akisi_pozitif = None
 
-    # 2. Öncelik: Tekil analizde İş Yatırım & borsapy ile eksik verileri tamamla
     if tekil_mod:
         detay_temel = detayli_temel_analiz_getir(temiz)
         if fk is None:
@@ -4673,7 +4678,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v20.9 - YÜZDE ARALIKLI ETİKETLER) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v21.0 - TAM UYUMLU YÜZDE ETİKETLERİ) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4805,11 +4810,11 @@ with sekme1:
                 key="tarama_min_tl_num"
             )
             sadece_patlama = st.checkbox(
-                "🚀 Sadece Onaylı Patlamalar (%0.75 - %3.85 | ≥1.45x)",
+                "🚀 Sadece Onaylı Patlamalar (%0.55 - %4.20 | ≥1.25x)",
                 value=False,
                 help=(
-                    "Yatay sıkışmayı %0.75 - %3.85 arası erken prim ve en az "
-                    "1.45x hacimle yukarı kıran hisseleri gösterir."
+                    "Yatay sıkışmayı %0.55 - %4.20 arası erken prim ve en az "
+                    "1.25x hacimle yukarı kıran hisseleri gösterir."
                 ),
                 key="tarama_patlama_chk"
             )
@@ -5087,7 +5092,7 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v20.8 - 1H SEANS VWAP PATLAMA TEYİDİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v21.1 - BASKILI PİYASA 1H TEYİDİ) ====================
             if sonuclar:
                 herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
@@ -5194,16 +5199,16 @@ with sekme1:
                     if sadece_patlama:
                         if "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
                             return None, None
-                        if canli_getiri < 0.75 or canli_getiri > 3.85:
+                        min_p_esik = 0.40 if xu_degisim <= -0.80 else 0.55
+                        if canli_getiri < min_p_esik or canli_getiri > 4.20:
                             return None, None
-                        # Gün içi hayali yükselişi önlemek için 1 saatlik Seans VWAP ve EMA9 onayı şart
                         _, _, onay_1s, var_1s, _, _, rsi_1s, _, svwap_1s = (
                             gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
                         )
-                        if var_1s and (not onay_1s or rsi_1s > 72.0):
+                        if var_1s and (not onay_1s or rsi_1s > 74.0):
                             return None, None
                         guncel_f_kontrol = float(satir_dict.get("Güncel Fiyat") or 0.0)
-                        if svwap_1s > 0 and guncel_f_kontrol < svwap_1s:
+                        if svwap_1s > 0 and guncel_f_kontrol < (svwap_1s * 0.998):
                             return None, None
 
                     if not piyasa_rontgeni and not herhangi_sikisma_tarama and not sadece_patlama:
@@ -5226,8 +5231,8 @@ with sekme1:
                             if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
                                 return None, None
 
-                    return satir_dict, islenmis_g_df                                    
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.8 - EKSİKSİZ SIKIŞMA & X SIRALAMA) ====================
+                    return satir_dict, islenmis_g_df                                 
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v21.1 - EN YAKIN ADAY YEDEK LİSTESİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5256,6 +5261,22 @@ with sekme1:
                         if "SIKIŞTI" in str(s.get("Karar / Sinyal", ""))
                         or "PATLAMA" in str(s.get("Karar / Sinyal", ""))
                     ]
+
+                yedek_yakin_modu = False
+                if not guncel_sonuclar and not df_on_eleme.empty:
+                    yedek_yakin_modu = True
+                    df_yedek = df_on_eleme.copy()
+                    df_yedek["_oncelik"] = df_yedek["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
+                    df_yedek = df_yedek[df_yedek["_oncelik"] >= 2.0].sort_values(
+                        by=["_oncelik", "Kalite Endeksi", "Skor"],
+                        ascending=[False, False, False]
+                    ).head(5).drop(columns=["_oncelik"])
+                    if not df_yedek.empty:
+                        guncel_sonuclar = df_yedek.to_dict("records")
+                        for y_item in guncel_sonuclar:
+                            y_item["Robot Özeti"] = (
+                                "⚠️ YAKIN ADAY (Tam Kriter Dışı): " + str(y_item.get("Robot Özeti", ""))
+                            )
 
                 if guncel_sonuclar:
                     df_sonuc = pd.DataFrame(guncel_sonuclar)
@@ -5344,11 +5365,18 @@ with sekme1:
                     st.session_state["tarama_son_toplam"] = gecerli_piyasa_sayac
                     st.session_state["tarama_son_vade"] = vade_secimi
                     toplu_veri.clear()
-                    durum_kutusu.update(
-                        label=f"✅ Tarama tamamlandı! ({dogrulama_suresi} sn)",
-                        state="complete",
-                        expanded=False
-                    )
+                    if yedek_yakin_modu:
+                        durum_kutusu.update(
+                            label=f"⚠️ Tam eşleşme çıkmadı; en yakın {len(df_sonuc)} aday listelendi ({dogrulama_suresi} sn)",
+                            state="complete",
+                            expanded=False
+                        )
+                    else:
+                        durum_kutusu.update(
+                            label=f"✅ Tarama tamamlandı! ({dogrulama_suresi} sn)",
+                            state="complete",
+                            expanded=False
+                        )
                     gc.collect()
                 else:
                     dogrulanmis_df_haritasi.clear()
