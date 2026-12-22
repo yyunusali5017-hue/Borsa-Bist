@@ -3395,7 +3395,7 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v19.7 - YUKARI / AŞAĞI PATLAMA YÖNÜ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v19.9 - CMF & RSI KORUMALI PATLAMA) ====================
     elif patlama_var:
         if getiri < 0 or cmf_son < 0 or kapanis < aktif_vwap:
             karar = f"🛑 AŞAĞI PATLAMA ({hacim_x:.1f}x) — SATILABİLİR"
@@ -3434,7 +3434,7 @@ def hisse_analiz_et(
                 f"Aşağı kırılım riskine karşı alım önerilmez; elinde varsa {stop_loss} ₺ "
                 f"stop seviyesini yakından izle.{temel_cumle}"
             )
-        elif yukari_baski_skoru >= 3:
+        elif yukari_baski_skoru >= 3 and cmf_son > 0.0 and rsi >= 45.0:
             if hacim_x >= 1.20:
                 karar = f"🔥 SIKIŞTI ({hacim_x:.1f}x) — YUKARI PATLAMA BEKLİYOR"
                 ozet = (
