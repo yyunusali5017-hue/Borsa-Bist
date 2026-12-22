@@ -5128,7 +5128,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df                                    
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v15.5 - PC & MOBİL AĞ DENGELİ DOĞRULAMA) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.3 - SIKIŞMA HACİM SIRALAMASI) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5175,6 +5175,21 @@ with sekme1:
                                 [df_al, df_bekle, df_sat], ignore_index=True
                             )
                             .drop_duplicates(subset=["Hisse"], keep="first")
+                            .drop(columns=["_oncelik"])
+                            .head(maks_aday_sayisi)
+                            .reset_index(drop=True)
+                        )
+                    elif herhangi_sikisma_tarama:
+                        df_sonuc = (
+                            df_sonuc.sort_values(
+                                by=[
+                                    "_oncelik",
+                                    "Hacim Oranı",
+                                    "Kalite Endeksi",
+                                    "Skor"
+                                ],
+                                ascending=[False, False, False, False]
+                            )
                             .drop(columns=["_oncelik"])
                             .head(maks_aday_sayisi)
                             .reset_index(drop=True)
@@ -5502,19 +5517,21 @@ with sekme3:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v18.4 - TEMİZ BAŞLIK) ====================
+ # ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v19.2 - SATILABİLİR POZİSYON UYUMU) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get("Robot Özeti")
                 sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
                 ust_mesaj = f"**{temiz_tek}** ({tek_vade}) — {ozet_txt}"
 
-                if (
+                satis_uyarisi_var = bool(
                     "AŞAĞI KIRILIM" in sinyal_durum
                     or "DESTEK KAYBI" in sinyal_durum
                     or "UYGUN DEĞİL" in sinyal_durum
                     or "SATILABİLİR" in sinyal_durum
                     or "SERT DÜŞÜŞ" in sinyal_durum
-                ):
+                )
+
+                if satis_uyarisi_var:
                     st.error(f"❌ {ust_mesaj}")
                 elif (
                     (
@@ -5547,6 +5564,21 @@ with sekme3:
                             f"teknik stop-loss ({t_stop:.2f} ₺) seviyesinin "
                             f"altında; zararı büyütmemek için pozisyonu "
                             f"kapatmayı veya azaltmayı değerlendirin."
+                        )
+                    elif satis_uyarisi_var:
+                        stop_mesafe = (
+                            ((g_fiyat - t_stop) / g_fiyat) * 100.0
+                            if g_fiyat > 0
+                            else 0.0
+                        )
+                        st.error(
+                            f"💼 **Kişisel Pozisyon Yorumu "
+                            f"({kisisel_maliyet:.2f} ₺ Maliyet | "
+                            f"%{kz_orani:+.2f}):** Ana stop (**{t_stop:.2f} ₺**, "
+                            f"uzaklık %{stop_mesafe:.1f}) henüz kırılmadı ancak "
+                            f"gün içi satış baskısı ve aşağı dönüş sinyali "
+                            f"nedeniyle riski büyütmemek için pozisyonu "
+                            f"kademeli azaltmayı değerlendirin."
                         )
                     elif kz_orani >= 5.0 and iz_st > kisisel_maliyet:
                         st.success(
@@ -5617,7 +5649,7 @@ with sekme3:
                             bilgi.get("Stop-Loss")
                         )
                         st.toast(ekle_msg)
-                        st.success(ekle_msg)            
+                        st.success(ekle_msg)    
 # ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.9 - PC & MOBİL TAM UYUM) ====================
                 m1, m2, m3, m4, m5, m6 = st.columns((1.1, 1.3, 0.85, 1.05, 0.95, 0.95))
                 with m1:
