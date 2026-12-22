@@ -3051,7 +3051,7 @@ def hisse_analiz_et(
         and not gunluk_ayrisma_yetersiz
         and not boga_tuzagi_riski
     )
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v15.7 - HEDEF & TEMEL NOTLAR) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v19.8 - EKSİK DEĞİŞKENLER EKLENDİ) ====================
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
         hizli_ort = max(ema5, ema9)
@@ -3176,6 +3176,24 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
+    sikisma_yon_asagi = bool(
+        (bugun_sikisma or son_3_sikisma)
+        and sqz_mom_son < 0
+        and cmf_son < 0
+        and kapanis < aktif_vwap
+    )
+    dipte_sikisma_var = bool(
+        (bugun_sikisma or son_3_sikisma)
+        and rsi < 46
+        and ("Pozitif Uyumsuzluk" in uyumsuzluk_durum or cmf_son > 0.01)
+    )
+    gunluk_trend_uygun = bool(
+        (kapanis > ema9)
+        and (kapanis > ema21)
+        and (kapanis > aktif_vwap)
+        and (st_son_yon == 1 or psar_pozitif)
+    )
+    hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
 # ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v19.1 - TUTARLI TUZAK & ZİRVE MESAJI) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
@@ -5115,7 +5133,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df                                    
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.4 - EKRAN X DEĞERİ SIRALAMALI) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.8 - EKSİKSİZ SIKIŞMA & X SIRALAMA) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5138,12 +5156,19 @@ with sekme1:
                         if _sinyal_oncelik_puani(s.get("Karar / Sinyal", "")) >= 3.5
                     ]
 
+                if herhangi_sikisma_tarama and not sadece_patlama:
+                    guncel_sonuclar = [
+                        s for s in guncel_sonuclar
+                        if "SIKIŞTI" in str(s.get("Karar / Sinyal", ""))
+                        or "PATLAMA" in str(s.get("Karar / Sinyal", ""))
+                    ]
+
                 if guncel_sonuclar:
                     df_sonuc = pd.DataFrame(guncel_sonuclar)
                     df_sonuc["_oncelik"] = df_sonuc["Karar / Sinyal"].apply(
                         _sinyal_oncelik_puani
                     )
-                    if piyasa_rontgeni and not sadece_al_bolgesi:
+                    if piyasa_rontgeni and not sadece_al_bolgesi and not herhangi_sikisma_tarama:
                         df_al = df_sonuc[df_sonuc["_oncelik"] >= 3.5].sort_values(
                             by=["_oncelik", "Kalite Endeksi"],
                             ascending=[False, False]
@@ -5167,6 +5192,9 @@ with sekme1:
                             .reset_index(drop=True)
                         )
                     elif herhangi_sikisma_tarama:
+                        df_sonuc["_sikisma_grup"] = df_sonuc["Karar / Sinyal"].apply(
+                            lambda m: 2 if "PATLAMA" in str(m) else 1
+                        )
                         df_sonuc["_sinyal_x"] = (
                             df_sonuc["Karar / Sinyal"]
                             .astype(str)
@@ -5177,14 +5205,14 @@ with sekme1:
                         df_sonuc = (
                             df_sonuc.sort_values(
                                 by=[
-                                    "_oncelik",
+                                    "_sikisma_grup",
                                     "_sinyal_x",
                                     "Kalite Endeksi",
                                     "Skor"
                                 ],
                                 ascending=[False, False, False, False]
                             )
-                            .drop(columns=["_oncelik", "_sinyal_x"])
+                            .drop(columns=["_oncelik", "_sikisma_grup", "_sinyal_x"])
                             .head(maks_aday_sayisi)
                             .reset_index(drop=True)
                         )
