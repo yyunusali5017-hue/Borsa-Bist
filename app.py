@@ -2476,7 +2476,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v20.1 - ZİRVE GEVŞEME KORUMALI PATLAMA) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v20.8 - ERKEN & GERÇEK PATLAMA FİLTRESİ) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2522,17 +2522,24 @@ def hisse_analiz_et(
         if en_yuksek_gun > 0 else 0.0
     )
 
-    # Tuzak ve Üst Fitil Korumalı Erken Patlama:
-    # Gün içi zirvesinden %1.65'ten fazla geri çekilen hisseler "Onaylı Patlama" sayılmaz
+    vwap_kontrol_patlama = seans_vwap_son if seans_vwap_son > 0 else vwap
+
+    # Erken & Gerçek Patlama (v20.8):
+    # - Günlük prim %0.75 ile %3.85 arasında olmalı (geç kalmayı önler)
+    # - Son 5 günde %12'den fazla şişmemiş olmalı (yorgun tahtayı eler)
+    # - Zirveden %1.10'dan fazla gevşememiş ve CLV >= 0.75 olmalı (hayali yükselişi eler)
     patlama_var = bool(
         son_5_sikisma
-        and hacim_x >= 1.25
-        and getiri >= 0.55
-        and cmf_son > 0.015
-        and kapanis_konum_clv >= 0.65
-        and zirve_gevseme_patlama <= 1.65
+        and hacim_x >= 1.45
+        and (0.75 <= getiri <= 3.85)
+        and (getiri_5g <= 12.0)
+        and cmf_son >= 0.035
+        and kapanis_konum_clv >= 0.75
+        and zirve_gevseme_patlama <= 1.10
         and (st_son_yon == 1 or psar_pozitif)
-        and (kapanis >= acilis)
+        and (kapanis > acilis)
+        and (kapanis > ema9)
+        and (kapanis > vwap_kontrol_patlama)
         and not gap_veya_tavan_riski
     )
 
@@ -2625,7 +2632,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v18.0 - AYRI HACİM & VADE HASSASİYETİ) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v20.8 - ERKEN PATLAMA RSI SINIRI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2691,10 +2698,13 @@ def hisse_analiz_et(
             return None, None
 
         min_r = ayarlar.get("min_rsi", 40)
-        max_r = (
-            85 if (momentum_avcisi or patlama_filtre_aktif or herhangi_sikisma_modu)
-            else ayarlar.get("max_rsi", 72)
-        )
+        if patlama_filtre_aktif:
+            max_r = min(ayarlar.get("max_rsi", 70), 72)
+        elif momentum_avcisi or herhangi_sikisma_modu:
+            max_r = 85
+        else:
+            max_r = ayarlar.get("max_rsi", 72)
+
         etkin_min_r = min(min_r, 32) if (erken_dip_donusu or herhangi_sikisma_modu) else min_r
         aktif_rsi = (
             haftalik_rsi
@@ -4663,7 +4673,7 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v17.5 - DİNAMİK X KUTUCUĞU) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - GÜNCEL v20.9 - YÜZDE ARALIKLI ETİKETLER) ====================
 with sekme1:
     with st.expander(
         "⚙️ Vade Seçimi ve Tarama Ayarları", expanded=True
@@ -4679,16 +4689,16 @@ with sekme1:
                 key="tarama_vade_sec"
             )
             momentum_avcisi = st.checkbox(
-                "⚡ Tavan / Momentum Avcısı (%2 - %7.8)",
+                "⚡ Tavan / Momentum Avcısı (%2.0 - %7.8 | ≥1.65x)",
                 value=False,
                 help=(
-                    "Hacmi >=1.65x artmış, %2 ile %7.8 arası ivmelenmiş "
+                    "Hacmi >=1.65x artmış, %2.00 ile %7.80 arası ivmelenmiş "
                     "ve günün zirvesine yapışık tavan adayı hisseleri yakalar."
                 ),
                 key="tarama_momentum_avcisi_chk"
             )
             piyasa_rontgeni = st.checkbox(
-                "📡 Piyasa Röntgeni (Tüm Yönler)",
+                "📡 Piyasa Röntgeni (Tüm Yönler: -%10 / +%10)",
                 value=False,
                 help=(
                     "İşaretlendiğinde aşağı kırılım başlayan ve beklemede "
@@ -4703,7 +4713,7 @@ with sekme1:
                 key="tarama_bist100_chk"
             )
             elit_secici_mod = st.checkbox(
-                "🎯 Elit Seçici Mod (Tuzak Eleme)",
+                "🎯 Elit Seçici Mod (Tuzak Eleme | R/Ö ≥1.15)",
                 value=True,
                 help=(
                     "Düşük risk/ödül oranına sahip, tuzak kırılımlı ve "
@@ -4712,7 +4722,7 @@ with sekme1:
                 key="tarama_elit_mod_chk"
             )
             trend_sarti = st.checkbox(
-                "📈 Yükseliş Trendi Şartı",
+                "📈 Yükseliş Trendi Şartı (EMA9 & VWAP Üstü)",
                 value=True,
                 help="Sadece yükseliş trendine girmiş hisseleri filtreler.",
                 key="tarama_trend_chk"
@@ -4742,7 +4752,7 @@ with sekme1:
                 step=0.2,
                 help=(
                     "Günlük Al-Sat modunda yukarı kırılımın henüz "
-                    "başındaki (%0.3-%3.6 civarı) hisseleri yakalar."
+                    "başındaki (%0.0 - %3.6 civarı) hisseleri yakalar."
                 ),
                 key="tarama_max_gunluk_slider"
             )
@@ -4765,7 +4775,7 @@ with sekme1:
                 key="tarama_max_fk_num"
             )
             sadece_yuksek_karne = st.checkbox(
-                "🏆 Geçmiş Başarısı Yüksek (≥50)",
+                "🏆 Geçmiş Başarısı Yüksek (≥50 Puan)",
                 value=False,
                 help=(
                     "Son 2 yıllık backtest başarısı ve güven puanı 50 ve "
@@ -4795,25 +4805,25 @@ with sekme1:
                 key="tarama_min_tl_num"
             )
             sadece_patlama = st.checkbox(
-                "🚀 Sadece Onaylı Patlamalar",
+                "🚀 Sadece Onaylı Patlamalar (%0.75 - %3.85 | ≥1.45x)",
                 value=False,
                 help=(
-                    "Yatay sıkışmayı yüksek hacimle yukarı kıran hisseleri "
-                    "gösterir."
+                    "Yatay sıkışmayı %0.75 - %3.85 arası erken prim ve en az "
+                    "1.45x hacimle yukarı kıran hisseleri gösterir."
                 ),
                 key="tarama_patlama_chk"
             )
             sadece_sikisma = st.checkbox(
-                "🔥 Sadece Sıkışma Adayları",
+                "🔥 Sadece Sıkışma Adayları (-%2.0 / +%3.6 | Hazırlık)",
                 value=False,
                 help=(
-                    "Patlama hazırlığındaki pozitif sıkışma hisselerini "
-                    "listeler."
+                    "Henüz patlamamış ama pozitif momentumla sıkışan "
+                    "hazırlık hisselerini listeler."
                 ),
                 key="tarama_sikisma_chk"
             )
             sadece_hacimli_sikisma = st.checkbox(
-                "⚡ Sadece Hacimli Sıkışmalar (Dinamik x)",
+                "⚡ Sadece Hacimli Sıkışmalar (-%2.0 / +%3.6 | ≥1.20x)",
                 value=False,
                 help=(
                     "Yatay sıkışmada olup hacmi en az 1.20x veya "
@@ -5077,7 +5087,7 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v17.1 - SIKIŞMA & PATLAMA DOĞRULAMA UYUMU) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v20.8 - 1H SEANS VWAP PATLAMA TEYİDİ) ====================
             if sonuclar:
                 herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
@@ -5180,8 +5190,21 @@ with sekme1:
                         and "PATLAMA" not in karar_guncel
                     ):
                         return None, None
-                    if sadece_patlama and "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
-                        return None, None
+
+                    if sadece_patlama:
+                        if "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
+                            return None, None
+                        if canli_getiri < 0.75 or canli_getiri > 3.85:
+                            return None, None
+                        # Gün içi hayali yükselişi önlemek için 1 saatlik Seans VWAP ve EMA9 onayı şart
+                        _, _, onay_1s, var_1s, _, _, rsi_1s, _, svwap_1s = (
+                            gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
+                        )
+                        if var_1s and (not onay_1s or rsi_1s > 72.0):
+                            return None, None
+                        guncel_f_kontrol = float(satir_dict.get("Güncel Fiyat") or 0.0)
+                        if svwap_1s > 0 and guncel_f_kontrol < svwap_1s:
+                            return None, None
 
                     if not piyasa_rontgeni and not herhangi_sikisma_tarama and not sadece_patlama:
                         olumsuz_etiketler = (
