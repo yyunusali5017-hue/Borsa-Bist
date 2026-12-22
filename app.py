@@ -4245,7 +4245,8 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.5 - TABLO TAM SIĞMA & KUTU KORUMALI) ====================
+
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.9 - TABLO METİN KESİLME DÜZELTİLDİ) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4326,9 +4327,17 @@ def tablo_sade_gorunum_al(df):
     df_sade = df[mevcut].copy()
     if "Karar / Sinyal" in df_sade.columns:
         df_sade["Karar / Sinyal"] = df_sade["Karar / Sinyal"].apply(_mobil_karar_kisalt)
+    if "Kademeli Satış Planı" in df_sade.columns:
+        df_sade["Kademeli Satış Planı"] = df_sade["Kademeli Satış Planı"].apply(
+            lambda x: pc_simge_duzelt(
+                str(x)
+                .replace("Satış/Çıkış Planı: Elinde varsa kademeli azalt | Yeni alım için ", "Elinde varsa azalt | Alım: ")
+                .replace(" üstünü bekle", " üstü")
+            ) if pd.notna(x) else ""
+        )
     if "Robot Özeti" in df_sade.columns:
         df_sade["Robot Özeti"] = df_sade["Robot Özeti"].apply(
-            lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
+            lambda x: pc_simge_duzelt(str(x).split(".")[0].strip() + ".") if pd.notna(x) and str(x).strip() else ""
         )
     return df_sade
 # ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v14.8) ====================
