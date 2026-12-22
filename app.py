@@ -1,207 +1,4 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v20.7 - NORMAL ARAYÜZ YAZI BOYUTU) ====================
-import streamlit as st
-import borsapy as bp
-import yfinance as yf
-import pandas as pd
-import numpy as np
-import requests
-from bs4 import BeautifulSoup
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-import pytz
-import time
-import io
-import re
-import gc
-import warnings
-
-try:
-    import plotly.graph_objects as go
-    from plotly.subplots import make_subplots
-    PLOTLY_AKTIF = True
-except Exception:
-    PLOTLY_AKTIF = False
-
-warnings.filterwarnings("ignore")
-
-st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v21.0",
-    layout="wide"
-)
-st.title("📈 Ünalın BIST Robotu Pro v21.0")
-st.markdown("""
-<style>
-html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
-    font-family: "Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", sans-serif !important;
-}
-.block-container {
-    max-width: 100% !important;
-    padding-left: 1.2rem !important;
-    padding-right: 1.2rem !important;
-}
-[data-testid="stAlert"], [data-testid="stAlert"] > div, [data-testid="stAlert"] p, [data-testid="stAlert"] div {
-    max-width: 100% !important;
-    white-space: normal !important;
-    word-break: break-word !important;
-    overflow-wrap: break-word !important;
-    overflow: visible !important;
-}
-[data-testid="stMetricValue"] {
-    font-size: 1.35rem !important;
-    white-space: normal !important;
-    overflow: visible !important;
-    text-overflow: unset !important;
-}
-/* Sağ alttaki Streamlit Cloud taç ve profil simgelerini gizler */
-div[data-testid="stStatusWidget"],
-div[class*="viewerBadge"],
-div[class*="StatusWidget"],
-a[href*="streamlit.io/cloud"] {
-    display: none !important;
-    visibility: hidden !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
-def pc_simge_duzelt(metin):
-    """Eski Windows bilgisayarlarda kutu ([X]) görünen yeni emojileri klasik simgelere çevirir."""
-    s = str(metin or "")
-    degisimler = {
-        "🟢": "●",
-        "🟡": "●",
-        "🟠": "●",
-        "🔴": "●",
-        "✅": "✔",
-        "🛡️": "🛡",
-        "🛑": "■",
-        "🚀": "▲",
-        "🔥": "▲",
-        "📥": "▼",
-        "📤": "▲",
-        "⏳": "⌛",
-        "💡": "*",
-        "✨": "*"
-    }
-    for eski, yeni in degisimler.items():
-        s = s.replace(eski, yeni)
-    return s
-
-def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
-    if yuzde > 0:
-        renk = "#00c853"
-        arka = "rgba(0, 200, 83, 0.16)"
-        isaret = f"▲ +%{yuzde:.2f}"
-    elif yuzde < 0:
-        renk = "#ff5252"
-        arka = "rgba(255, 82, 82, 0.16)"
-        isaret = f"▼ %{yuzde:.2f}"
-    else:
-        renk = "#718096"
-        arka = "rgba(113, 128, 150, 0.16)"
-        isaret = f"• %{yuzde:.2f}"
-
-    onceki_html = ""
-    if onceki is not None:
-        onceki_html = (
-            "<div style='color:var(--text-color);opacity:0.82;font-size:0.85rem;"
-            "margin-top:6px;'>Önceki Kapanış: "
-            f"<b>{onceki:.2f} ₺</b></div>"
-        )
-
-    st.markdown(f"""
-    <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
-            margin-bottom:4px;">{baslik}</div>
-        <div style="font-size:2.0rem;font-weight:700;
-            color:var(--text-color);line-height:1.15;">
-            {fiyat:.2f} ₺</div>
-        <div style="display:inline-block;
-            background-color:{arka};color:{renk};
-            padding:3px 10px;border-radius:14px;
-            font-size:0.9rem;font-weight:600;
-            margin-top:6px;">{isaret}</div>
-        {onceki_html}
-    </div>
-    """, unsafe_allow_html=True)
-
-def sinyal_karti_goster(baslik, sinyal_metin):
-    metin = pc_simge_duzelt(sinyal_metin or "-")
-    if ("ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin) and "SATILABİLİR" not in metin and "TEMKİNLİ" not in metin:
-        renk = "#00c853"
-        arka = "rgba(0, 200, 83, 0.15)"
-    elif "AŞAĞI KIRILIM" in metin or "STOP" in metin or "UYGUN DEĞİL" in metin or "SATILABİLİR" in metin or "KAR AL" in metin:
-        renk = "#ff5252"
-        arka = "rgba(255, 82, 82, 0.15)"
-    else:
-        renk = "#ef6c00"
-        arka = "rgba(255, 183, 77, 0.18)"
-
-    st.markdown(f"""
-    <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
-            margin-bottom:6px;">{baslik}</div>
-        <div style="background-color:{arka};border-left:4px solid {renk};
-            color:{renk};padding:8px 10px;border-radius:8px;
-            font-size:1.0rem;font-weight:700;line-height:1.3;
-            white-space:normal;word-break:break-word;">
-            {metin}
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
-    """Seçilen hisseyi mevcut fiyat, önerilen lot ve stop-loss ile portfoy_kayit.csv dosyasına ekler."""
-    kayit_dosyasi = "portfoy_kayit.csv"
-    temiz_kod = str(kod).strip().upper().replace(".IS", "")
-    lot_sayi = max(1, int(onerilen_lot or 1))
-    maliyet_val = round(float(fiyat or 0.0), 2)
-    hedef_val = round(float(hedef1 or 0.0), 2)
-    stop_val = round(float(stop_loss or 0.0), 2)
-
-    try:
-        mevcut_df = pd.read_csv(kayit_dosyasi, dtype=str)
-    except Exception:
-        mevcut_df = pd.DataFrame(
-            columns=["Hisse", "Lot", "Maliyet", "Hedef_Satis", "Ozel_Stop"]
-        )
-
-    mevcut_df["Hisse"] = (
-        mevcut_df["Hisse"].fillna("").astype(str).str.strip().str.upper().str.replace(".IS", "", regex=False)
-    )
-    mevcut_df = mevcut_df[~mevcut_df["Hisse"].isin(["", "NONE", "NAN"])].reset_index(drop=True)
-
-    if temiz_kod in mevcut_df["Hisse"].values:
-        idx = mevcut_df[mevcut_df["Hisse"] == temiz_kod].index[0]
-        eski_lot = int(float(mevcut_df.loc[idx, "Lot"] or 0))
-        eski_mal = float(mevcut_df.loc[idx, "Maliyet"] or 0.0)
-        yeni_top_lot = eski_lot + lot_sayi
-        yeni_ort_mal = (
-            ((eski_lot * eski_mal) + (lot_sayi * maliyet_val)) / yeni_top_lot
-            if yeni_top_lot > 0 else maliyet_val
-        )
-        mevcut_df.loc[idx, "Lot"] = str(yeni_top_lot)
-        mevcut_df.loc[idx, "Maliyet"] = f"{yeni_ort_mal:.2f}"
-        if hedef_val > 0:
-            mevcut_df.loc[idx, "Hedef_Satis"] = str(hedef_val)
-        if stop_val > 0:
-            mevcut_df.loc[idx, "Ozel_Stop"] = str(stop_val)
-        mesaj = f"✔ **{temiz_kod}** portföyde güncellendi! (Yeni Toplam: {yeni_top_lot} Lot | Ort. Maliyet: {yeni_ort_mal:.2f} ₺)"
-    else:
-        yeni_satir = pd.DataFrame([{
-            "Hisse": temiz_kod,
-            "Lot": str(lot_sayi),
-            "Maliyet": str(maliyet_val),
-            "Hedef_Satis": str(hedef_val),
-            "Ozel_Stop": str(stop_val)
-        }])
-        mevcut_df = pd.concat([mevcut_df, yeni_satir], ignore_index=True)
-        mesaj = f"✔ **{temiz_kod}** ({lot_sayi} Lot @ {maliyet_val:.2f} ₺ | Stop: {stop_val:.2f} ₺) portföye eklendi!"
-
-    mevcut_df.to_csv(kayit_dosyasi, index=False)
-    st.session_state.portfoy_df = mevcut_df
-    st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v18.0 - TEK HAVUZ RAM KORUMALI) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v20.8 - RAM KOTALI ÖNBELLEK) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -213,7 +10,16 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         islem.cancel()
         return varsayilan
 
-@st.cache_data(ttl=300, show_spinner=False)
+def _df_ram_kucult(df):
+    """Sayısal sütunları float32'ye çevirerek RAM tüketimini yarıya indirir."""
+    if df is None or df.empty:
+        return df
+    for col in ("Open", "High", "Low", "Close", "Volume"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
+    return df
+
+@st.cache_data(ttl=300, max_entries=12, show_spinner=False)
 def sembol_verisi_indir(temiz_kod, period="2y"):
     """Tekil analiz, kıyaslama ve portföy için hissenin geçmiş OHLCV mum verisini indirir."""
     kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
@@ -233,7 +39,7 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
                 df.columns = df.columns.get_level_values(0)
             df = df.dropna(subset=["Close", "High", "Low", "Open", "Volume"])
             if not df.empty:
-                return df
+                return _df_ram_kucult(df)
     except Exception:
         pass
 
@@ -244,7 +50,7 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
             d.columns = [str(c).title() for c in d.columns]
             gerekli = ["Close", "High", "Low", "Open", "Volume"]
             if all(col in d.columns for col in gerekli):
-                return d.dropna(subset=gerekli)
+                return _df_ram_kucult(d.dropna(subset=gerekli))
         return None
 
     return _zaman_asimli_calistir(_bp_gecmis, sure=4.0, varsayilan=None)
@@ -263,7 +69,217 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
         pass
     return None, None, 0.0
 
-@st.cache_data(ttl=5, show_spinner=False)
+@st.cache_data(ttl=5, max_entries=30, show_spinner=False)
+def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
+    """BIST hisseleri için anlık seans fiyatını çeker."""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache"
+    }
+
+    son_fiyat = None
+    onceki_fiyat = None
+    hacim_deger = None
+
+    if api_url and api_url.strip():
+        try:
+            url = api_url.strip().replace("{SEMBOL}", temiz_kod)
+            r = requests.get(url, headers=headers, timeout=2.5)
+            if r.status_code == 200:
+                veri = r.json()
+                if isinstance(veri, dict):
+                    for anahtar in ("son", "fiyat", "price", "last", "close", "c"):
+                        if veri.get(anahtar) is not None:
+                            val = float(str(veri[anahtar]).replace(",", "."))
+                            if val > 0:
+                                son_fiyat = val
+                                break
+                    for onc_k in ("onceki", "oncekiKapanis", "prev_close", "previousClose"):
+                        if veri.get(onc_k) is not None:
+                            oval = float(str(veri[onc_k]).replace(",", "."))
+                            if oval > 0:
+                                onceki_fiyat = oval
+                                break
+        except Exception:
+            pass
+
+    if son_fiyat is None or onceki_fiyat is None:
+        def _borsapy_canli_cek():
+            t = bp.Ticker(temiz_kod)
+            s_val, o_val, v_val = None, None, None
+
+            try:
+                d_1m = t.history(period="1d", interval="1m")
+                if d_1m is not None and not d_1m.empty:
+                    d_1m.columns = [str(c).title() for c in d_1m.columns]
+                    if "Close" in d_1m.columns:
+                        d_1m = d_1m.dropna(subset=["Close"])
+                        if not d_1m.empty:
+                            c_son = float(d_1m["Close"].iat[-1])
+                            if c_son > 0:
+                                s_val = c_son
+                        if "Volume" in d_1m.columns:
+                            v_top = float(d_1m["Volume"].sum())
+                            if v_top > 0:
+                                v_val = v_top
+            except Exception:
+                pass
+
+            fi = getattr(t, "fast_info", None)
+            if fi is not None:
+                if s_val is None:
+                    s_fi = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
+                    if s_fi and float(s_fi) > 0:
+                        s_val = float(s_fi)
+                o_fi = getattr(fi, "previous_close", None) or getattr(fi, "previousClose", None)
+                if o_fi and float(o_fi) > 0:
+                    o_val = float(o_fi)
+                if v_val is None:
+                    v_fi = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
+                    if v_fi and float(v_fi) > 0:
+                        v_val = float(v_fi)
+
+            if s_val is None or o_val is None:
+                inf = getattr(t, "info", None)
+                if isinstance(inf, dict):
+                    if s_val is None:
+                        s_inf = inf.get("currentPrice") or inf.get("regularMarketPrice") or inf.get("last")
+                        if s_inf and float(s_inf) > 0:
+                            s_val = float(s_inf)
+                    if o_val is None:
+                        o_inf = inf.get("previousClose") or inf.get("regularMarketPreviousClose")
+                        if o_inf and float(o_inf) > 0:
+                            o_val = float(o_inf)
+
+            return s_val, o_val, v_val
+
+        bp_son, bp_onc, bp_vol = _zaman_asimli_calistir(
+            _borsapy_canli_cek, sure=3.5, varsayilan=(None, None, None)
+        )
+        if son_fiyat is None and bp_son and bp_son > 0:
+            son_fiyat = bp_son
+        if onceki_fiyat is None and bp_onc and bp_onc > 0:
+            onceki_fiyat = bp_onc
+        if hacim_deger is None and bp_vol and bp_vol > 0:
+            hacim_deger = bp_vol
+
+    if son_fiyat is None or onceki_fiyat is None:
+        try:
+            bp_ana = "https://bigpara." + "hurriyet.com.tr"
+            bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
+            r = requests.get(
+                bp_url,
+                headers={**headers, "Referer": bp_ana + "/"},
+                timeout=2.5
+            )
+            if r.status_code == 200:
+                veri = r.json().get("data", {}).get("hisseYuzeysel", {})
+                if isinstance(veri, dict):
+                    for k in ("son", "sonfiyat", "kapanis", "alis"):
+                        if veri.get(k) is not None and float(veri[k]) > 0:
+                            if son_fiyat is None:
+                                son_fiyat = float(veri[k])
+                            break
+                    for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
+                        if veri.get(ok) is not None and float(veri[ok]) > 0:
+                            if onceki_fiyat is None:
+                                onceki_fiyat = float(veri[ok])
+                            break
+                    for hk in ("hacimlot", "hacim", "toplamhacim"):
+                        if veri.get(hk) is not None and float(veri[hk]) > 0:
+                            if hacim_deger is None:
+                                hacim_deger = float(veri[hk])
+                            break
+        except Exception:
+            pass
+
+    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if son_fiyat is None and tv_son and tv_son > 0:
+            son_fiyat = tv_son
+        if onceki_fiyat is None and tv_onc and tv_onc > 0:
+            onceki_fiyat = tv_onc
+        if hacim_deger is None and tv_vol and tv_vol > 0:
+            hacim_deger = tv_vol
+
+    return son_fiyat, onceki_fiyat, hacim_deger
+# ==================== PARÇA 2 / 26 (GÜNCEL v20.8 - RAM KOTALI ÖNBELLEK) ====================
+_GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
+
+def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
+    """Yeni thread oluşturmadan ortak havuz üzerinden zaman aşımı koruyucusu çalıştırır."""
+    islem = _GLOBAL_ZAMAN_ASIMI_HAVUZU.submit(fn)
+    try:
+        return islem.result(timeout=sure)
+    except Exception:
+        islem.cancel()
+        return varsayilan
+
+def _df_ram_kucult(df):
+    """Sayısal sütunları float32'ye çevirerek RAM tüketimini yarıya indirir."""
+    if df is None or df.empty:
+        return df
+    for col in ("Open", "High", "Low", "Close", "Volume"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
+    return df
+
+@st.cache_data(ttl=300, max_entries=12, show_spinner=False)
+def sembol_verisi_indir(temiz_kod, period="2y"):
+    """Tekil analiz, kıyaslama ve portföy için hissenin geçmiş OHLCV mum verisini indirir."""
+    kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
+    if not kod:
+        return None
+    yf_sembol = f"{kod}.IS"
+    try:
+        df = yf.download(
+            yf_sembol,
+            period=period,
+            auto_adjust=True,
+            progress=False,
+            timeout=6
+        )
+        if df is not None and not df.empty:
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
+            df = df.dropna(subset=["Close", "High", "Low", "Open", "Volume"])
+            if not df.empty:
+                return _df_ram_kucult(df)
+    except Exception:
+        pass
+
+    def _bp_gecmis():
+        t = bp.Ticker(kod)
+        d = t.history(period=period)
+        if d is not None and not d.empty:
+            d.columns = [str(c).title() for c in d.columns]
+            gerekli = ["Close", "High", "Low", "Open", "Volume"]
+            if all(col in d.columns for col in gerekli):
+                return _df_ram_kucult(d.dropna(subset=gerekli))
+        return None
+
+    return _zaman_asimli_calistir(_bp_gecmis, sure=4.0, varsayilan=None)
+
+def _tradingview_tekil_fiyat_cek(temiz_kod):
+    """TradingView BIST tablosundan yedek kapanış, önceki kapanış ve hacmi okur."""
+    try:
+        tv_map = _tradingview_bist_temel_cek()
+        kayit = tv_map.get(temiz_kod, {})
+        son = kayit.get("son_fiyat")
+        onceki = kayit.get("onceki_fiyat")
+        hacim = kayit.get("hacim") or 0.0
+        if son and son > 0 and onceki and onceki > 0:
+            return son, onceki, float(hacim)
+    except Exception:
+        pass
+    return None, None, 0.0
+
+@st.cache_data(ttl=5, max_entries=30, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     """BIST hisseleri için anlık seans fiyatını çeker."""
     headers = {
@@ -4861,8 +4877,8 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v16.4 - HACİMLİ SIKIŞMA ÖN FİLTRE) ====================
-    @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v20.8 - TEK ÖNBELLEK RAM KORUMALI) ====================
+    @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
@@ -5232,7 +5248,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df                                 
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v21.1 - EN YAKIN ADAY YEDEK LİSTESİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v20.8 - DÜŞÜK BELLEK GRAFİK KAYDI) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5347,17 +5363,19 @@ with sekme1:
                             .reset_index(drop=True)
                         )
 
+                    grafik_sutunlar = [
+                        "Open", "High", "Low", "Close", "Volume",
+                        "ST", "EMA21", "IZ_STOP", "PSAR", "SMA50", "SMA200"
+                    ]
                     secili_grafikler = {}
                     for _, g_satir in df_sonuc.head(grafik_sayisi).iterrows():
                         g_sembol = f"{g_satir.get('Hisse')}.IS"
-                        if g_sembol in dogrulanmis_df_haritasi:
-                            secili_grafikler[g_sembol] = (
-                                dogrulanmis_df_haritasi[g_sembol].tail(180).copy()
-                            )
-                        elif g_sembol in toplu_veri:
-                            secili_grafikler[g_sembol] = (
-                                toplu_veri[g_sembol].tail(180).copy()
-                            )
+                        kaynak_g = dogrulanmis_df_haritasi.get(g_sembol)
+                        if kaynak_g is None:
+                            kaynak_g = toplu_veri.get(g_sembol)
+                        if kaynak_g is not None:
+                            mevcut_kol = [c for c in grafik_sutunlar if c in kaynak_g.columns]
+                            secili_grafikler[g_sembol] = kaynak_g[mevcut_kol].tail(65).copy()
 
                     dogrulanmis_df_haritasi.clear()
                     st.session_state["tarama_son_df"] = df_sonuc
