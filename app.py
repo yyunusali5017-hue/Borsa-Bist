@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 26 ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v19.1) ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v19.0",
+    page_title="Ünalın BIST Robotu Pro v19.1",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v19.0")
+st.title("📈 Ünalın BIST Robotu Pro v19.1")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -58,6 +58,14 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="st
 [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th {
     padding-top: 6px !important;
     padding-bottom: 6px !important;
+}
+/* Sağ alttaki Streamlit Cloud taç ve profil simgelerini gizler */
+div[data-testid="stStatusWidget"],
+div[class*="viewerBadge"],
+div[class*="StatusWidget"],
+a[href*="streamlit.io/cloud"] {
+    display: none !important;
+    visibility: hidden !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -2943,7 +2951,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v17.6 - HASSAS PARA GİRİŞİ & ZİRVE FİLTRELİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v19.1 - ZİRVE GEVŞEME EŞİĞİ) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -2981,8 +2989,8 @@ def hisse_analiz_et(
         if en_yuksek_gun > 0 else 0.0
     )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 1.25 or kapanis_konum_clv < 0.55))
-        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 1.80 and getiri >= 3.0)
+        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 1.65 or kapanis_konum_clv < 0.48))
+        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.10 and getiri >= 3.0)
     )
 
     eski_zirve_60 = float(df["High"].iloc[-61:-1].max()) if len(df) >= 61 else fib_tepe
@@ -3170,7 +3178,7 @@ def hisse_analiz_et(
         para_cumle += " ✨ ERKEN TİYO: Sıkışma, mum yapısı ve para girişi bir sonraki seans için yükseliş potansiyeline işaret ediyor."
 
     hacim_yuksek_mi = bool(hacim_x >= 1.40)
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v18.3 - ZİRVE DÖNÜŞÜ & SATIŞ BASKISI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v19.1 - TUTARLI TUZAK & ZİRVE MESAJI) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
@@ -3302,10 +3310,11 @@ def hisse_analiz_et(
             f"elinde varsa {iz_suren_stop} ₺ stop ile tutabilirsin."
         )
     elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
+        kontrol_esik_fiyat = round(max(kontrol_esik_fiyat, eski_zirve_60 * 1.015), 2)
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
         ozet = (
             f"Fiyat eski zirve bölgesini deniyor ama hacim veya para girişi "
-            f"yetersiz, boğa tuzağı olabilir. {round(eski_zirve_60 * 1.02, 2)} ₺ "
+            f"yetersiz, boğa tuzağı olabilir. {kontrol_esik_fiyat} ₺ "
             f"üzerinde hacimli kalıcı olursa veya {al_alt}-{al_ust} ₺ desteğine "
             f"çekilirse tekrar kontrol et."
         )
@@ -3482,7 +3491,7 @@ def hisse_analiz_et(
             f"için erken, bekle. {kontrol_esik_fiyat} ₺ üzerine çıkınca "
             f"tekrar kontrol et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v17.5 - AŞAĞI KIRILIM ELEMELİ SIKIŞMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v19.1 - DİRENÇ ZORLANIYOR BEKLEME UYUMU) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3543,10 +3552,11 @@ def hisse_analiz_et(
     alim_uygun_degil_etiketleri = (
         "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI",
         "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
-        "HACİM ZAYIF", "DİRENÇ ZORLANIYOR"
+        "HACİM ZAYIF"
     )
     bekleme_etiketleri = (
-        "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI"
+        "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI",
+        "DİRENÇ ZORLANIYOR"
     )
 
     etkin_sikisma_lot_esik = max(1.20, float(ayarlar.get("min_hacim", 0.85)))
@@ -3586,6 +3596,7 @@ def hisse_analiz_et(
             "TEPKİ YÜKSELİŞİ" in karar
             or "YATAY SEYİR" in karar
             or "DİPTEN DÖNÜŞ" in karar
+            or "DİRENÇ ZORLANIYOR" in karar
         ):
             satis_plani_metin = (
                 f"⏳ Şu An Alım Yok — {kontrol_esik_fiyat} ₺ üzerine çıkmasını "
