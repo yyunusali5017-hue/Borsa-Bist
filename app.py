@@ -4235,7 +4235,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.3 - KESİLMEYEN TABLO ETİKETLERİ) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.4 - YÖN YUKARI ETİKETLİ) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4273,11 +4273,11 @@ def _mobil_karar_kisalt(metin):
         ("🔴 YARIN DİKKAT (Düşüş Riski) | 🟠 ", "🟠 DÜŞÜŞ: "),
         ("🟢 YARIN DİKKAT (Erken Tiyo) | ", "🟢 TİYO: "),
         ("🟢 ERKEN TİYO (Destekten İzle) | ", "🟢 İZLE: "),
-        (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", " (BEKLE)"),
-        (" — PATLAMA YÖNÜ NET DEĞİL", " YÖN BELİRSİZ"),
-        (" — YUKARI EĞİLİMLİ (HACİM BEKLENİYOR)", " HACİM BEKLİYOR"),
-        (" — YUKARI PATLAMA BEKLİYOR", " YUKARI ADAY"),
-        (" — AŞAĞI PATLAMA RİSKİ", " AŞAĞI RİSK"),
+        (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", " BEKLE"),
+        (" — PATLAMA YÖNÜ NET DEĞİL", " YÖNSÜZ"),
+        (" — YUKARI EĞİLİMLİ (HACİM BEKLENİYOR)", " HACİMSİZ"),
+        (" — YUKARI PATLAMA BEKLİYOR", " YÖN YUKARI"),
+        (" — AŞAĞI PATLAMA RİSKİ", ""),
         (" — YUKARI DÖNÜŞ ADAYI", " DÖNÜŞ ADAYI"),
         (" — ALINABİLİR", " AL"),
         (" — SATILABİLİR", " SAT"),
