@@ -5128,7 +5128,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df                                    
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.3 - SIKIŞMA HACİM SIRALAMASI) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v19.4 - EKRAN X DEĞERİ SIRALAMALI) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5180,17 +5180,24 @@ with sekme1:
                             .reset_index(drop=True)
                         )
                     elif herhangi_sikisma_tarama:
+                        df_sonuc["_sinyal_x"] = (
+                            df_sonuc["Karar / Sinyal"]
+                            .astype(str)
+                            .str.extract(r"\((\d+(?:\.\d+)?)x\)", expand=False)
+                            .astype(float)
+                            .fillna(0.0)
+                        )
                         df_sonuc = (
                             df_sonuc.sort_values(
                                 by=[
                                     "_oncelik",
-                                    "Hacim Oranı",
+                                    "_sinyal_x",
                                     "Kalite Endeksi",
                                     "Skor"
                                 ],
                                 ascending=[False, False, False, False]
                             )
-                            .drop(columns=["_oncelik"])
+                            .drop(columns=["_oncelik", "_sinyal_x"])
                             .head(maks_aday_sayisi)
                             .reset_index(drop=True)
                         )
