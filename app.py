@@ -1593,22 +1593,33 @@ def detayli_temel_analiz_getir(temiz_kod, hizli_mod=False):
     )
     sonuc["bilanco_eksik"] = dolu_sayisi < 1
     return sonuc
-# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v12.4 - HIZLI AÇILIŞ & TV BİLANÇO) ====================
+# ==================== PARÇA 8 / 26 (KISIM 2 - GÜNCEL v19.9 - FON / ETF DIŞLAMA FİLTRESİ) ====================
 KOD_DONUSUM_HARITASI = {
     "KOZAA": "TRMET",
     "KOZAL": "TRALT",
     "IPEKE": "TRENJ"
 }
 
+BIST_FON_VE_SERTIFIKA_YASAK = {
+    "BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL",
+    "QTEMZ", "GMSTR", "GLDTR", "USDTR", "ZGOLD", "ZPX30", "ZPBDL",
+    "ZPT10", "ZPLIB", "Z30KP", "Z30EA", "Z30KE", "ZRE20", "ZSR25",
+    "ZTM25", "ZTL30", "ZGOVD", "ZBANK", "ZSLVR", "DJIST", "FBIST",
+    "NFIST", "ISGLK", "IST30", "APX30", "APBDL", "OPT25", "ALTINS1"
+}
+
 @st.cache_data(ttl=60, show_spinner=False)
 def _tradingview_bist_temel_cek():
-    """BIST hisselerinin gerçek F/K, PD/DD, ROE, kapanış, hacim, sektör ve SMA20 verilerini tek istekte çeker."""
+    """BIST hisse senetlerinin gerçek F/K, PD/DD, ROE, kapanış ve hacim verilerini çeker (Fon/ETF hariç)."""
     sonuc_map = {}
     try:
         url = "https://scanner." + "tradingview.com" + "/turkey/scan"
 
         payload = {
-            "filter": [{"left": "exchange", "operation": "equal", "right": "BIST"}],
+            "filter": [
+                {"left": "exchange", "operation": "equal", "right": "BIST"},
+                {"left": "type", "operation": "equal", "right": "stock"}
+            ],
             "options": {"lang": "tr"},
             "markets": ["turkey"],
             "symbols": {"query": {"types": []}, "tickers": []},
@@ -1639,6 +1650,8 @@ def _tradingview_bist_temel_cek():
                 if len(d) >= 6 and d[0]:
                     kod = str(d[0]).strip().upper()
                     kod = KOD_DONUSUM_HARITASI.get(kod, kod)
+                    if kod in BIST_FON_VE_SERTIFIKA_YASAK or (len(kod) == 6 and kod.endswith("F")):
+                        continue
                     son_f = float(d[6]) if len(d) > 6 and d[6] is not None and float(d[6]) > 0 else None
                     deg_f = float(d[7]) if len(d) > 7 and d[7] is not None else None
                     onc_f = round(son_f / (1.0 + (deg_f / 100.0)), 4) if (son_f and deg_f is not None) else None
@@ -1660,12 +1673,12 @@ def _tradingview_bist_temel_cek():
     except Exception:
         pass
     return sonuc_map
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def liste_getir():
-    """Birden fazla kaynaktan güncel BIST sembollerini ve gerçek bilanço çarpanlarını birleştirir."""
+    """Birden fazla kaynaktan güncel BIST hisse senetlerini birleştirir (Borsa Yatırım Fonları hariç)."""
     temel_sozluk = _tradingview_bist_temel_cek()
     hisseler = set()
-    yasak = {"BIST", "XU100", "XBANK", "XUHIZ", "XUSIN", "XUTEK", "XUMAL"}
 
     def _kod_temizle(deger):
         kod = str(deger or "").strip().upper()
@@ -1675,13 +1688,13 @@ def liste_getir():
 
     def _kod_ekle(deger):
         kod = _kod_temizle(deger)
-        if 2 <= len(kod) <= 6 and kod not in yasak:
-            hisseler.add(f"{kod}.IS")
+        if 2 <= len(kod) <= 6 and kod not in BIST_FON_VE_SERTIFIKA_YASAK:
+            if not (len(kod) == 6 and kod.endswith("F")):
+                hisseler.add(f"{kod}.IS")
 
     for k in temel_sozluk.keys():
         _kod_ekle(k)
 
-    # TradingView listesi geldiyse ikinci ağır ağ isteğini (bp.screen_stocks) bekleme
     if len(temel_sozluk) < 400:
         try:
             df_scr = _zaman_asimli_calistir(bp.screen_stocks, sure=3.0, varsayilan=None)
@@ -1690,12 +1703,13 @@ def liste_getir():
                     ham_kod = s.get("symbol", s.get("Hisse", ""))
                     _kod_ekle(ham_kod)
                     temiz = _kod_temizle(ham_kod)
-                    if temiz and temiz not in yasak and temiz not in temel_sozluk:
-                        temel_sozluk[temiz] = {
-                            "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
-                            "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
-                            "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
-                        }
+                    if temiz and temiz not in BIST_FON_VE_SERTIFIKA_YASAK and temiz not in temel_sozluk:
+                        if not (len(temiz) == 6 and temiz.endswith("F")):
+                            temel_sozluk[temiz] = {
+                                "fk": s.get("pe") or s.get("fk") or s.get("F/K"),
+                                "pddd": s.get("pb") or s.get("pddd") or s.get("PD/DD"),
+                                "piyasa_degeri": s.get("market_cap") or s.get("piyasa_degeri")
+                            }
         except Exception:
             pass
 
