@@ -4235,7 +4235,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.4 - YÖN YUKARI ETİKETLİ) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.5 - TABLO TAM SIĞMA & KUTU KORUMALI) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4265,13 +4265,19 @@ def tablo_sutun_sirala(df):
     return df_kopya[mevcut + diger]
 
 def _mobil_karar_kisalt(metin):
-    s = str(metin or "")
+    s = pc_simge_duzelt(str(metin or ""))
     s = re.sub(r"\s*\([+-]?%\d+(?:\.\d+)?\)", "", s)
     kisaltmalar = (
+        ("● YARIN DİKKAT (Düşüş Riski) | ● ", "● DÜŞÜŞ: "),
+        ("● YARIN DİKKAT (Düşüş Riski) | ■ ", "■ DÜŞÜŞ: "),
+        ("● YARIN DİKKAT (Düşüş Riski) | ", "● DÜŞÜŞ: "),
         ("🔴 YARIN DİKKAT (Düşüş Riski) | 🔴 ", "🔴 DÜŞÜŞ: "),
         ("🔴 YARIN DİKKAT (Düşüş Riski) | 🛑 ", "🛑 DÜŞÜŞ: "),
         ("🔴 YARIN DİKKAT (Düşüş Riski) | 🟠 ", "🟠 DÜŞÜŞ: "),
+        ("🔴 YARIN DİKKAT (Düşüş Riski) | ", "🔴 DÜŞÜŞ: "),
+        ("● YARIN DİKKAT (Erken Tiyo) | ", "● TİYO: "),
         ("🟢 YARIN DİKKAT (Erken Tiyo) | ", "🟢 TİYO: "),
+        ("● ERKEN TİYO (Destekten İzle) | ", "● İZLE: "),
         ("🟢 ERKEN TİYO (Destekten İzle) | ", "🟢 İZLE: "),
         (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", " BEKLE"),
         (" — PATLAMA YÖNÜ NET DEĞİL", " YÖNSÜZ"),
@@ -4282,7 +4288,8 @@ def _mobil_karar_kisalt(metin):
         (" — ALINABİLİR", " AL"),
         (" — SATILABİLİR", " SAT"),
         (" — UYGUN DEĞİL", " UYGUN DEĞİL"),
-        (" — BEKLE", " BEKLE"),
+        (" — BEKLE", ""),
+        ("DİRENCE GELDİ", "DİRENÇTE"),
         ("GÜÇLÜ YÜKSELİŞ", "GÜÇLÜ PRİM"),
         ("ZİRVEDEN GEVŞEDİ", "ZİRVE GEVŞEDİ"),
         ("HACİMLİ AŞAĞI KIRILIM", "HACİMLİ KIRILIM"),
@@ -4474,12 +4481,12 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 (GÜNCEL v20.2 - TELEFON EKRANI TAM SIĞMA) ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v20.5 - KARAR SÜTUNU TAM SIĞMA) ====================
 def sutun_ayarlari_getir():
     return {
         "Sıra": st.column_config.NumberColumn("#", format="%d", width=26),
         "Hisse": st.column_config.TextColumn("Hisse", width=50),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=155),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=185),
         "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f₺", width=62),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
         "Günlük (%)": st.column_config.NumberColumn("%", format="%.1f%%", width=48),
