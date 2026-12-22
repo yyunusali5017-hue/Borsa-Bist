@@ -1955,7 +1955,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (KISIM A - GÜNCEL v15.8 - ANLIK FİYAT ÖNCELİKLİ) ====================
+# ==================== PARÇA 10 / 26 (KISIM A - GÜNCEL v19.6 - TARAMA & TEKİL HACİM EŞİTLEME) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2048,23 +2048,21 @@ def hisse_analiz_et(
     resmi_onceki = None
     canli_hacim = 0.0
 
-    # 1. Öncelik: Tekil ve doğrulama modlarında doğrudan anlık Türk kaynakları (Bigpara / borsapy / Özel API)
+    # 1. Öncelik: Tekil ve doğrulama modlarında anlık Türk kaynaklarından fiyat al
     if tekil_mod:
-        tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
+        tr_son, tr_onc, _ = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
             canli_fiyat = float(tr_son)
         if tr_onc and tr_onc > 0:
             resmi_onceki = float(tr_onc)
-        if tr_vol and tr_vol > 0:
-            canli_hacim = float(tr_vol)
 
-    # 2. Öncelik: Toplu ön eleme veya Türk kaynağı yanıt vermezse TradingView tablosu
+    # 2. Öncelik: TradingView tablosu (hem taramada hem tekilde aynı hacim birimini korur)
     if isinstance(tv, dict) and tv:
         if canli_fiyat is None and tv.get("son_fiyat") and float(tv["son_fiyat"]) > 0:
             canli_fiyat = float(tv["son_fiyat"])
         if resmi_onceki is None and tv.get("onceki_fiyat") and float(tv["onceki_fiyat"]) > 0:
             resmi_onceki = float(tv["onceki_fiyat"])
-        if canli_hacim <= 0 and tv.get("hacim") and float(tv["hacim"]) > 0:
+        if tv.get("hacim") and float(tv["hacim"]) > 0:
             canli_hacim = float(tv["hacim"])
 
     try:
