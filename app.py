@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v19.1) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v20.2 - MOBİL YAZI & SIĞDIRMA) ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -25,19 +25,20 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v19.1",
+    page_title="Ünalın BIST Robotu Pro v20.2",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v19.1")
+st.title("📈 Ünalın BIST Robotu Pro v20.2")
 st.markdown("""
 <style>
-html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
+html, body, [class*="css"], [data-testid="stAppViewContainer"] {
     font-family: "Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", sans-serif !important;
+    font-size: 13px !important;
 }
 .block-container {
     max-width: 100% !important;
-    padding-left: 1.5rem !important;
-    padding-right: 1.5rem !important;
+    padding-left: 0.7rem !important;
+    padding-right: 0.7rem !important;
 }
 [data-testid="stAlert"], [data-testid="stAlert"] > div, [data-testid="stAlert"] p, [data-testid="stAlert"] div {
     max-width: 100% !important;
@@ -45,19 +46,21 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="st
     word-break: break-word !important;
     overflow-wrap: break-word !important;
     overflow: visible !important;
+    font-size: 0.85rem !important;
+    line-height: 1.35 !important;
 }
 [data-testid="stMetricValue"] {
-    font-size: 1.35rem !important;
+    font-size: 1.25rem !important;
     white-space: normal !important;
     overflow: visible !important;
     text-overflow: unset !important;
 }
 [data-testid="stDataFrame"] * {
-    font-size: 11px !important;
+    font-size: 10px !important;
 }
 [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th {
-    padding-top: 6px !important;
-    padding-bottom: 6px !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
 }
 /* Sağ alttaki Streamlit Cloud taç ve profil simgelerini gizler */
 div[data-testid="stStatusWidget"],
@@ -110,23 +113,23 @@ def fiyat_karti_goster(baslik, fiyat, yuzde, onceki=None):
     onceki_html = ""
     if onceki is not None:
         onceki_html = (
-            "<div style='color:var(--text-color);opacity:0.82;font-size:0.85rem;"
-            "margin-top:6px;'>Önceki Kapanış: "
+            "<div style='color:var(--text-color);opacity:0.82;font-size:0.82rem;"
+            "margin-top:5px;'>Önceki Kapanış: "
             f"<b>{onceki:.2f} ₺</b></div>"
         )
 
     st.markdown(f"""
-    <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
-            margin-bottom:4px;">{baslik}</div>
-        <div style="font-size:2.0rem;font-weight:700;
+    <div style="padding: 4px 0;">
+        <div style="font-size:0.85rem;color:var(--text-color);opacity:0.75;
+            margin-bottom:3px;">{baslik}</div>
+        <div style="font-size:1.85rem;font-weight:700;
             color:var(--text-color);line-height:1.15;">
             {fiyat:.2f} ₺</div>
         <div style="display:inline-block;
             background-color:{arka};color:{renk};
-            padding:3px 10px;border-radius:14px;
-            font-size:0.9rem;font-weight:600;
-            margin-top:6px;">{isaret}</div>
+            padding:2px 9px;border-radius:14px;
+            font-size:0.85rem;font-weight:600;
+            margin-top:5px;">{isaret}</div>
         {onceki_html}
     </div>
     """, unsafe_allow_html=True)
@@ -144,12 +147,12 @@ def sinyal_karti_goster(baslik, sinyal_metin):
         arka = "rgba(255, 183, 77, 0.18)"
 
     st.markdown(f"""
-    <div style="padding: 6px 0;">
-        <div style="font-size:0.88rem;color:var(--text-color);opacity:0.75;
-            margin-bottom:6px;">{baslik}</div>
+    <div style="padding: 4px 0;">
+        <div style="font-size:0.85rem;color:var(--text-color);opacity:0.75;
+            margin-bottom:5px;">{baslik}</div>
         <div style="background-color:{arka};border-left:4px solid {renk};
-            color:{renk};padding:8px 10px;border-radius:8px;
-            font-size:1.0rem;font-weight:700;line-height:1.3;
+            color:{renk};padding:7px 9px;border-radius:8px;
+            font-size:0.95rem;font-weight:700;line-height:1.28;
             white-space:normal;word-break:break-word;">
             {metin}
         </div>
@@ -4242,7 +4245,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748")
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748")
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v14.8) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.2 - MOBİL ÖZET ETİKET KISALTMA) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4271,6 +4274,23 @@ def tablo_sutun_sirala(df):
     diger = [c for c in df_kopya.columns if c not in mevcut]
     return df_kopya[mevcut + diger]
 
+def _mobil_karar_kisalt(metin):
+    s = str(metin or "")
+    kisaltmalar = (
+        ("🔴 YARIN DİKKAT (Düşüş Riski) | ", "🔴 DÜŞÜŞ RİSKİ: "),
+        ("🟢 YARIN DİKKAT (Erken Tiyo) | ", "🟢 TİYO: "),
+        ("🟢 ERKEN TİYO (Destekten İzle) | ", "🟢 İZLE: "),
+        (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", " — BEKLE"),
+        (" — PATLAMA YÖNÜ NET DEĞİL", " — YÖN BELİRSİZ"),
+        (" — YUKARI EĞİLİMLİ (HACİM BEKLENİYOR)", " — HACİM BEKLİYOR"),
+        (" — YUKARI PATLAMA BEKLİYOR", " — YUKARI ADAY"),
+        (" — AŞAĞI PATLAMA RİSKİ", " — AŞAĞI RİSK"),
+        (" — YUKARI DÖNÜŞ ADAYI", " — DÖNÜŞ ADAYI"),
+    )
+    for uzun, kisa in kisaltmalar:
+        s = s.replace(uzun, kisa)
+    return s
+
 def tablo_sade_gorunum_al(df):
     """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve kısa yorum sütunlarını bırakır."""
     if df is None or df.empty:
@@ -4284,6 +4304,8 @@ def tablo_sade_gorunum_al(df):
     ]
     mevcut = [c for c in sade_liste if c in df.columns]
     df_sade = df[mevcut].copy()
+    if "Karar / Sinyal" in df_sade.columns:
+        df_sade["Karar / Sinyal"] = df_sade["Karar / Sinyal"].apply(_mobil_karar_kisalt)
     if "Robot Özeti" in df_sade.columns:
         df_sade["Robot Özeti"] = df_sade["Robot Özeti"].apply(
             lambda x: str(x).split(".")[0].strip() + "." if pd.notna(x) and str(x).strip() else ""
@@ -4449,15 +4471,15 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 (GÜNCEL v20.0 - MOBİL TABLO TAŞMA ÖNLEYİCİ) ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v20.2 - TELEFON EKRANI TAM SIĞMA) ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width=32),
-        "Hisse": st.column_config.TextColumn("Hisse", width=58),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=215),
-        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f ₺", width=72),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=26),
+        "Hisse": st.column_config.TextColumn("Hisse", width=50),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=155),
+        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f₺", width=62),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=74),
+        "Günlük (%)": st.column_config.NumberColumn("%", format="%.1f%%", width=48),
         "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
         "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
         "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
