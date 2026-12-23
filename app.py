@@ -5017,7 +5017,129 @@ with sekme1:
 
             elenmemis.append(sembol)
         return elenmemis if elenmemis else hisse_listesi
-# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v15.5 - PC & MOBİL DENGELİ TARAMA) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.0 - ERKEN KIRILIM ÖN ELEME UYUMLU) ====================
+    @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
+    def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
+        sonuc_sozluk = {}
+        liste = list(hisse_listesi_tuple)
+        for i in range(0, len(liste), 90):
+            paket = liste[i:i + 90]
+            try:
+                veri = yf.download(
+                    paket, period=periyot, group_by="ticker",
+                    auto_adjust=True, progress=False,
+                    threads=True, timeout=6
+                )
+                if veri is not None and not veri.empty:
+                    for s in paket:
+                        try:
+                            if len(paket) == 1:
+                                d = veri.copy()
+                            elif (
+                                isinstance(veri.columns, pd.MultiIndex)
+                                and s in veri.columns.get_level_values(0)
+                            ):
+                                d = veri[s].copy()
+                            else:
+                                d = None
+                            if d is not None:
+                                d = d.dropna(subset=["Close"])
+                                if not d.empty:
+                                    for c in ("Open", "High", "Low", "Close", "Volume"):
+                                        if c in d.columns:
+                                            d[c] = d[c].astype("float32")
+                                    sonuc_sozluk[s] = d
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+        return sonuc_sozluk
+
+    def _sinyal_oncelik_puani(sinyal_metin):
+        metin = str(sinyal_metin or "")
+        if "SATILABİLİR" in metin or "AŞAĞI KIRILIM" in metin or "UYGUN DEĞİL" in metin:
+            return 1.0
+        if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
+            return 5.0
+        if "SIKIŞTI" in metin:
+            m_hacim = re.search(r"\((\d+(?:\.\d+)?)x\)", metin)
+            if m_hacim and float(m_hacim.group(1)) >= 1.20:
+                return 4.6
+            return 3.8
+        if "TEMKİNLİ" in metin:
+            return 3.5
+        if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
+            return 3.0
+        return 2.0
+
+    def _erken_asama_adayi_mi(satir):
+        sp = str(satir.get("Sıkışma / Patlama", ""))
+        uyum = str(satir.get("Uyumsuzluk", ""))
+        mum = str(satir.get("Mum Formasyonu", ""))
+        sinyal = str(satir.get("Karar / Sinyal", ""))
+        return (
+            ("PATLAMA" in sp)
+            or ("SIKIŞTI" in sp)
+            or ("POZİTİF SIKIŞMA" in sp)
+            or ("Pozitif Uyumsuzluk" in uyum)
+            or (mum != "Standart")
+            or ("AŞAĞI KIRILIM" in sinyal)
+        )
+
+    def _tv_hizli_on_filtrele(hisse_listesi, tv_map):
+        """TradingView canlı verisiyle kriter dışı hisseleri geçmiş veri indirmeden baştan eler."""
+        if not tv_map or piyasa_rontgeni:
+            return hisse_listesi
+
+        elenmemis = []
+        min_tl_esik = ayarlar_sozluk.get("min_tl_hacim", 0)
+        herhangi_sikisma_tv = bool(sadece_sikisma or sadece_hacimli_sikisma)
+        for sembol in hisse_listesi:
+            kod = sembol.replace(".IS", "")
+            kayit = tv_map.get(kod)
+            if not kayit:
+                elenmemis.append(sembol)
+                continue
+
+            son_f = kayit.get("son_fiyat")
+            onc_f = kayit.get("onceki_fiyat")
+            hacim = kayit.get("hacim") or 0.0
+
+            if fk_aktif:
+                tv_fk = kayit.get("fk")
+                if tv_fk is None or float(tv_fk) <= 0 or float(tv_fk) > max_fk:
+                    continue
+
+            if not sadece_bist100 and min_tl_esik > 0 and son_f and hacim > 0:
+                if (float(son_f) * float(hacim)) < (min_tl_esik * 0.45):
+                    continue
+
+            if son_f and onc_f and float(onc_f) > 0:
+                tv_getiri = ((float(son_f) - float(onc_f)) / float(onc_f)) * 100.0
+                if momentum_avcisi:
+                    if tv_getiri < 1.00 or tv_getiri > 4.80:
+                        continue
+                elif not sadece_patlama and not herhangi_sikisma_tv:
+                    if vade_secimi == "Günlük Al-Sat":
+                        if tv_getiri < -0.50 or tv_getiri > (max_gunluk_getiri + 1.0):
+                            continue
+                    elif vade_secimi == "Orta Vade":
+                        if tv_getiri <= -3.50:
+                            continue
+
+            elenmemis.append(sembol)
+        return elenmemis if elenmemis else hisse_listesi
+            if tv_gecerli >= 200:
+                st.session_state["piyasa_genisligi_yuzde"] = round(
+                    (tv_ort_ustu / tv_gecerli) * 100.0, 1
+                )
+                st.session_state["piyasa_genisligi_detay"] = f"{tv_ort_ustu}/{tv_gecerli}"
+            elif gecerli_piyasa_sayac > 0:
+                st.session_state["piyasa_genisligi_yuzde"] = round(
+                    (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
+                )
+                st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
+# ==================== PARÇA 21 / 26 (KISIM A2 - GÜNCEL v22.0 - PC & MOBİL DENGELİ TARAMA) ====================
     if st.button(
         "🚀 Elit Piyasa Taramasını Başlat",
         use_container_width=True,
@@ -5135,120 +5257,8 @@ with sekme1:
                 st.session_state["piyasa_genisligi_yuzde"] = round(
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
-                st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.0 - ERKEN KIRILIM ÖN ELEME UYUMLU) ====================
-    @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
-    def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
-        sonuc_sozluk = {}
-        liste = list(hisse_listesi_tuple)
-        for i in range(0, len(liste), 90):
-            paket = liste[i:i + 90]
-            try:
-                veri = yf.download(
-                    paket, period=periyot, group_by="ticker",
-                    auto_adjust=True, progress=False,
-                    threads=True, timeout=6
-                )
-                if veri is not None and not veri.empty:
-                    for s in paket:
-                        try:
-                            if len(paket) == 1:
-                                d = veri.copy()
-                            elif (
-                                isinstance(veri.columns, pd.MultiIndex)
-                                and s in veri.columns.get_level_values(0)
-                            ):
-                                d = veri[s].copy()
-                            else:
-                                d = None
-                            if d is not None:
-                                d = d.dropna(subset=["Close"])
-                                if not d.empty:
-                                    for c in ("Open", "High", "Low", "Close", "Volume"):
-                                        if c in d.columns:
-                                            d[c] = d[c].astype("float32")
-                                    sonuc_sozluk[s] = d
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-        return sonuc_sozluk
-
-    def _sinyal_oncelik_puani(sinyal_metin):
-        metin = str(sinyal_metin or "")
-        if "SATILABİLİR" in metin or "AŞAĞI KIRILIM" in metin or "UYGUN DEĞİL" in metin:
-            return 1.0
-        if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
-            return 5.0
-        if "SIKIŞTI" in metin:
-            m_hacim = re.search(r"\((\d+(?:\.\d+)?)x\)", metin)
-            if m_hacim and float(m_hacim.group(1)) >= 1.20:
-                return 4.6
-            return 3.8
-        if "TEMKİNLİ" in metin:
-            return 3.5
-        if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
-            return 3.0
-        return 2.0
-
-    def _erken_asama_adayi_mi(satir):
-        sp = str(satir.get("Sıkışma / Patlama", ""))
-        uyum = str(satir.get("Uyumsuzluk", ""))
-        mum = str(satir.get("Mum Formasyonu", ""))
-        sinyal = str(satir.get("Karar / Sinyal", ""))
-        return (
-            ("PATLAMA" in sp)
-            or ("SIKIŞTI" in sp)
-            or ("POZİTİF SIKIŞMA" in sp)
-            or ("Pozitif Uyumsuzluk" in uyum)
-            or (mum != "Standart")
-            or ("AŞAĞI KIRILIM" in sinyal)
-        )
-
-    def _tv_hizli_on_filtrele(hisse_listesi, tv_map):
-        """TradingView canlı verisiyle kriter dışı hisseleri geçmiş veri indirmeden baştan eler."""
-        if not tv_map or piyasa_rontgeni:
-            return hisse_listesi
-
-        elenmemis = []
-        min_tl_esik = ayarlar_sozluk.get("min_tl_hacim", 0)
-        herhangi_sikisma_tv = bool(sadece_sikisma or sadece_hacimli_sikisma)
-        for sembol in hisse_listesi:
-            kod = sembol.replace(".IS", "")
-            kayit = tv_map.get(kod)
-            if not kayit:
-                elenmemis.append(sembol)
-                continue
-
-            son_f = kayit.get("son_fiyat")
-            onc_f = kayit.get("onceki_fiyat")
-            hacim = kayit.get("hacim") or 0.0
-
-            if fk_aktif:
-                tv_fk = kayit.get("fk")
-                if tv_fk is None or float(tv_fk) <= 0 or float(tv_fk) > max_fk:
-                    continue
-
-            if not sadece_bist100 and min_tl_esik > 0 and son_f and hacim > 0:
-                if (float(son_f) * float(hacim)) < (min_tl_esik * 0.45):
-                    continue
-
-            if son_f and onc_f and float(onc_f) > 0:
-                tv_getiri = ((float(son_f) - float(onc_f)) / float(onc_f)) * 100.0
-                if momentum_avcisi:
-                    if tv_getiri < 1.00 or tv_getiri > 4.80:
-                        continue
-                elif not sadece_patlama and not herhangi_sikisma_tv:
-                    if vade_secimi == "Günlük Al-Sat":
-                        if tv_getiri < -0.50 or tv_getiri > (max_gunluk_getiri + 1.0):
-                            continue
-                    elif vade_secimi == "Orta Vade":
-                        if tv_getiri <= -3.50:
-                            continue
-
-            elenmemis.append(sembol)
-        return elenmemis if elenmemis else hisse_listesi
- # ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v22.0 - GİRİNTİ KORUMALI) ====================
+                st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"                
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v22.0 - TAM HİZALI) ====================
             if sonuclar:
                 herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
@@ -5309,85 +5319,7 @@ with sekme1:
                     .head(on_eleme_limiti)
                     .drop(columns=["_oncelik", "_erken"], errors="ignore")
                     .reset_index(drop=True)
-                )
-
-                def _hizli_canli_fiyat_guncelle(satir_dict):
-                    kod_h = satir_dict["Hisse"]
-                    sembol_yenile = f"{kod_h}.IS"
-                    tr_son, _, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
-                    if tr_son and float(tr_son) > 0:
-                        canli_f = round(float(tr_son), 2)
-                    else:
-                        tv_kayit = temel_veriler.get(kod_h, {}) if isinstance(temel_veriler, dict) else {}
-                        tv_son = tv_kayit.get("son_fiyat")
-                        canli_f = round(float(tv_son), 2) if (tv_son and float(tv_son) > 0) else 0.0
-
-                    islenmis_g_df = None
-                    if sembol_yenile in toplu_veri:
-                        guncel_satir, g_df = hisse_analiz_et(
-                            sembol_yenile,
-                            toplu_veri[sembol_yenile],
-                            temel_veriler,
-                            filtre_uygula=False,
-                            ayarlar=ayarlar_sozluk,
-                            tekil_mod=True,
-                            manuel_fiyat=canli_f,
-                            endeks_degisim=xu_degisim,
-                            sektor_degisimleri=sektor_degisim_haritasi,
-                            api_url=harici_api_url
-                        )
-                        if guncel_satir is not None:
-                            satir_dict.update(guncel_satir)
-                            islenmis_g_df = g_df
-
-                    karar_guncel = str(satir_dict.get("Karar / Sinyal", ""))
-                    sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
-                    canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
-
-                    if herhangi_sikisma_tarama and (
-                        "SIKIŞTI" not in sp_guncel
-                        and "SIKIŞTI" not in karar_guncel
-                        and "PATLAMA" not in sp_guncel
-                        and "PATLAMA" not in karar_guncel
-                    ):
-                        return None, None
-
-                    if sadece_patlama:
-                        if "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
-                            return None, None
-                        min_p_esik = 0.40 if xu_degisim <= -0.80 else 0.55
-                        if canli_getiri < min_p_esik or canli_getiri > 4.20:
-                            return None, None
-                        _, _, onay_1s, var_1s, _, _, rsi_1s, _, svwap_1s = (
-                            gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
-                        )
-                        if var_1s and (not onay_1s or rsi_1s > 74.0):
-                            return None, None
-                        guncel_f_kontrol = float(satir_dict.get("Güncel Fiyat") or 0.0)
-                        if svwap_1s > 0 and guncel_f_kontrol < (svwap_1s * 0.998):
-                            return None, None
-
-                    if not piyasa_rontgeni and not herhangi_sikisma_tarama and not sadece_patlama:
-                        olumsuz_etiketler = (
-                            "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ",
-                            "ANA TREND AŞAĞI", "DESTEK KAYBI", "SATILABİLİR",
-                            "UYGUN DEĞİL", "ÇOK HIZLI YÜKSELDİ", "HACİM ZAYIF"
-                        )
-                        if any(etk in karar_guncel for etk in olumsuz_etiketler):
-                            return None, None
-
-                        if momentum_avcisi:
-                            if canli_getiri < 1.20 or canli_getiri > 4.50:
-                                return None, None
-                        else:
-                            if vade_secimi == "Günlük Al-Sat" and (
-                                canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
-                            ):
-                                return None, None
-                            if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
-                                return None, None
-
-                    return satir_dict, islenmis_g_df       
+                )       
 # ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.0 - TAM GİRİNTİLİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
