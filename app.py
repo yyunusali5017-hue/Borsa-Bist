@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.3 - GOOGLE FINANCE + MYNET + BİGPARA CANLI) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.4 - TAM URL GOOGLE FINANCE + MYNET + BİGPARA) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -315,7 +315,7 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://bigpara." + "hurriyet.com.tr"
+        bp_ana = "https://hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -4910,7 +4910,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.0 - ERKEN KIRILIM ÖN ELEME UYUMLU) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.4 - ÖNCELİK DENGELİ) ====================
     @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -4955,10 +4955,11 @@ with sekme1:
         if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
             return 5.0
         if "SIKIŞTI" in metin:
-            m_hacim = re.search(r"\((\d+(?:\.\d+)?)x\)", metin)
-            if m_hacim and float(m_hacim.group(1)) >= 1.20:
+            if "YÖNÜ NET DEĞİL" in metin:
+                return 2.2
+            if "YUKARI PATLAMA BEKLİYOR" in metin:
                 return 4.6
-            return 3.8
+            return 3.6
         if "TEMKİNLİ" in metin:
             return 3.5
         if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
