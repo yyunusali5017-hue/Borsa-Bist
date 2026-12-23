@@ -5388,7 +5388,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df       
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v20.8 - DÜŞÜK BELLEK GRAFİK KAYDI) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.0 - TAM GİRİNTİLİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
