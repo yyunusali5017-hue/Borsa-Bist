@@ -203,12 +203,11 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.2 - BİGPARA ANLIK FİYAT 1. ÖNCELİK) ====================
+    return mesaj 
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.3 - GOOGLE FINANCE + MYNET + BİGPARA CANLI) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
-    """Yeni thread oluşturmadan ortak havuz üzerinden zaman aşımı koruyucusu çalıştırır."""
     islem = _GLOBAL_ZAMAN_ASIMI_HAVUZU.submit(fn)
     try:
         return islem.result(timeout=sure)
@@ -217,7 +216,6 @@ def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
         return varsayilan
 
 def _df_ram_kucult(df):
-    """Sayısal sütunları float32'ye çevirerek RAM tüketimini yarıya indirir."""
     if df is None or df.empty:
         return df
     for col in ("Open", "High", "Low", "Close", "Volume"):
@@ -227,7 +225,6 @@ def _df_ram_kucult(df):
 
 @st.cache_data(ttl=180, max_entries=15, show_spinner=False)
 def sembol_verisi_indir(temiz_kod, period="2y"):
-    """BIST hisseleri için öncelikle yerel borsapy verisini, yedek olarak Yahoo Finance verisini indirir."""
     kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
     if not kod:
         return None
@@ -267,8 +264,43 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
         pass
     return df_bp
 
+def _google_finance_canli_cek(temiz_kod, headers):
+    """Streamlit Cloud (ABD IP) üzerinden bloklanmayan Google Finance BIST canlı fiyatını okur."""
+    try:
+        gf_url = f"https://google.com{temiz_kod}:IST"
+        r = requests.get(gf_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            html = r.text
+            m_fiyat = re.search(r'data-last-price="([0-9.]+)"', html)
+            m_onc = re.search(r'Previous close</div><div[^>]*>[^0-9]*([0-9.,]+)', html)
+            s_val = float(m_fiyat.group(1)) if m_fiyat else None
+            o_val = None
+            if m_onc:
+                o_str = m_onc.group(1).replace(",", "")
+                o_val = float(o_str)
+            if s_val and s_val > 0:
+                return s_val, o_val
+    except Exception:
+        pass
+    return None, None
+
+def _mynet_anlik_fiyat_cek(temiz_kod, headers):
+    """Mynet Finans üzerinden anlık BIST fiyatını okur."""
+    try:
+        mn_url = f"https://mynet.com{temiz_kod.lower()}/"
+        r = requests.get(mn_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            html = r.text
+            m_son = re.search(r'class="dynamic-price-[^"]*"[^>]*>([0-9.,]+)<', html)
+            if m_son:
+                val = float(m_son.group(1).replace(".", "").replace(",", "."))
+                if val > 0:
+                    return val
+    except Exception:
+        pass
+    return None
+
 def _tradingview_tekil_fiyat_cek(temiz_kod):
-    """TradingView BIST tablosundan fiyat, önceki kapanış ve hacmi okur."""
     try:
         tv_map = _tradingview_bist_temel_cek()
         kayit = tv_map.get(temiz_kod, {})
@@ -282,14 +314,13 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
     return None, None, 0.0
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
-    """Bigpara canlı yüzeysel veri servisinden anlık fiyat, önceki kapanış ve hacim çeker."""
     try:
         bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
             headers={**headers, "Referer": bp_ana + "/"},
-            timeout=2.5
+            timeout=2.0
         )
         if r.status_code == 200:
             veri = r.json().get("data", {}).get("hisseYuzeysel", {})
@@ -314,15 +345,15 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 @st.cache_data(ttl=5, max_entries=40, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """Gecikmesiz fiyat için Bigpara Canlı -> borsapy fast_info -> TradingView sırasını izler."""
+    """Yurt dışı sunucularda bile gecikmesiz fiyat için Google Finance -> Bigpara -> Mynet -> TradingView sırasını izler."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
         ),
-        "Accept": "application/json, text/plain, */*",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache"
+        "Accept": "text/html,application/json,text/plain,*/*",
+        "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8",
+        "Cache-Control": "no-cache"
     }
 
     son_fiyat = None
@@ -352,7 +383,15 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. Öncelik: Bigpara Canlı Yüzeysel Veri (TradingView'in 15 dk gecikmesine karşı anlık veri)
+    # 2. Öncelik: Google Finance Canlı BIST Kotasyonu (Cloud IP engeline takılmaz)
+    if son_fiyat is None:
+        gf_s, gf_o = _google_finance_canli_cek(temiz_kod, headers)
+        if gf_s and gf_s > 0:
+            son_fiyat = gf_s
+        if onceki_fiyat is None and gf_o and gf_o > 0:
+            onceki_fiyat = gf_o
+
+    # 3. Öncelik: Bigpara Canlı Yüzeysel Veri
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
         if son_fiyat is None and bp_s and bp_s > 0:
@@ -362,35 +401,13 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_v and bp_v > 0:
             hacim_deger = bp_v
 
-    # 3. Öncelik: borsapy fast_info
-    if son_fiyat is None or onceki_fiyat is None:
-        def _borsapy_canli_cek():
-            t = bp.Ticker(temiz_kod)
-            s_val, o_val, v_val = None, None, None
-            fi = getattr(t, "fast_info", None)
-            if fi is not None:
-                s_fi = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
-                if s_fi and float(s_fi) > 0:
-                    s_val = float(s_fi)
-                o_fi = getattr(fi, "previous_close", None) or getattr(fi, "previousClose", None)
-                if o_fi and float(o_fi) > 0:
-                    o_val = float(o_fi)
-                v_fi = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
-                if v_fi and float(v_fi) > 0:
-                    v_val = float(v_fi)
-            return s_val, o_val, v_val
+    # 4. Öncelik: Mynet Finans Canlı Sayfa
+    if son_fiyat is None:
+        mn_s = _mynet_anlik_fiyat_cek(temiz_kod, headers)
+        if mn_s and mn_s > 0:
+            son_fiyat = mn_s
 
-        bp_son, bp_onc, bp_vol = _zaman_asimli_calistir(
-            _borsapy_canli_cek, sure=2.5, varsayilan=(None, None, None)
-        )
-        if son_fiyat is None and bp_son and bp_son > 0:
-            son_fiyat = bp_son
-        if onceki_fiyat is None and bp_onc and bp_onc > 0:
-            onceki_fiyat = bp_onc
-        if hacim_deger is None and bp_vol and bp_vol > 0:
-            hacim_deger = bp_vol
-
-    # 4. Öncelik (Son Yedek): TradingView Anlık Tarama Tablosu
+    # 5. Öncelik (Yedek): TradingView Tablosu
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
         if son_fiyat is None and tv_son and tv_son > 0:
@@ -3548,7 +3565,7 @@ def hisse_analiz_et(
             f"acele etme. Hacim artışıyla birlikte {al_alt}-{al_ust} ₺ "
             f"bölgesini takip et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v19.7 - YUKARI/AŞAĞI PATLAMA LOT UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v22.3 - YÖNSÜZ SIKIŞMA EN BAŞTAN ELENİR) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3717,7 +3734,13 @@ def hisse_analiz_et(
 
     if filtre_uygula and not ayarlar.get("piyasa_rontgeni", False):
         if saf_sikisma_modu:
-            if "SATILABİLİR" in karar or "Düşüş Riski" in karar or "UYGUN DEĞİL" in karar or "AŞAĞI PATLAMA" in karar:
+            if (
+                "SATILABİLİR" in karar
+                or "Düşüş Riski" in karar
+                or "UYGUN DEĞİL" in karar
+                or "AŞAĞI PATLAMA" in karar
+                or "YÖNÜ NET DEĞİL" in karar
+            ):
                 return None, None
             if "SIKIŞTI" not in karar and "PATLAMA" not in karar and not patlama_var:
                 return None, None
