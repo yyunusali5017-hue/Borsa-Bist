@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.0 - BORSAPY + TRADINGVIEW TAM SENKRON) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.1 - TRADINGVIEW CANLI ÖNCELİKLİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -314,7 +314,7 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 @st.cache_data(ttl=5, max_entries=40, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """Aracı kurum ekranıyla tam uyumlu olması için Bigpara -> borsapy -> TradingView sırasıyla canlı fiyat çeker."""
+    """Aracı kurum ekranıyla tam uyumlu olması için TradingView -> Bigpara -> borsapy sırasıyla canlı fiyat çeker."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -352,17 +352,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. Öncelik: Bigpara Canlı Yüzeysel Veri (BIST ile en hızlı senkron kaynak)
-    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
-        bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
-        if son_fiyat is None and bp_s and bp_s > 0:
-            son_fiyat = bp_s
-        if onceki_fiyat is None and bp_o and bp_o > 0:
-            onceki_fiyat = bp_o
-        if hacim_deger is None and bp_v and bp_v > 0:
-            hacim_deger = bp_v
-
-    # 3. Öncelik: TradingView Anlık Tarama Tablosu
+    # 2. Öncelik: TradingView Anlık Tarama Tablosu (En hızlı canlı BIST verisi)
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
         if son_fiyat is None and tv_son and tv_son > 0:
@@ -371,6 +361,16 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
             onceki_fiyat = tv_onc
         if hacim_deger is None and tv_vol and tv_vol > 0:
             hacim_deger = tv_vol
+
+    # 3. Öncelik: Bigpara Canlı Yüzeysel Veri (Yedek)
+    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
+        bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
+        if son_fiyat is None and bp_s and bp_s > 0:
+            son_fiyat = bp_s
+        if onceki_fiyat is None and bp_o and bp_o > 0:
+            onceki_fiyat = bp_o
+        if hacim_deger is None and bp_v and bp_v > 0:
+            hacim_deger = bp_v
 
     # 4. Öncelik (Yedek): borsapy fast_info ve 1m mum verisi
     if son_fiyat is None or onceki_fiyat is None:
@@ -3757,7 +3757,7 @@ def hisse_analiz_et(
         if not sikisma_veya_patlama_aktif:
             if any(etiket in karar for etiket in olumsuz_etiketler):
                 return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v19.0 - 5 GRUPLU DENGELİ SKOR MOTORU) ====================
+# ==================== PARÇA 16 / 26 (GÜNCEL v22.1 - TUTARLI TEMKİNLİ YORUM & 5 GRUPLU SKOR) ====================
     # 1. GRUP: Trend ve Yön (Maks. 25 Puan — tekrarlayan trend indikatörleri dengelendi)
     trend_puani = 0
     if st_son_yon == 1:
@@ -3933,6 +3933,8 @@ def hisse_analiz_et(
     def _temkinli_metin_donustur(metin):
         return (
             str(metin)
+            .replace("gecikmesiz erken girişe uygun", "kademeli ve temkinli izlemeye uygun")
+            .replace("erken girişe uygun", "kademeli ve temkinli izlemeye uygun")
             .replace("alınabilir", "kademeli izlenebilir")
             .replace("alıma uygun", "kademeli izlemeye uygun")
         )
@@ -5269,7 +5271,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.0 - TAM GİRİNTİLİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.1 - YUKARI YÖNLÜ SIKIŞMA FİLTRESİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5295,8 +5297,13 @@ with sekme1:
                 if herhangi_sikisma_tarama and not sadece_patlama:
                     guncel_sonuclar = [
                         s for s in guncel_sonuclar
-                        if "SIKIŞTI" in str(s.get("Karar / Sinyal", ""))
-                        or "PATLAMA" in str(s.get("Karar / Sinyal", ""))
+                        if (
+                            "YUKARI PATLAMA BEKLİYOR" in str(s.get("Karar / Sinyal", ""))
+                            or "YUKARI EĞİLİMLİ" in str(s.get("Karar / Sinyal", ""))
+                            or "YUKARI DÖNÜŞ ADAYI" in str(s.get("Karar / Sinyal", ""))
+                            or "PATLAMA" in str(s.get("Karar / Sinyal", ""))
+                        )
+                        and "Düşüş Riski" not in str(s.get("Karar / Sinyal", ""))
                     ]
 
                 yedek_yakin_modu = False
@@ -6871,7 +6878,7 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v19.0 - PUAN DİLİMİ KALİBRASYONU) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v22.1 - BASKILI PİYASA UYUMLU) ====================
     if yarin_tara_btn:
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
@@ -6919,7 +6926,7 @@ with sekme2:
                 gc.collect()
 
             if y_adaylar:
-                # Puan dilimlerine (55-64, 65-74, 75+) göre gerçek geçmiş başarı kalibrasyonu
+                # Puan dilimlerine (50-64, 65-74, 75+) göre gerçek geçmiş başarı kalibrasyonu
                 df_gecmis_kal = st.session_state.get("yarin_gecmis_df", pd.DataFrame())
                 dilim_gercek_oranlar = {}
                 if not df_gecmis_kal.empty and "Sonuç" in df_gecmis_kal.columns and "Açılış Puanı" in df_gecmis_kal.columns:
@@ -6976,7 +6983,7 @@ with sekme2:
 
                     nihai_p = int(np.clip(p_mevcut, 0, 100))
                     aday_item["Açılış Puanı"] = nihai_p
-                    if nihai_p < 58:
+                    if nihai_p < 52:
                         return None
 
                     ham_olasilik = 46.0 + (nihai_p * 0.37)
