@@ -5190,7 +5190,85 @@ with sekme1:
                     .head(on_eleme_limiti)
                     .drop(columns=["_oncelik", "_erken"], errors="ignore")
                     .reset_index(drop=True)
-                )       
+                )
+
+                def _hizli_canli_fiyat_guncelle(satir_dict):
+                    kod_h = satir_dict["Hisse"]
+                    sembol_yenile = f"{kod_h}.IS"
+                    tr_son, _, _ = turk_kaynak_fiyat_getir(kod_h, harici_api_url)
+                    if tr_son and float(tr_son) > 0:
+                        canli_f = round(float(tr_son), 2)
+                    else:
+                        tv_kayit = temel_veriler.get(kod_h, {}) if isinstance(temel_veriler, dict) else {}
+                        tv_son = tv_kayit.get("son_fiyat")
+                        canli_f = round(float(tv_son), 2) if (tv_son and float(tv_son) > 0) else 0.0
+
+                    islenmis_g_df = None
+                    if sembol_yenile in toplu_veri:
+                        guncel_satir, g_df = hisse_analiz_et(
+                            sembol_yenile,
+                            toplu_veri[sembol_yenile],
+                            temel_veriler,
+                            filtre_uygula=False,
+                            ayarlar=ayarlar_sozluk,
+                            tekil_mod=True,
+                            manuel_fiyat=canli_f,
+                            endeks_degisim=xu_degisim,
+                            sektor_degisimleri=sektor_degisim_haritasi,
+                            api_url=harici_api_url
+                        )
+                        if guncel_satir is not None:
+                            satir_dict.update(guncel_satir)
+                            islenmis_g_df = g_df
+
+                    karar_guncel = str(satir_dict.get("Karar / Sinyal", ""))
+                    sp_guncel = str(satir_dict.get("Sıkışma / Patlama", ""))
+                    canli_getiri = float(satir_dict.get("Günlük (%)", 0.0))
+
+                    if herhangi_sikisma_tarama and (
+                        "SIKIŞTI" not in sp_guncel
+                        and "SIKIŞTI" not in karar_guncel
+                        and "PATLAMA" not in sp_guncel
+                        and "PATLAMA" not in karar_guncel
+                    ):
+                        return None, None
+
+                    if sadece_patlama:
+                        if "PATLAMA" not in sp_guncel and "PATLAMA" not in karar_guncel:
+                            return None, None
+                        min_p_esik = 0.40 if xu_degisim <= -0.80 else 0.55
+                        if canli_getiri < min_p_esik or canli_getiri > 4.20:
+                            return None, None
+                        _, _, onay_1s, var_1s, _, _, rsi_1s, _, svwap_1s = (
+                            gun_ici_coklu_onay_kontrol_et(kod_h, sadece_1h=True)
+                        )
+                        if var_1s and (not onay_1s or rsi_1s > 74.0):
+                            return None, None
+                        guncel_f_kontrol = float(satir_dict.get("Güncel Fiyat") or 0.0)
+                        if svwap_1s > 0 and guncel_f_kontrol < (svwap_1s * 0.998):
+                            return None, None
+
+                    if not piyasa_rontgeni and not herhangi_sikisma_tarama and not sadece_patlama:
+                        olumsuz_etiketler = (
+                            "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ",
+                            "ANA TREND AŞAĞI", "DESTEK KAYBI", "SATILABİLİR",
+                            "UYGUN DEĞİL", "ÇOK HIZLI YÜKSELDİ", "HACİM ZAYIF"
+                        )
+                        if any(etk in karar_guncel for etk in olumsuz_etiketler):
+                            return None, None
+
+                        if momentum_avcisi:
+                            if canli_getiri < 1.20 or canli_getiri > 4.50:
+                                return None, None
+                        else:
+                            if vade_secimi == "Günlük Al-Sat" and (
+                                canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
+                            ):
+                                return None, None
+                            if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
+                                return None, None
+
+                    return satir_dict, islenmis_g_df
 # ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.0 - TAM GİRİNTİLİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
