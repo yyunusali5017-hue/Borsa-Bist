@@ -4308,8 +4308,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
     return fig
-
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v20.9 - TABLO METİN KESİLME DÜZELTİLDİ) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v22.5 - KESİLMEYEN MOBİL ETİKETLER) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4353,7 +4352,7 @@ def _mobil_karar_kisalt(metin):
         ("🟢 YARIN DİKKAT (Erken Tiyo) | ", "🟢 TİYO: "),
         ("● ERKEN TİYO (Destekten İzle) | ", "● İZLE: "),
         ("🟢 ERKEN TİYO (Destekten İzle) | ", "🟢 İZLE: "),
-        (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", " BEKLE"),
+        (" — YENİ ALIM BEKLE (ELİNDE VARSA TUT)", ""),
         (" — PATLAMA YÖNÜ NET DEĞİL", " YÖNSÜZ"),
         (" — YUKARI EĞİLİMLİ (HACİM BEKLENİYOR)", " HACİMSİZ"),
         (" — YUKARI PATLAMA BEKLİYOR", " YÖN YUKARI"),
@@ -4364,12 +4363,15 @@ def _mobil_karar_kisalt(metin):
         (" — UYGUN DEĞİL", " UYGUN DEĞİL"),
         (" — BEKLE", ""),
         ("DİRENCE GELDİ", "DİRENÇTE"),
-        ("GÜÇLÜ YÜKSELİŞ", "GÜÇLÜ PRİM"),
+        ("GÜÇLÜ YÜKSELİŞ", "GÜÇLÜ PRİM (TUT)"),
         ("ZİRVEDEN GEVŞEDİ", "ZİRVE GEVŞEDİ"),
+        ("ZİRVEDEN SERT DÖNÜŞ", "ZİRVEDEN DÖNDÜ"),
+        ("HACİMLİ SERT DÜŞÜŞ", "SERT DÜŞÜŞ"),
         ("HACİMLİ AŞAĞI KIRILIM", "HACİMLİ KIRILIM"),
         ("AŞAĞI KIRILIM", "KIRILIM"),
         ("YÜKSELİŞ TRENDİ", "TREND AL"),
         ("HACİMLİ YÜKSELİŞ", "HACİMLİ AL"),
+        ("DİRENÇ ZORLANIYOR / TUZAK RİSKİ", "TUZAK RİSKİ"),
     )
     for uzun, kisa in kisaltmalar:
         s = s.replace(uzun, kisa)
@@ -4563,12 +4565,12 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 (GÜNCEL v20.5 - KARAR SÜTUNU TAM SIĞMA) ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v22.5 - KARAR SÜTUNU TAM SIĞMA) ====================
 def sutun_ayarlari_getir():
     return {
         "Sıra": st.column_config.NumberColumn("#", format="%d", width=26),
         "Hisse": st.column_config.TextColumn("Hisse", width=50),
-        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=185),
+        "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=215),
         "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f₺", width=62),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
         "Günlük (%)": st.column_config.NumberColumn("%", format="%.1f%%", width=48),
