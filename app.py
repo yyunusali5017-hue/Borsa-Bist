@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.4 - TAM URL GOOGLE FINANCE + MYNET + BİGPARA) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v21.5 - BİGPARA ÖNCELİKLİ & TAM VERİ ÇÖZÜCÜ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -264,58 +264,28 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
         pass
     return df_bp
 
-def _google_finance_canli_cek(temiz_kod, headers):
-    """Streamlit Cloud (ABD IP) üzerinden bloklanmayan Google Finance BIST canlı fiyatını okur."""
+def _tr_sayi_coz(metin):
     try:
-        gf_url = f"https://google.com{temiz_kod}:IST"
-        r = requests.get(gf_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            html = r.text
-            m_fiyat = re.search(r'data-last-price="([0-9.]+)"', html)
-            m_onc = re.search(r'Previous close</div><div[^>]*>[^0-9]*([0-9.,]+)', html)
-            s_val = float(m_fiyat.group(1)) if m_fiyat else None
-            o_val = None
-            if m_onc:
-                o_str = m_onc.group(1).replace(",", "")
-                o_val = float(o_str)
-            if s_val and s_val > 0:
-                return s_val, o_val
+        if metin is None:
+            return None
+        s = str(metin).strip().replace("%", "").replace("₺", "").strip()
+        if not s:
+            return None
+        if "," in s and "." in s:
+            if s.rfind(",") > s.rfind("."):
+                s = s.replace(".", "").replace(",", ".")
+            else:
+                s = s.replace(",", "")
+        elif "," in s:
+            s = s.replace(",", ".")
+        val = float(s)
+        return val if np.isfinite(val) and val > 0 else None
     except Exception:
-        pass
-    return None, None
-
-def _mynet_anlik_fiyat_cek(temiz_kod, headers):
-    """Mynet Finans üzerinden anlık BIST fiyatını okur."""
-    try:
-        mn_url = f"https://mynet.com{temiz_kod.lower()}/"
-        r = requests.get(mn_url, headers=headers, timeout=2.5)
-        if r.status_code == 200:
-            html = r.text
-            m_son = re.search(r'class="dynamic-price-[^"]*"[^>]*>([0-9.,]+)<', html)
-            if m_son:
-                val = float(m_son.group(1).replace(".", "").replace(",", "."))
-                if val > 0:
-                    return val
-    except Exception:
-        pass
-    return None
-
-def _tradingview_tekil_fiyat_cek(temiz_kod):
-    try:
-        tv_map = _tradingview_bist_temel_cek()
-        kayit = tv_map.get(temiz_kod, {})
-        son = kayit.get("son_fiyat")
-        onceki = kayit.get("onceki_fiyat")
-        hacim = kayit.get("hacim") or 0.0
-        if son and son > 0:
-            return son, onceki, float(hacim)
-    except Exception:
-        pass
-    return None, None, 0.0
+        return None
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://hurriyet.com.tr"
+        bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -326,26 +296,73 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
             veri = r.json().get("data", {}).get("hisseYuzeysel", {})
             if isinstance(veri, dict):
                 s_val, o_val, v_val = None, None, None
-                for k in ("son", "sonfiyat", "alis", "satis", "kapanis"):
-                    if veri.get(k) is not None and float(veri[k]) > 0:
-                        s_val = float(veri[k])
+                for k in ("son", "sonfiyat", "kapanis", "alis", "satis"):
+                    aday = _tr_sayi_coz(veri.get(k))
+                    if aday:
+                        s_val = aday
                         break
-                for ok in ("oncekiKapanis", "dunkukapanis", "onceki"):
-                    if veri.get(ok) is not None and float(veri[ok]) > 0:
-                        o_val = float(veri[ok])
+                for ok in ("oncekiKapanis", "dunkukapanis", "onceki", "acilis"):
+                    aday_o = _tr_sayi_coz(veri.get(ok))
+                    if aday_o:
+                        o_val = aday_o
                         break
                 for hk in ("hacimlot", "hacim", "toplamhacim"):
-                    if veri.get(hk) is not None and float(veri[hk]) > 0:
-                        v_val = float(veri[hk])
+                    aday_v = _tr_sayi_coz(veri.get(hk))
+                    if aday_v:
+                        v_val = aday_v
                         break
                 return s_val, o_val, v_val
     except Exception:
         pass
     return None, None, None
 
+def _google_finance_canli_cek(temiz_kod, headers):
+    try:
+        gf_url = "https://www." + "https://google.com" + f"{temiz_kod}:IST"
+        r = requests.get(gf_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            html = r.text
+            m_fiyat = re.search(r'data-last-price="([0-9.]+)"', html)
+            m_onc = re.search(r'Previous close</div><div[^>]*>[^0-9]*([0-9.,]+)', html)
+            s_val = _tr_sayi_coz(m_fiyat.group(1)) if m_fiyat else None
+            o_val = _tr_sayi_coz(m_onc.group(1)) if m_onc else None
+            if s_val:
+                return s_val, o_val
+    except Exception:
+        pass
+    return None, None
+
+def _mynet_anlik_fiyat_cek(temiz_kod, headers):
+    try:
+        mn_url = "https://finans." + "https://mynet.com" + f"{temiz_kod.lower()}/"
+        r = requests.get(mn_url, headers=headers, timeout=2.5)
+        if r.status_code == 200:
+            html = r.text
+            m_son = re.search(r'class="dynamic-price-[^"]*"[^>]*>([0-9.,]+)<', html)
+            m_onc = re.search(r'Önceki Kapanış.*?<span[^>]*>([0-9.,]+)<', html, re.DOTALL)
+            s_val = _tr_sayi_coz(m_son.group(1)) if m_son else None
+            o_val = _tr_sayi_coz(m_onc.group(1)) if m_onc else None
+            if s_val:
+                return s_val, o_val
+    except Exception:
+        pass
+    return None, None
+
+def _tradingview_tekil_fiyat_cek(temiz_kod):
+    try:
+        tv_map = _tradingview_bist_temel_cek()
+        kayit = tv_map.get(temiz_kod, {})
+        son = kayit.get("son_fiyat")
+        onceki = kayit.get("onceki_fiyat")
+        hacim = kayit.get("hacim") or 0.0
+        if son and son > 0:
+            return float(son), (float(onceki) if onceki and onceki > 0 else None), float(hacim)
+    except Exception:
+        pass
+    return None, None, 0.0
+
 @st.cache_data(ttl=5, max_entries=40, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """Yurt dışı sunucularda bile gecikmesiz fiyat için Google Finance -> Bigpara -> Mynet -> TradingView sırasını izler."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -360,7 +377,6 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
     onceki_fiyat = None
     hacim_deger = None
 
-    # 1. Öncelik: Özel Aracı Kurum API URL
     if api_url and api_url.strip():
         try:
             url = api_url.strip().replace("{SEMBOL}", temiz_kod)
@@ -369,52 +385,48 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
                 veri = r.json()
                 if isinstance(veri, dict):
                     for anahtar in ("son", "fiyat", "price", "last", "close", "c"):
-                        if veri.get(anahtar) is not None:
-                            val = float(str(veri[anahtar]).replace(",", "."))
-                            if val > 0:
-                                son_fiyat = val
-                                break
+                        val = _tr_sayi_coz(veri.get(anahtar))
+                        if val:
+                            son_fiyat = val
+                            break
                     for onc_k in ("onceki", "oncekiKapanis", "prev_close", "previousClose"):
-                        if veri.get(onc_k) is not None:
-                            oval = float(str(veri[onc_k]).replace(",", "."))
-                            if oval > 0:
-                                onceki_fiyat = oval
-                                break
+                        oval = _tr_sayi_coz(veri.get(onc_k))
+                        if oval:
+                            onceki_fiyat = oval
+                            break
         except Exception:
             pass
 
-    # 2. Öncelik: Google Finance Canlı BIST Kotasyonu (Cloud IP engeline takılmaz)
-    if son_fiyat is None:
-        gf_s, gf_o = _google_finance_canli_cek(temiz_kod, headers)
-        if gf_s and gf_s > 0:
-            son_fiyat = gf_s
-        if onceki_fiyat is None and gf_o and gf_o > 0:
-            onceki_fiyat = gf_o
-
-    # 3. Öncelik: Bigpara Canlı Yüzeysel Veri
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
-        if son_fiyat is None and bp_s and bp_s > 0:
+        if son_fiyat is None and bp_s:
             son_fiyat = bp_s
-        if onceki_fiyat is None and bp_o and bp_o > 0:
+        if onceki_fiyat is None and bp_o:
             onceki_fiyat = bp_o
-        if hacim_deger is None and bp_v and bp_v > 0:
+        if hacim_deger is None and bp_v:
             hacim_deger = bp_v
 
-    # 4. Öncelik: Mynet Finans Canlı Sayfa
-    if son_fiyat is None:
-        mn_s = _mynet_anlik_fiyat_cek(temiz_kod, headers)
-        if mn_s and mn_s > 0:
-            son_fiyat = mn_s
+    if son_fiyat is None or onceki_fiyat is None:
+        gf_s, gf_o = _google_finance_canli_cek(temiz_kod, headers)
+        if son_fiyat is None and gf_s:
+            son_fiyat = gf_s
+        if onceki_fiyat is None and gf_o:
+            onceki_fiyat = gf_o
 
-    # 5. Öncelik (Yedek): TradingView Tablosu
+    if son_fiyat is None or onceki_fiyat is None:
+        mn_s, mn_o = _mynet_anlik_fiyat_cek(temiz_kod, headers)
+        if son_fiyat is None and mn_s:
+            son_fiyat = mn_s
+        if onceki_fiyat is None and mn_o:
+            onceki_fiyat = mn_o
+
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
-        if son_fiyat is None and tv_son and tv_son > 0:
+        if son_fiyat is None and tv_son:
             son_fiyat = tv_son
-        if onceki_fiyat is None and tv_onc and tv_onc > 0:
+        if onceki_fiyat is None and tv_onc:
             onceki_fiyat = tv_onc
-        if hacim_deger is None and tv_vol and tv_vol > 0:
+        if hacim_deger is None and tv_vol:
             hacim_deger = tv_vol
 
     return son_fiyat, onceki_fiyat, hacim_deger
@@ -2120,20 +2132,23 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v22.0 - GERÇEKÇİ ERKEN KIRILIM & AKŞAM KORUMASI) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v21.5 - ARACI KURUM FİYAT & % EŞİTLEME) ====================
     tablo_son = float(df.get("Close").iat[-1])
     kaynak_uyumsuzluk_riski = False
     if canli_fiyat is not None and tablo_son > 0:
         kaynak_fark_yuzde = abs(canli_fiyat - tablo_son) / tablo_son * 100.0
         if kaynak_fark_yuzde > 11.0:
             kaynak_uyumsuzluk_riski = True
-        if abs(canli_fiyat - tablo_son) > 0.001:
-            son_idx = df.index.max()
-            df.loc[son_idx, "Close"] = canli_fiyat
-            if canli_fiyat > float(df.loc[son_idx, "High"]):
-                df.loc[son_idx, "High"] = canli_fiyat
-            if canli_fiyat < float(df.loc[son_idx, "Low"]):
-                df.loc[son_idx, "Low"] = canli_fiyat
+        son_idx = df.index.max()
+        df.loc[son_idx, "Close"] = canli_fiyat
+        if canli_fiyat > float(df.loc[son_idx, "High"]):
+            df.loc[son_idx, "High"] = canli_fiyat
+        if canli_fiyat < float(df.loc[son_idx, "Low"]):
+            df.loc[son_idx, "Low"] = canli_fiyat
+
+    if resmi_onceki is not None and resmi_onceki > 0 and len(df) >= 2:
+        onceki_idx = df.index[-2]
+        df.loc[onceki_idx, "Close"] = resmi_onceki
 
     if canli_hacim > 0:
         son_idx = df.index.max()
@@ -2147,12 +2162,12 @@ def hisse_analiz_et(
     en_dusuk_gun = float(df.get("Low").iat[-1])
 
     if resmi_onceki is not None and resmi_onceki > 0:
-        onceki_kapanis = resmi_onceki
+        onceki_kapanis = float(resmi_onceki)
     else:
         onceki_kapanis = float(df.get("Close").iat[-2])
 
-    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100
-    acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100
+    getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100.0 if onceki_kapanis > 0 else 0.0
+    acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100.0 if onceki_kapanis > 0 else 0.0
     rolatif_guc = getiri - endeks_degisim
 
     tz_ist_analiz = pytz.timezone("Europe/Istanbul")
@@ -3760,8 +3775,17 @@ def hisse_analiz_et(
         if not sikisma_veya_patlama_aktif:
             if any(etiket in karar for etiket in olumsuz_etiketler):
                 return None, None
-# ==================== PARÇA 16 / 26 (GÜNCEL v22.1 - TUTARLI TEMKİNLİ YORUM & 5 GRUPLU SKOR) ====================
-    # 1. GRUP: Trend ve Yön (Maks. 25 Puan — tekrarlayan trend indikatörleri dengelendi)
+# ==================== PARÇA 16 / 26 (GÜNCEL v21.5 - SESSİZ MAL TOPLAMA RVOL & 5 GRUPLU SKOR) ====================
+    son3_ort_h = float(df.get("Volume").iloc[:-1].tail(3).mean()) if len(df) >= 5 else ort_h20
+    rvol_3g = round(son3_ort_h / ort_h20, 2) if ort_h20 > 0 else 1.0
+    sessiz_mal_toplama = bool(
+        (rvol_3g >= 1.25)
+        and (cmf_son >= 0.03)
+        and obv_pozitif
+        and (-1.0 <= getiri_5g <= 7.5)
+        and (kapanis >= ema21 * 0.99)
+    )
+
     trend_puani = 0
     if st_son_yon == 1:
         trend_puani += 8
@@ -3775,7 +3799,6 @@ def hisse_analiz_et(
         trend_puani += 3
     trend_puani = min(trend_puani, 25)
 
-    # 2. GRUP: Para Girişi ve Hacim (Maks. 25 Puan)
     para_hacim_puani = 0
     if cmf_son >= 0.06:
         para_hacim_puani += 10
@@ -3787,9 +3810,10 @@ def hisse_analiz_et(
         para_hacim_puani += 9
     elif hacim_x >= 1.15:
         para_hacim_puani += 5
+    if sessiz_mal_toplama:
+        para_hacim_puani += 3
     para_hacim_puani = min(para_hacim_puani, 25)
 
-    # 3. GRUP: Momentum (Maks. 20 Puan)
     momentum_puani = 0
     if 45 <= rsi <= 68:
         momentum_puani += 7
@@ -3803,7 +3827,6 @@ def hisse_analiz_et(
         momentum_puani += 4
     momentum_puani = min(momentum_puani, 20)
 
-    # 4. GRUP: Fiyat Yapısı, Direnç Önü Açıklığı & Temel Destek (Maks. 20 Puan)
     yapi_puani = 0
     if direnc_mesafe_yuzde >= 4.5:
         yapi_puani += 6
@@ -3821,7 +3844,6 @@ def hisse_analiz_et(
         yapi_puani += 2
     yapi_puani = int(np.clip(yapi_puani, 0, 20))
 
-    # 5. GRUP: Piyasa ve Sektör Uyumu (Maks. 10 Puan)
     piyasa_puani = 5
     if rolatif_guc >= 1.0:
         piyasa_puani += 3
@@ -3835,6 +3857,9 @@ def hisse_analiz_et(
     piyasa_puani = int(np.clip(piyasa_puani, 0, 10))
 
     skor = trend_puani + para_hacim_puani + momentum_puani + yapi_puani + piyasa_puani
+
+    if sessiz_mal_toplama:
+        ozet += f" | 🏦 Sessiz Mal Toplama (3G Hacim: {rvol_3g:.2f}x, Para Girişi Pozitif)"
 
     kap_skor_etki = 0
     kap_not = ""
@@ -3890,7 +3915,6 @@ def hisse_analiz_et(
         if sektor_rolatif_guc is not None
         else f"{sektor_kodu}: Veri Yok (puan katkısı yok)"
     )
-
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
@@ -3928,6 +3952,7 @@ def hisse_analiz_et(
         "Williams %R": round(willr_son, 1),
         "Aroon (Up/Down)": f"{aroon_up:.0f} / {aroon_down:.0f}",
         "CMF Para Girişi": round(cmf_son, 2),
+        "3G Hacim İvmesi": rvol_3g,
         "Robot Özeti": ozet
     }
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
@@ -4308,7 +4333,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v22.5 - KESİLMEYEN MOBİL ETİKETLER) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - GÜNCEL v21.5 - KESİLMEYEN TAM YORUM DÜZELTMESİ) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4325,7 +4350,7 @@ def tablo_sutun_sirala(df):
         "F/K", "PD/DD", "Bilanço Durumu", "Robot Özeti",
         "Önceki Fiyat", "Kalite Endeksi", "Skor",
         "Güven Puanı", "Kontrol Zekası Puanı", "Kontrol Zekâsı",
-        "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı",
+        "Kontrol Kararı", "Dirence Uzaklık (%)", "Hacim Oranı", "3G Hacim İvmesi",
         "Risk/Ödül", "Zaman Dilimi Onay", "Sektör Gücü (%)", "Uyumsuzluk",
         "Mum Formasyonu", "Sıkışma / Patlama", "Geçmiş Başarı",
         "Ort. Sinyal Getiri (%)", "ROE (%)", "Borç/Özsermaye (%)",
@@ -4378,7 +4403,7 @@ def _mobil_karar_kisalt(metin):
     return s.strip()
 
 def tablo_sade_gorunum_al(df):
-    """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve kısa yorum sütunlarını bırakır."""
+    """Rakam kalabalığını gizleyip sadece karar, fiyat, hedef ve kesilmeyen tam yorum sütunlarını bırakır."""
     if df is None or df.empty:
         return df
     sade_liste = [
@@ -4392,6 +4417,10 @@ def tablo_sade_gorunum_al(df):
     df_sade = df[mevcut].copy()
     if "Karar / Sinyal" in df_sade.columns:
         df_sade["Karar / Sinyal"] = df_sade["Karar / Sinyal"].apply(_mobil_karar_kisalt)
+    if "Bilanço Durumu" in df_sade.columns:
+        df_sade["Bilanço Durumu"] = df_sade["Bilanço Durumu"].apply(
+            lambda x: pc_simge_duzelt(str(x)) if pd.notna(x) else "-"
+        )
     if "Kademeli Satış Planı" in df_sade.columns:
         df_sade["Kademeli Satış Planı"] = df_sade["Kademeli Satış Planı"].apply(
             lambda x: pc_simge_duzelt(
@@ -4402,10 +4431,10 @@ def tablo_sade_gorunum_al(df):
         )
     if "Robot Özeti" in df_sade.columns:
         df_sade["Robot Özeti"] = df_sade["Robot Özeti"].apply(
-            lambda x: pc_simge_duzelt(str(x).split(".")[0].strip() + ".") if pd.notna(x) and str(x).strip() else ""
+            lambda x: pc_simge_duzelt(str(x).strip()) if pd.notna(x) and str(x).strip() else ""
         )
     return df_sade
-# ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v14.8) ====================
+# ==================== PARÇA 18 / 26 (KISIM 2 - GÜNCEL v21.5 - PC & MOBİL TAM OKUMA) ====================
 def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yorum Kartları"):
     """27 indikatör, hacim, para akışı, bilanço ve hedef potansiyelini sade Türkçe özet kartı olarak gösterir."""
     if df_tablo is None or df_tablo.empty:
@@ -4491,16 +4520,17 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             detay_satir_html = ""
             if ek_detaylar:
                 detay_satir_html = (
-                    f"<div style='color:#cbd5e0;font-size:0.85rem;margin-top:6px;"
-                    f"background-color:rgba(255,255,255,0.04);padding:5px 8px;border-radius:4px;'>"
-                    f"{' &nbsp;|&nbsp; '.join(ek_detaylar)}</div>"
+                    "<div style='color:#cbd5e0;font-size:0.85rem;margin-top:6px;"
+                    "background-color:rgba(255,255,255,0.04);padding:5px 8px;border-radius:4px;'>"
+                    + " &nbsp;|&nbsp; ".join(ek_detaylar)
+                    + "</div>"
                 )
 
             kontrol_html = ""
             if kontrol_not and kontrol_not not in ("Standart görünüm", "Yeterli teknik veri yok"):
                 kontrol_html = (
-                    f"<div style='color:#90cdf4;font-size:0.83rem;margin-top:4px;'>"
-                    f"🛡️ <b>Kontrol Notu:</b> {kontrol_not}</div>"
+                    "<div style='color:#90cdf4;font-size:0.83rem;margin-top:4px;'>"
+                    + f"🛡️ <b>Kontrol Notu:</b> {kontrol_not}</div>"
                 )
 
             fk_metin = f" • <b>F/K:</b> {fk_val}" if pd.notna(fk_val) and fk_val is not None else ""
@@ -4510,8 +4540,8 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
             plan_html = ""
             if satis_plani and satis_plani != "Pozisyon Önerilmiyor":
                 plan_html = (
-                    f"<div style='color:#69f0ae;font-size:0.88rem;margin-top:5px;'>"
-                    f"<b>📋 İşlem Planı:</b> {satis_plani}</div>"
+                    "<div style='color:#69f0ae;font-size:0.88rem;margin-top:5px;'>"
+                    + f"<b>📋 İşlem Planı:</b> {satis_plani}</div>"
                 )
 
             al_bolge_metin = str(al_bolge)
@@ -4527,19 +4557,16 @@ def robot_yorumlari_genis_goster(df_tablo, baslik="🤖 Robotun Sade Karar ve Yo
 
             kart_html = (
                 f"<div style='background-color:{kart_arka};border-left:5px solid {kenar_renk};"
-                f"padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
+                "padding:11px 14px;border-radius:6px;margin-bottom:9px;'>"
                 f"<div style='font-size:1.02rem;font-weight:700;color:#ffffff;'>"
                 f"📌 {hisse} | {sinyal} | {fiyat} ₺ ({g_str})</div>"
                 f"<div style='color:#e2e8f0;font-size:0.93rem;margin-top:6px;line-height:1.48;'>"
                 f"{yorum}</div>"
-                f"{detay_satir_html}"
-                f"{kontrol_html}"
-                f"{plan_html}"
-                f"<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
+                f"{detay_satir_html}{kontrol_html}{plan_html}"
+                "<div style='color:#a0aec0;font-size:0.84rem;margin-top:6px;'>"
                 f"<b>{bolge_baslik}:</b> {al_bolge_goster} • <b>Stop:</b> {stop_f} ₺ • "
                 f"<b>Hedef 1:</b> {h1_f} ₺ • <b>Hedef 2:</b> {h2_f} ₺"
-                f"{fk_metin}{pddd_metin}{kalite_metin}</div>"
-                f"</div>"
+                f"{fk_metin}{pddd_metin}{kalite_metin}</div></div>"
             )
             st.markdown(kart_html, unsafe_allow_html=True)
 
@@ -4552,7 +4579,7 @@ def tablo_stil_uygula(df, *args, **kwargs):
         "CMF Para Girişi", "Oynaklık (%)", "Günlük (%)",
         "Rölatif Güç (%)", "Kâr/Zarar (%)", "Ort. Sinyal Getiri (%)",
         "F/K", "PD/DD", "ROE (%)", "Borç/Özsermaye (%)",
-        "Dirence Uzaklık (%)", "Hacim Oranı"
+        "Dirence Uzaklık (%)", "Hacim Oranı", "3G Hacim İvmesi"
     )
     for col in iki_hane:
         if col in df_temiz.columns:
@@ -4565,19 +4592,20 @@ def tablo_stil_uygula(df, *args, **kwargs):
             ).round(1)
 
     return df_temiz
-# ==================== PARÇA 19 / 26 (GÜNCEL v22.5 - KARAR SÜTUNU TAM SIĞMA) ====================
+# ==================== PARÇA 19 / 26 (GÜNCEL v21.5 - BİLANÇO & ROBOT YORUMU TAM SIĞMA) ====================
 def sutun_ayarlari_getir():
     return {
-        "Sıra": st.column_config.NumberColumn("#", format="%d", width=26),
-        "Hisse": st.column_config.TextColumn("Hisse", width=50),
+        "Sıra": st.column_config.NumberColumn("#", format="%d", width=28),
+        "Hisse": st.column_config.TextColumn("Hisse", width=55),
         "Karar / Sinyal": st.column_config.TextColumn("Karar / Sinyal", width=215),
-        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f₺", width=62),
+        "Güncel Fiyat": st.column_config.NumberColumn("Fiyat", format="%.2f₺", width=65),
         "Önceki Fiyat": st.column_config.NumberColumn("Önceki Fiyat", format="%.2f ₺"),
-        "Günlük (%)": st.column_config.NumberColumn("%", format="%.1f%%", width=48),
+        "Günlük (%)": st.column_config.NumberColumn("%", format="%.1f%%", width=52),
         "Dirence Uzaklık (%)": st.column_config.NumberColumn("Dirence Uzaklık (%)", format="%.2f%%"),
         "Hacim Oranı": st.column_config.NumberColumn("Hacim Oranı", format="%.2fx"),
-        "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d"),
-        "Kademeli Satış Planı": st.column_config.TextColumn("📋 Kademeli Satış Planı", width="medium"),
+        "3G Hacim İvmesi": st.column_config.NumberColumn("3G Hacim İvmesi", format="%.2fx"),
+        "Önerilen Lot": st.column_config.NumberColumn("Önerilen Lot", format="%d", width=75),
+        "Kademeli Satış Planı": st.column_config.TextColumn("📋 Kademeli Satış Planı", width=240),
         "Kalite Endeksi": st.column_config.ProgressColumn("🏆 Kalite Endeksi", min_value=0, max_value=100, format="%d"),
         "Skor": st.column_config.ProgressColumn("Teknik/Temel Skor", min_value=0, max_value=100, format="%d"),
         "Güven Puanı": st.column_config.ProgressColumn("Güven Puanı", min_value=0, max_value=100, format="%d"),
@@ -4585,10 +4613,10 @@ def sutun_ayarlari_getir():
         "Sektör Gücü (%)": st.column_config.TextColumn("Sektör Göreli Güç", width="small"),
         "Uyumsuzluk": st.column_config.TextColumn("RSI/MFI Uyumsuzluk", width="small"),
         "Mum Formasyonu": st.column_config.TextColumn("Mum Formasyonu", width="small"),
-        "Bilanço Durumu": st.column_config.TextColumn("Bilanço Durumu", width="small"),
+        "Bilanço Durumu": st.column_config.TextColumn("Bilanço", width=85),
         "Geçmiş Başarı": st.column_config.TextColumn("Geçmiş Başarı & KF", width="medium"),
         "Ort. Sinyal Getiri (%)": st.column_config.NumberColumn("Ort. Sinyal Getiri (%)", format="%.2f%%"),
-        "F/K": st.column_config.NumberColumn("F/K", format="%.2f"),
+        "F/K": st.column_config.NumberColumn("F/K", format="%.2f", width=55),
         "PD/DD": st.column_config.NumberColumn("PD/DD", format="%.2f"),
         "ROE (%)": st.column_config.NumberColumn("ROE (%)", format="%.2f%%"),
         "Borç/Özsermaye (%)": st.column_config.NumberColumn("Borç/Özsermaye (%)", format="%.2f%%"),
@@ -4601,13 +4629,13 @@ def sutun_ayarlari_getir():
         "Aroon (Up/Down)": st.column_config.TextColumn("Aroon (Up/Down)", width="small"),
         "CMF Para Girişi": st.column_config.NumberColumn("CMF Para Girişi", format="%.2f"),
         "Kâr/Zarar (%)": st.column_config.NumberColumn("Kâr/Zarar (%)", format="%.2f%%"),
-        "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Stop-Loss": st.column_config.NumberColumn(format="%.2f ₺", width=75),
         "İz Süren Stop": st.column_config.NumberColumn("İz Süren Stop", format="%.2f ₺"),
-        "Hedef 1": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺"),
+        "Hedef 1": st.column_config.NumberColumn(format="%.2f ₺", width=75),
+        "Hedef 2": st.column_config.NumberColumn(format="%.2f ₺", width=75),
         "Maliyet": st.column_config.NumberColumn(format="%.2f ₺"),
         "Kâr/Zarar (₺)": st.column_config.NumberColumn(format="%.2f ₺"),
-        "Robot Özeti": st.column_config.TextColumn("🤖 Robot Yorumu", width="medium"),
+        "Robot Özeti": st.column_config.TextColumn("Robot Yorumu", width=360),
         "Kontrol Notları": st.column_config.TextColumn("🛡️ Kontrol Zekâsı Notları", width="medium"),
     }
 # ==================== PARÇA 20 / 26 (1. YARI - GÜNCEL v14.1) ====================
@@ -4912,11 +4940,13 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.4 - ÖNCELİK DENGELİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v21.5 - BORSAPY PARALEL YEDEK & RAM KORUMA) ====================
     @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
         liste = list(hisse_listesi_tuple)
+
+        # 1. Aşama: Hızlı toplu Yahoo Finance denemesi
         for i in range(0, len(liste), 90):
             paket = liste[i:i + 90]
             try:
@@ -4939,7 +4969,7 @@ with sekme1:
                                 d = None
                             if d is not None:
                                 d = d.dropna(subset=["Close"])
-                                if not d.empty:
+                                if len(d) >= 30:
                                     for c in ("Open", "High", "Low", "Close", "Volume"):
                                         if c in d.columns:
                                             d[c] = d[c].astype("float32")
@@ -4948,6 +4978,33 @@ with sekme1:
                             pass
             except Exception:
                 pass
+
+        # 2. Aşama: Yahoo Finance sunucu IP'sini engellediyse paralel borsapy ile doğrudan çek
+        eksik_semboller = [s for s in liste if s not in sonuc_sozluk]
+        if len(sonuc_sozluk) < max(5, len(liste) // 3) and eksik_semboller:
+            def _bp_tekil_yedek(sembol_ad):
+                kod_bp = sembol_ad.replace(".IS", "").strip().upper()
+                try:
+                    t_bp = bp.Ticker(kod_bp)
+                    d_bp = t_bp.history(period=periyot)
+                    if d_bp is not None and not d_bp.empty:
+                        d_bp.columns = [str(c).title() for c in d_bp.columns]
+                        gerekli = ["Close", "High", "Low", "Open", "Volume"]
+                        if all(col in d_bp.columns for col in gerekli):
+                            d_bp = d_bp.dropna(subset=gerekli).sort_index()
+                            if len(d_bp) >= 30:
+                                for c in gerekli:
+                                    d_bp[c] = pd.to_numeric(d_bp[c], errors="coerce").astype("float32")
+                                return sembol_ad, d_bp
+                except Exception:
+                    pass
+                return sembol_ad, None
+
+            with ThreadPoolExecutor(max_workers=8) as bp_havuzu:
+                for s_ad, d_res in bp_havuzu.map(_bp_tekil_yedek, eksik_semboller):
+                    if d_res is not None:
+                        sonuc_sozluk[s_ad] = d_res
+
         return sonuc_sozluk
 
     def _sinyal_oncelik_puani(sinyal_metin):
@@ -4973,18 +5030,41 @@ with sekme1:
         uyum = str(satir.get("Uyumsuzluk", ""))
         mum = str(satir.get("Mum Formasyonu", ""))
         sinyal = str(satir.get("Karar / Sinyal", ""))
+        ozet = str(satir.get("Robot Özeti", ""))
         return (
             ("PATLAMA" in sp)
             or ("SIKIŞTI" in sp)
             or ("POZİTİF SIKIŞMA" in sp)
             or ("Pozitif Uyumsuzluk" in uyum)
+            or ("Sessiz Mal Toplama" in ozet)
             or (mum != "Standart")
             or ("AŞAĞI KIRILIM" in sinyal)
         )
 
     def _tv_hizli_on_filtrele(hisse_listesi, tv_map):
-        if not tv_map or piyasa_rontgeni:
+        if not tv_map:
             return hisse_listesi
+
+        if piyasa_rontgeni:
+            skorlu_rontgen = []
+            for sembol in hisse_listesi:
+                kod = sembol.replace(".IS", "")
+                kayit = tv_map.get(kod, {})
+                sf = kayit.get("son_fiyat") or 0.0
+                of = kayit.get("onceki_fiyat") or 0.0
+                hc = kayit.get("hacim") or 0.0
+                deg = ((sf - of) / of) * 100.0 if (sf > 0 and of > 0) else 0.0
+                tl_h = sf * hc
+                if tl_h >= 15_000_000:
+                    skorlu_rontgen.append((sembol, deg, tl_h))
+            if skorlu_rontgen:
+                en_yukselen = [x[0] for x in sorted(skorlu_rontgen, key=lambda t: t[1], reverse=True)[:55]]
+                en_dusen = [x[0] for x in sorted(skorlu_rontgen, key=lambda t: t[1])[:55]]
+                en_hacimli = [x[0] for x in sorted(skorlu_rontgen, key=lambda t: t[2], reverse=True)[:40]]
+                birlesik = list(dict.fromkeys(en_yukselen + en_dusen + en_hacimli))
+                return birlesik if birlesik else hisse_listesi[:150]
+            return hisse_listesi[:150]
+
         elenmemis = []
         min_tl_esik = ayarlar_sozluk.get("min_tl_hacim", 0)
         herhangi_sikisma_tv = bool(sadece_sikisma or sadece_hacimli_sikisma)
@@ -6884,8 +6964,9 @@ with sekme2:
             }
         except Exception:
             return None
-# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v22.1 - BASKILI PİYASA UYUMLU) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-1 - GÜNCEL v21.5 - YÖNLÜ DEVRE KESİCİ KORUMASI) ====================
     if yarin_tara_btn:
+        st.session_state.pop("yarin_acilis_df", None)
         gc.collect()
         yarin_durum = st.status("🌅 Tüm BIST hisseleri yarın açılış potansiyeli için taranıyor...", expanded=True)
         with yarin_durum:
@@ -6932,7 +7013,6 @@ with sekme2:
                 gc.collect()
 
             if y_adaylar:
-                # Puan dilimlerine (50-64, 65-74, 75+) göre gerçek geçmiş başarı kalibrasyonu
                 df_gecmis_kal = st.session_state.get("yarin_gecmis_df", pd.DataFrame())
                 dilim_gercek_oranlar = {}
                 if not df_gecmis_kal.empty and "Sonuç" in df_gecmis_kal.columns and "Açılış Puanı" in df_gecmis_kal.columns:
@@ -6954,8 +7034,8 @@ with sekme2:
                 def _yarin_kap_denetle(aday_item):
                     kod_k = aday_item["Hisse"]
                     p_mevcut = int(aday_item["Açılış Puanı"])
+                    gun_getiri_k = float(aday_item.get("Günlük (%)", 0.0))
 
-                    # Endeks ve sektör kapanış momentumu desteği
                     if xu_degisim >= 0.80:
                         p_mevcut += 3
                     elif xu_degisim <= -1.20:
@@ -6968,19 +7048,17 @@ with sekme2:
 
                     haberler_kap = son_kap_haberleri_getir(kod_k, adet=2)
                     risk_kelimeler = (
-                        "devre kesici", "tedbir", "brüt takas", "işlem yasağı",
+                        "tedbir", "brüt takas", "işlem yasağı",
                         "kredili işlem", "sermaye azaltımı", "iflas", "konkordato"
                     )
                     poz_kelimeler = ("ihale", "sözleşme", "iş ilişkisi", "sipariş", "geri alım", "bedelsiz")
                     for hb in haberler_kap:
                         b_kucuk = hb.get("baslik", "").lower()
                         if any(rk in b_kucuk for rk in risk_kelimeler):
-                            p_mevcut = max(0, p_mevcut - 18)
-                            aday_item["Tahmin Sebepleri"] = (
-                                "⚠️ KAP Riskli Haber • " + aday_item["Tahmin Sebepleri"]
-                            )
-                            break
-                        elif any(pk in b_kucuk for pk in poz_kelimeler):
+                            return None
+                        if "devre kesici" in b_kucuk and gun_getiri_k <= -1.0:
+                            return None
+                        if any(pk in b_kucuk for pk in poz_kelimeler):
                             p_mevcut = min(100, p_mevcut + 4)
                             aday_item["Tahmin Sebepleri"] = (
                                 "📰 KAP Pozitif Haber • " + aday_item["Tahmin Sebepleri"]
@@ -7155,7 +7233,7 @@ with sekme2:
                         st.success(f"✅ **{guncellenen_sayac}** hissenin ertesi gün gerçek açılış sonucu doğrulandı!")
                     else:
                         st.info("Ertesi işlem günü henüz açılmadığı için yeni açılış verisi oluşmamış.")
-# ==================== PARÇA 26 / 26 (KISIM 2C-3 - TAM SIĞAN TABLO & CANLI SEANS İZLEYİCİ) ====================
+# ==================== PARÇA 26 / 26 (KISIM 2C-3 - GÜNCEL v21.5 - TAM METİN KARTI & CANLI İZLEYİCİ) ====================
     if "yarin_acilis_df" in st.session_state and not st.session_state["yarin_acilis_df"].empty:
         df_ya = st.session_state["yarin_acilis_df"].copy()
         st.success(f"🌅 Ertesi sabah pozitif açılış ihtimali en yüksek **{len(df_ya)}** hisse sıralandı:")
@@ -7165,15 +7243,30 @@ with sekme2:
             hide_index=True,
             column_config={
                 "Sıra": st.column_config.NumberColumn("#", format="%d", width=32),
-                "Hisse": st.column_config.TextColumn("Hisse", width=62),
-                "Kapanış (₺)": st.column_config.NumberColumn("Kapanış", format="%.2f ₺", width=78),
-                "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=78),
+                "Hisse": st.column_config.TextColumn("Hisse", width=65),
+                "Kapanış (₺)": st.column_config.NumberColumn("Kapanış", format="%.2f ₺", width=80),
+                "Günlük (%)": st.column_config.NumberColumn("Günlük (%)", format="%.2f%%", width=80),
                 "Açılış Puanı": st.column_config.ProgressColumn("🏆 Açılış Puanı", min_value=0, max_value=100, format="%d", width=110),
-                "Pozitif Açılış Olasılığı (%)": st.column_config.NumberColumn("🎯 Olasılık", format="%.1f%%", width=78),
-                "Hacim Katı": st.column_config.NumberColumn("Hacim", format="%.2fx", width=65),
-                "Tahmin Sebepleri": st.column_config.TextColumn("📋 Neden Pozitif Açılabilir?", width=650)
+                "Pozitif Açılış Olasılığı (%)": st.column_config.NumberColumn("🎯 Olasılık", format="%.1f%%", width=80),
+                "Hacim Katı": st.column_config.NumberColumn("Hacim", format="%.2fx", width=68),
+                "Tahmin Sebepleri": st.column_config.TextColumn("📋 Neden Pozitif Açılabilir?", width="large")
             }
         )
+        with st.expander("📋 Yarın Açılış Adayları — Tam Metin Analiz Kartları", expanded=True):
+            for _, r_ya in df_ya.iterrows():
+                st.markdown(
+                    f"""
+                    <div style="background-color:#13291e;border-left:5px solid #00e676;padding:10px 14px;border-radius:6px;margin-bottom:8px;">
+                        <div style="font-size:1.0rem;font-weight:700;color:#ffffff;">
+                            #{int(r_ya['Sıra'])} • {r_ya['Hisse']} | Kapanış: {float(r_ya['Kapanış (₺)']):.2f} ₺ (%{float(r_ya['Günlük (%)']):+.2f}) | Puan: {int(r_ya['Açılış Puanı'])}/100 | Olasılık: %{float(r_ya['Pozitif Açılış Olasılığı (%)']):.1f}
+                        </div>
+                        <div style="color:#e2e8f0;font-size:0.92rem;margin-top:5px;line-height:1.45;">
+                            {pc_simge_duzelt(r_ya['Tahmin Sebepleri'])}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
 
     if not st.session_state.yarin_gecmis_df.empty:
         st.divider()
@@ -7194,7 +7287,7 @@ with sekme2:
                 use_container_width=True,
                 hide_index=True,
                 column_config={
-                    "Tahmin Sebepleri": st.column_config.TextColumn("Tahmin Sebepleri", width=650)
+                    "Tahmin Sebepleri": st.column_config.TextColumn("Tahmin Sebepleri", width="large")
                 }
             )
             yd1, yd2 = st.columns(2)
