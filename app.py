@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.1 - TRADINGVIEW CANLI ÖNCELİKLİ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.2 - BİGPARA ANLIK FİYAT 1. ÖNCELİK) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -268,7 +268,7 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
     return df_bp
 
 def _tradingview_tekil_fiyat_cek(temiz_kod):
-    """TradingView BIST tablosundan anlık fiyat, önceki kapanış ve hacmi okur."""
+    """TradingView BIST tablosundan fiyat, önceki kapanış ve hacmi okur."""
     try:
         tv_map = _tradingview_bist_temel_cek()
         kayit = tv_map.get(temiz_kod, {})
@@ -282,20 +282,20 @@ def _tradingview_tekil_fiyat_cek(temiz_kod):
     return None, None, 0.0
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
-    """Bigpara yüzeysel veri servisinden anlık fiyat, önceki kapanış ve hacim çeker."""
+    """Bigpara canlı yüzeysel veri servisinden anlık fiyat, önceki kapanış ve hacim çeker."""
     try:
         bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
             headers={**headers, "Referer": bp_ana + "/"},
-            timeout=2.0
+            timeout=2.5
         )
         if r.status_code == 200:
             veri = r.json().get("data", {}).get("hisseYuzeysel", {})
             if isinstance(veri, dict):
                 s_val, o_val, v_val = None, None, None
-                for k in ("son", "sonfiyat", "kapanis", "alis"):
+                for k in ("son", "sonfiyat", "alis", "satis", "kapanis"):
                     if veri.get(k) is not None and float(veri[k]) > 0:
                         s_val = float(veri[k])
                         break
@@ -314,7 +314,7 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 @st.cache_data(ttl=5, max_entries=40, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
-    """Aracı kurum ekranıyla tam uyumlu olması için TradingView -> Bigpara -> borsapy sırasıyla canlı fiyat çeker."""
+    """Gecikmesiz fiyat için Bigpara Canlı -> borsapy fast_info -> TradingView sırasını izler."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -352,17 +352,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    # 2. Öncelik: TradingView Anlık Tarama Tablosu (En hızlı canlı BIST verisi)
-    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
-        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
-        if son_fiyat is None and tv_son and tv_son > 0:
-            son_fiyat = tv_son
-        if onceki_fiyat is None and tv_onc and tv_onc > 0:
-            onceki_fiyat = tv_onc
-        if hacim_deger is None and tv_vol and tv_vol > 0:
-            hacim_deger = tv_vol
-
-    # 3. Öncelik: Bigpara Canlı Yüzeysel Veri (Yedek)
+    # 2. Öncelik: Bigpara Canlı Yüzeysel Veri (TradingView'in 15 dk gecikmesine karşı anlık veri)
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
         if son_fiyat is None and bp_s and bp_s > 0:
@@ -372,12 +362,11 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_v and bp_v > 0:
             hacim_deger = bp_v
 
-    # 4. Öncelik (Yedek): borsapy fast_info ve 1m mum verisi
+    # 3. Öncelik: borsapy fast_info
     if son_fiyat is None or onceki_fiyat is None:
         def _borsapy_canli_cek():
             t = bp.Ticker(temiz_kod)
             s_val, o_val, v_val = None, None, None
-
             fi = getattr(t, "fast_info", None)
             if fi is not None:
                 s_fi = getattr(fi, "last_price", None) or getattr(fi, "lastPrice", None)
@@ -389,29 +378,10 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
                 v_fi = getattr(fi, "last_volume", None) or getattr(fi, "lastVolume", None)
                 if v_fi and float(v_fi) > 0:
                     v_val = float(v_fi)
-
-            if s_val is None:
-                try:
-                    d_1m = t.history(period="1d", interval="1m")
-                    if d_1m is not None and not d_1m.empty:
-                        d_1m.columns = [str(c).title() for c in d_1m.columns]
-                        if "Close" in d_1m.columns:
-                            d_1m = d_1m.dropna(subset=["Close"])
-                            if not d_1m.empty:
-                                c_son = float(d_1m["Close"].iat[-1])
-                                if c_son > 0:
-                                    s_val = c_son
-                        if v_val is None and "Volume" in d_1m.columns:
-                            v_top = float(d_1m["Volume"].sum())
-                            if v_top > 0:
-                                v_val = v_top
-                except Exception:
-                    pass
-
             return s_val, o_val, v_val
 
         bp_son, bp_onc, bp_vol = _zaman_asimli_calistir(
-            _borsapy_canli_cek, sure=3.0, varsayilan=(None, None, None)
+            _borsapy_canli_cek, sure=2.5, varsayilan=(None, None, None)
         )
         if son_fiyat is None and bp_son and bp_son > 0:
             son_fiyat = bp_son
@@ -419,6 +389,16 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
             onceki_fiyat = bp_onc
         if hacim_deger is None and bp_vol and bp_vol > 0:
             hacim_deger = bp_vol
+
+    # 4. Öncelik (Son Yedek): TradingView Anlık Tarama Tablosu
+    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if son_fiyat is None and tv_son and tv_son > 0:
+            son_fiyat = tv_son
+        if onceki_fiyat is None and tv_onc and tv_onc > 0:
+            onceki_fiyat = tv_onc
+        if hacim_deger is None and tv_vol and tv_vol > 0:
+            hacim_deger = tv_vol
 
     return son_fiyat, onceki_fiyat, hacim_deger
 # ==================== PARÇA 3 / 26 (KISIM A - GÜNCEL v11.0 - TEMİZ & DİNAMİK SEKTÖR) ====================
@@ -5271,7 +5251,7 @@ with sekme1:
                                 return None, None
 
                     return satir_dict, islenmis_g_df
-# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.1 - YUKARI YÖNLÜ SIKIŞMA FİLTRESİ) ====================
+# ==================== PARÇA 21 / 26 (KISIM B2-1 - GÜNCEL v22.2 - YÖNSÜZ SIKIŞMA TEMİZLENDİ) ====================
                 aday_listesi = df_on_eleme.to_dict("records")
                 dogrulama_baslangic = time.time()
                 with ThreadPoolExecutor(max_workers=3) as havuz:
@@ -5307,7 +5287,7 @@ with sekme1:
                     ]
 
                 yedek_yakin_modu = False
-                if not guncel_sonuclar and not df_on_eleme.empty:
+                if not guncel_sonuclar and not df_on_eleme.empty and not herhangi_sikisma_tarama:
                     yedek_yakin_modu = True
                     df_yedek = df_on_eleme.copy()
                     df_yedek["_oncelik"] = df_yedek["Karar / Sinyal"].apply(_sinyal_oncelik_puani)
@@ -5452,7 +5432,7 @@ with sekme1:
                 st.warning(
                     f"İndirilen {gecerli_piyasa_sayac} hisseden mevcut "
                     "kriterlere uyan aday çıkmadı."
-                )
+                )                   
 # ==================== PARÇA 21 / 26 (KISIM B2-2 - GÜNCEL v15.5 - PC GRAFİK HIZ KORUMALI) ====================
     st.caption(
         "Not: Teknik uyum/güven puanı geçmişte kalibre edilmiş başarı "
