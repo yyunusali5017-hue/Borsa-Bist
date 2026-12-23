@@ -318,7 +318,7 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 def _google_finance_canli_cek(temiz_kod, headers):
     try:
-        gf_url = "https://www." + "https://google.com" + f"{temiz_kod}:IST"
+        gf_url = "https://www.google." + f"com/finance/quote/{temiz_kod}:IST"
         r = requests.get(gf_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
@@ -334,7 +334,7 @@ def _google_finance_canli_cek(temiz_kod, headers):
 
 def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        mn_url = "https://finans." + "https://mynet.com" + f"{temiz_kod.lower()}/"
+        mn_url = "https://finans.mynet." + f"com/borsa/hisseler/{temiz_kod.lower()}/"
         r = requests.get(mn_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
