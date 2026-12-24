@@ -4063,10 +4063,26 @@ def hisse_analiz_et(
             )
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 (GÜNCEL v20.8 - BÜYÜK & KESİLMEYEN GRAFİK YAZILARI) ====================
+# ==================== PARÇA 17 / 26 (GÜNCEL v22.2 - KEYERROR 'ST' KORUMALI GRAFİK) ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
-    if haftalik_mod and df is not None and len(df) >= 35:
-        df_plot = haftalik_mumlara_donustur(df).tail(60).copy()
+    if df is None or df.empty:
+        return go.Figure()
+
+    df_islem = df.copy()
+    if "ST" not in df_islem.columns:
+        st_d, _ = hesapla_supertrend(df_islem["High"], df_islem["Low"], df_islem["Close"])
+        df_islem["ST"] = st_d
+    if "PSAR" not in df_islem.columns:
+        df_islem["PSAR"] = hesapla_psar(df_islem["High"], df_islem["Low"], df_islem["Close"])
+    if "EMA21" not in df_islem.columns:
+        df_islem["EMA21"] = df_islem["Close"].ewm(span=21, adjust=False).mean()
+    if "SMA50" not in df_islem.columns:
+        df_islem["SMA50"] = df_islem["Close"].rolling(window=50).mean()
+    if "SMA200" not in df_islem.columns:
+        df_islem["SMA200"] = df_islem["Close"].rolling(window=200).mean()
+
+    if haftalik_mod and len(df_islem) >= 35:
+        df_plot = haftalik_mumlara_donustur(df_islem).tail(60).copy()
         st_h, _ = hesapla_supertrend(
             df_plot["High"], df_plot["Low"], df_plot["Close"],
             periyot=10, carpan=2.2
@@ -4078,7 +4094,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         df_plot["SMA200"] = np.nan
         periyot_etiket = "Haftalık (1W)"
     else:
-        df_plot = df.tail(60).copy()
+        df_plot = df_islem.tail(60).copy()
         periyot_etiket = "Günlük (1G)"
 
     son_60 = df_plot
@@ -4110,16 +4126,17 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         row=1, col=1
     )
 
-    fig.add_trace(
-        go.Scatter(
-            x=tarih_etiket,
-            y=son_60["ST"],
-            mode="lines",
-            name="SuperTrend",
-            line=dict(color="#00e5ff", width=1.6)
-        ),
-        row=1, col=1
-    )
+    if "ST" in son_60.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["ST"],
+                mode="lines",
+                name="SuperTrend",
+                line=dict(color="#00e5ff", width=1.6)
+            ),
+            row=1, col=1
+        )
 
     if "EMA21" in son_60.columns:
         fig.add_trace(
@@ -4146,27 +4163,29 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             row=1, col=1
         )
 
-    fig.add_trace(
-        go.Scatter(
-            x=tarih_etiket,
-            y=son_60["PSAR"],
-            mode="markers",
-            name="PSAR",
-            marker=dict(color="#ffd740", size=5)
-        ),
-        row=1, col=1
-    )
+    if "PSAR" in son_60.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["PSAR"],
+                mode="markers",
+                name="PSAR",
+                marker=dict(color="#ffd740", size=5)
+            ),
+            row=1, col=1
+        )
 
-    fig.add_trace(
-        go.Scatter(
-            x=tarih_etiket,
-            y=son_60["SMA50"],
-            mode="lines",
-            name="SMA 50",
-            line=dict(color="#ffab00", width=1.2)
-        ),
-        row=1, col=1
-    )
+    if "SMA50" in son_60.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=tarih_etiket,
+                y=son_60["SMA50"],
+                mode="lines",
+                name="SMA 50",
+                line=dict(color="#ffab00", width=1.2)
+            ),
+            row=1, col=1
+        )
 
     if not haftalik_mod and "SMA200" in son_60.columns:
         fig.add_trace(
@@ -4184,27 +4203,30 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     h2 = satir_bilgi.get("Hedef 2")
     sl = satir_bilgi.get("Stop-Loss")
 
-    fig.add_hline(
-        y=h1, line_dash="dash", line_color="#69f0ae",
-        annotation_text=f"Hedef 1: {h1} ₺",
-        annotation_position="top right",
-        annotation_font=dict(size=12, color="#69f0ae"),
-        row=1, col=1
-    )
-    fig.add_hline(
-        y=h2, line_dash="dash", line_color="#00b0ff",
-        annotation_text=f"Hedef 2: {h2} ₺",
-        annotation_position="top right",
-        annotation_font=dict(size=12, color="#00b0ff"),
-        row=1, col=1
-    )
-    fig.add_hline(
-        y=sl, line_dash="dot", line_color="#ff9800",
-        annotation_text=f"Stop: {sl} ₺",
-        annotation_position="bottom right",
-        annotation_font=dict(size=12, color="#ff9800"),
-        row=1, col=1
-    )
+    if h1 is not None:
+        fig.add_hline(
+            y=h1, line_dash="dash", line_color="#69f0ae",
+            annotation_text=f"Hedef 1: {h1} ₺",
+            annotation_position="top right",
+            annotation_font=dict(size=12, color="#69f0ae"),
+            row=1, col=1
+        )
+    if h2 is not None:
+        fig.add_hline(
+            y=h2, line_dash="dash", line_color="#00b0ff",
+            annotation_text=f"Hedef 2: {h2} ₺",
+            annotation_position="top right",
+            annotation_font=dict(size=12, color="#00b0ff"),
+            row=1, col=1
+        )
+    if sl is not None:
+        fig.add_hline(
+            y=sl, line_dash="dot", line_color="#ff9800",
+            annotation_text=f"Stop: {sl} ₺",
+            annotation_position="bottom right",
+            annotation_font=dict(size=12, color="#ff9800"),
+            row=1, col=1
+        )
 
     hacim_renkler = [
         "#00e676" if c >= o else "#ff5252"
