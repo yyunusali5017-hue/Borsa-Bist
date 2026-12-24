@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (GÜNCEL v21.5 - BİGPARA ÖNCELİKLİ & TAM VERİ ÇÖZÜCÜ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.1 - BORSAPY FAST_INFO ANLIK ÖNCELİKLİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -283,9 +283,22 @@ def _tr_sayi_coz(metin):
     except Exception:
         return None
 
+def _borsapy_fast_info_cek(temiz_kod):
+    def _sorgu():
+        t = bp.Ticker(temiz_kod)
+        fi = getattr(t, "fast_info", None)
+        if fi is not None:
+            son = _tr_sayi_coz(getattr(fi, "last_price", None) or (fi.get("lastPrice") if isinstance(fi, dict) else None))
+            onc = _tr_sayi_coz(getattr(fi, "previous_close", None) or (fi.get("previousClose") if isinstance(fi, dict) else None))
+            vol = _tr_sayi_coz(getattr(fi, "last_volume", None) or (fi.get("lastVolume") if isinstance(fi, dict) else None))
+            if son:
+                return son, onc, vol
+        return None, None, None
+    return _zaman_asimli_calistir(_sorgu, sure=2.0, varsayilan=(None, None, None))
+
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://bigpara." + "hurriyet.com.tr"
+        bp_ana = "https://hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -318,7 +331,7 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 def _google_finance_canli_cek(temiz_kod, headers):
     try:
-        gf_url = "https://www.google." + f"com/finance/quote/{temiz_kod}:IST"
+        gf_url = f"https://google.com{temiz_kod}:IST"
         r = requests.get(gf_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
@@ -334,7 +347,7 @@ def _google_finance_canli_cek(temiz_kod, headers):
 
 def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        mn_url = "https://finans.mynet." + f"com/borsa/hisseler/{temiz_kod.lower()}/"
+        mn_url = f"https://mynet.com{temiz_kod.lower()}/"
         r = requests.get(mn_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
@@ -396,6 +409,15 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
                             break
         except Exception:
             pass
+
+    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
+        fi_s, fi_o, fi_v = _borsapy_fast_info_cek(temiz_kod)
+        if son_fiyat is None and fi_s:
+            son_fiyat = fi_s
+        if onceki_fiyat is None and fi_o:
+            onceki_fiyat = fi_o
+        if hacim_deger is None and fi_v:
+            hacim_deger = fi_v
 
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
@@ -2132,7 +2154,7 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v21.5 - ARACI KURUM FİYAT & % EŞİTLEME) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v21.6 - 24 SAAT KESİNTİSİZ TARAMA) ====================
     tablo_son = float(df.get("Close").iat[-1])
     kaynak_uyumsuzluk_riski = False
     if canli_fiyat is not None and tablo_son > 0:
@@ -2169,15 +2191,6 @@ def hisse_analiz_et(
     getiri = ((kapanis - onceki_kapanis) / onceki_kapanis) * 100.0 if onceki_kapanis > 0 else 0.0
     acilis_gap_yuzde = ((acilis - onceki_kapanis) / onceki_kapanis) * 100.0 if onceki_kapanis > 0 else 0.0
     rolatif_guc = getiri - endeks_degisim
-
-    tz_ist_analiz = pytz.timezone("Europe/Istanbul")
-    simdi_ist_analiz = datetime.now(tz_ist_analiz)
-    seans_kapanis_sonrasi = bool(
-        simdi_ist_analiz.weekday() >= 5
-        or simdi_ist_analiz.hour > 17
-        or (simdi_ist_analiz.hour == 17 and simdi_ist_analiz.minute >= 45)
-        or simdi_ist_analiz.hour < 10
-    )
 
     bes_gun_once = float(df.get("Close").iat[-6]) if len(df) >= 6 else onceki_kapanis
     getiri_5g = ((kapanis - bes_gun_once) / bes_gun_once) * 100.0 if bes_gun_once > 0 else getiri
@@ -2273,8 +2286,6 @@ def hisse_analiz_et(
         else:
             if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not herhangi_sikisma_on:
                 if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.35:
-                    return None, None
-                if seans_kapanis_sonrasi and getiri > 2.40:
                     return None, None
                 if getiri_5g > 11.5:
                     return None, None
@@ -2687,7 +2698,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v22.0 - ERKEN KIRILIM & AKŞAM KORUMASI) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - GÜNCEL v22.1 - 24 SAAT KESİNTİSİZ ERKEN KIRILIM) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     erken_dip_donusu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2735,8 +2746,6 @@ def hisse_analiz_et(
         if not momentum_avcisi and not patlama_filtre_aktif and not herhangi_sikisma_modu:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
-                    return None, None
-                if seans_kapanis_sonrasi and getiri > 2.40:
                     return None, None
                 if getiri < -0.20:
                     return None, None
@@ -3032,7 +3041,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v22.0 - SEANS İÇİ & AKŞAM STRATEJİSİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v22.10 - ESNEK ZİRVE TOLERANSI) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -3050,7 +3059,6 @@ def hisse_analiz_et(
     else:
         aktif_vwap = seans_vwap_son if seans_vwap_son > 0 else vwap
 
-    # Geciken Ichimoku/ADX kilidini hafifletip hızlı para akışı (CMF, OBV, EMA9, VWAP) ağırlıklı onay
     al_onay = sum([
         kapanis > aktif_vwap,
         kapanis > ema9,
@@ -3069,8 +3077,8 @@ def hisse_analiz_et(
         if en_yuksek_gun > 0 else 0.0
     )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 1.35 or kapanis_konum_clv < 0.55))
-        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.00 and getiri >= 3.0)
+        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 2.20 or kapanis_konum_clv < 0.45))
+        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.60 and getiri >= 3.0)
     )
 
     eski_zirve_60 = float(df["High"].iloc[-61:-1].max()) if len(df) >= 61 else fib_tepe
@@ -3080,15 +3088,14 @@ def hisse_analiz_et(
         and (hacim_x < 1.45 or cmf_son < 0.04 or kapanis_konum_clv < 0.68)
     )
 
-    # Akşam & Erken Tiyo: Bugün yorulmamış (getiri <= %2.4, 5G <= %11), tabanda/sıkışmada toplanan hisseler
     yarin_dikkat_adayi = bool(
         (cmf_son >= 0.045)
         and obv_pozitif
         and (kapanis > ema9)
         and (kapanis >= acilis)
         and (kapanis_konum_clv >= 0.78)
-        and (0.15 <= getiri <= 2.40)
-        and (getiri_5g <= 11.0)
+        and (0.15 <= getiri <= 2.80)
+        and (getiri_5g <= 11.5)
         and (44.0 <= rsi <= 64.0)
         and (zirveden_gevseme_yuzde <= 0.85)
         and (
@@ -3114,28 +3121,22 @@ def hisse_analiz_et(
         (not hizli_tarama) and gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
 
-    # Akşam 17:45 sonrası ertesi gün kâr satışı yememek için AL üst sınırını %2.40 ile sınırla;
-    # Seans içinde ise %3.20 (Momentum avcısında %4.50) erken kırılımı yakala
-    if momentum_avcisi:
-        gunluk_erken_esik = 4.50
-    elif seans_kapanis_sonrasi:
-        gunluk_erken_esik = 2.40
-    else:
-        gunluk_erken_esik = min(maks_gunluk_esik, 3.20)
+    # 24 saat boyunca seçtiğiniz kaydırıcı sınırıyla birebir uyumlu çalışır
+    gunluk_erken_esik = 4.50 if momentum_avcisi else min(maks_gunluk_esik, 3.50)
 
     gunluk_ilk_yukselis = bool(
         (vade == "Günlük Al-Sat")
         and (0.30 <= getiri <= gunluk_erken_esik)
-        and (getiri_5g <= 11.5)
+        and (getiri_5g <= 12.0)
         and (kapanis >= acilis)
         and (kapanis > ema5)
         and (kapanis > ema9)
         and (kapanis > aktif_vwap * 0.998)
         and obv_pozitif
-        and (cmf_son >= 0.045)
-        and (45 <= rsi <= 66)
-        and (hacim_x >= 1.15)
-        and (kapanis_konum_clv >= 0.72)
+        and (cmf_son >= 0.040)
+        and (45 <= rsi <= 67)
+        and (hacim_x >= 1.10)
+        and (kapanis_konum_clv >= 0.70)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
