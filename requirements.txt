@@ -1,8 +1,10 @@
 streamlit
-borsapy
 yfinance
 pandas
-matplotlib
-requests
-beautifulsoup4
+numpy
 plotly
+openpyxl
+requests
+pytz
+borsapy
+beautifulsoup4
