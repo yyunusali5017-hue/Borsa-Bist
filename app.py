@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.1 - BORSAPY FAST_INFO ANLIK ÖNCELİKLİ) ====================
+# ==================== PARÇA 2 / 26 (GÜNCEL v22.3 - BORSAPY FAST_INFO & TAM YEDEK URL) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -298,7 +298,7 @@ def _borsapy_fast_info_cek(temiz_kod):
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://hurriyet.com.tr"
+        bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -331,7 +331,8 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 def _google_finance_canli_cek(temiz_kod, headers):
     try:
-        gf_url = f"https://google.com{temiz_kod}:IST"
+        gf_ana = "https://www." + "https://google.com"
+        gf_url = f"{gf_ana}{temiz_kod}:IST"
         r = requests.get(gf_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
@@ -347,7 +348,8 @@ def _google_finance_canli_cek(temiz_kod, headers):
 
 def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        mn_url = f"https://mynet.com{temiz_kod.lower()}/"
+        mn_ana = "https://finans." + "https://mynet.com"
+        mn_url = f"{mn_ana}{temiz_kod.lower()}/"
         r = requests.get(mn_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
