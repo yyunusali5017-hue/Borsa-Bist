@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (GÜNCEL v22.4 - CANLI SEANS ÖNCELİKLİ & TAM URL) ====================
+# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v25.8 - TAM URL & HIZLI ÖNBELLEK) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -347,7 +347,7 @@ def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     except Exception:
         pass
     return None, None
-
+# ==================== PARÇA 2 / 26 (KISIM B - GÜNCEL v25.8 - SEANS İÇİ EN TAZE BAR) ====================
 def _tradingview_tekil_fiyat_cek(temiz_kod):
     try:
         tv_map = _tradingview_bist_temel_cek()
@@ -373,6 +373,24 @@ def _borsapy_fast_info_cek(temiz_kod):
                 return son, onc, vol
         return None, None, None
     return _zaman_asimli_calistir(_sorgu, sure=2.0, varsayilan=(None, None, None))
+
+def _bp_seans_en_taze_fiyat_cek(temiz_kod):
+    tz_tr = pytz.timezone("Europe/Istanbul")
+    simdi_tr = datetime.now(tz_tr)
+    if simdi_tr.weekday() >= 5 or not (10 <= simdi_tr.hour <= 18):
+        return None
+
+    def _sorgu_15m():
+        d15 = bp.Ticker(temiz_kod).history(period="2d", interval="15m")
+        if d15 is not None and not d15.empty:
+            d15.columns = [str(c).title() for c in d15.columns]
+            if "Close" in d15.columns:
+                son_b = _tr_sayi_coz(d15["Close"].dropna().iat[-1])
+                if son_b:
+                    return son_b
+        return None
+
+    return _zaman_asimli_calistir(_sorgu_15m, sure=2.0, varsayilan=None)
 
 @st.cache_data(ttl=5, max_entries=40, show_spinner=False)
 def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
@@ -409,6 +427,11 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
                             break
         except Exception:
             pass
+
+    if son_fiyat is None:
+        taze_son = _bp_seans_en_taze_fiyat_cek(temiz_kod)
+        if taze_son:
+            son_fiyat = taze_son
 
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
@@ -2036,7 +2059,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (KISIM A - GÜNCEL v22.0 - TAM SENKRON FİYAT & SEANS FARKINDALIĞI) ====================
+# ==================== PARÇA 10 / 26 (KISIM A - v22.0 GÜNCEL - ÖNCEKİ KAPANIŞ KORUMALI) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -2129,7 +2152,6 @@ def hisse_analiz_et(
     resmi_onceki = None
     canli_hacim = 0.0
 
-    # 1. Öncelik: Tekil ve doğrulama modlarında en güncel Türk kaynakları (Bigpara / borsapy)
     if tekil_mod:
         tr_son, tr_onc, tr_vol = turk_kaynak_fiyat_getir(temiz, api_url)
         if tr_son and tr_son > 0:
@@ -2139,7 +2161,6 @@ def hisse_analiz_et(
         if tr_vol and tr_vol > 0:
             canli_hacim = float(tr_vol)
 
-    # 2. Öncelik: TradingView canlı tablosu
     if isinstance(tv, dict) and tv:
         if canli_fiyat is None and tv.get("son_fiyat") and float(tv["son_fiyat"]) > 0:
             canli_fiyat = float(tv["son_fiyat"])
@@ -2154,19 +2175,42 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - GÜNCEL v21.6 - 24 SAAT KESİNTİSİZ TARAMA) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - v22.0 GÜNCEL - ÖNCEKİ KAPANIŞ KORUMALI) ====================
+    tz_ist = pytz.timezone("Europe/Istanbul")
+    bugun_tarih_str = datetime.now(tz_ist).strftime("%Y-%m-%d")
+    son_bar_tarih_str = pd.Timestamp(df.index.max()).strftime("%Y-%m-%d")
+
+    if resmi_onceki is None and len(df) >= 2 and son_bar_tarih_str < bugun_tarih_str:
+        resmi_onceki = float(df.get("Close").iat[-1])
+
     tablo_son = float(df.get("Close").iat[-1])
     kaynak_uyumsuzluk_riski = False
     if canli_fiyat is not None and tablo_son > 0:
         kaynak_fark_yuzde = abs(canli_fiyat - tablo_son) / tablo_son * 100.0
         if kaynak_fark_yuzde > 11.0:
             kaynak_uyumsuzluk_riski = True
-        son_idx = df.index.max()
-        df.loc[son_idx, "Close"] = canli_fiyat
-        if canli_fiyat > float(df.loc[son_idx, "High"]):
-            df.loc[son_idx, "High"] = canli_fiyat
-        if canli_fiyat < float(df.loc[son_idx, "Low"]):
-            df.loc[son_idx, "Low"] = canli_fiyat
+
+        if son_bar_tarih_str < bugun_tarih_str:
+            yeni_idx = pd.Timestamp(bugun_tarih_str)
+            if getattr(df.index, "tz", None) is not None:
+                yeni_idx = yeni_idx.tz_localize(df.index.tz)
+            yeni_satir = df.iloc[[-1]].copy()
+            yeni_satir.index = [yeni_idx]
+            yeni_satir["Open"] = canli_fiyat
+            yeni_satir["High"] = canli_fiyat
+            yeni_satir["Low"] = canli_fiyat
+            yeni_satir["Close"] = canli_fiyat
+            yeni_satir["Volume"] = canli_hacim if canli_hacim > 0 else 0.0
+            df = pd.concat([df, yeni_satir])
+            if resmi_onceki is None:
+                resmi_onceki = tablo_son
+        else:
+            son_idx = df.index.max()
+            df.loc[son_idx, "Close"] = canli_fiyat
+            if canli_fiyat > float(df.loc[son_idx, "High"]):
+                df.loc[son_idx, "High"] = canli_fiyat
+            if canli_fiyat < float(df.loc[son_idx, "Low"]):
+                df.loc[son_idx, "Low"] = canli_fiyat
 
     if resmi_onceki is not None and resmi_onceki > 0 and len(df) >= 2:
         onceki_idx = df.index[-2]
@@ -5698,7 +5742,7 @@ with sekme1:
                         config={"scrollZoom": True, "displayModeBar": True},
                         key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                     )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v18.1 - MALİYET AKTARIMI) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v25.8 - BANKA FİYATI KALICILIĞI) ====================
 with sekme3:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -5759,6 +5803,10 @@ with sekme3:
     if tek_buton:
         turk_kaynak_fiyat_getir.clear()
         st.session_state["tekil_aktif_kod"] = tek_kod
+        if banka_fiyat_str:
+            st.session_state[f"kayitli_banka_fiyat_{tek_kod}"] = banka_fiyat_str
+        else:
+            st.session_state.pop(f"kayitli_banka_fiyat_{tek_kod}", None)
 
     calisacak_tek_kod = (
         tek_kod if tek_buton
@@ -5772,10 +5820,15 @@ with sekme3:
             st.error("Geçerli bir BIST hisse kodu girin.")
             st.stop()
         sembol_tek = f"{temiz_tek}.IS"
+        etkin_banka_str = (
+            banka_fiyat_str
+            if banka_fiyat_str
+            else st.session_state.get(f"kayitli_banka_fiyat_{temiz_tek}", "")
+        )
         try:
             banka_fiyat = (
-                float(banka_fiyat_str.replace(",", "."))
-                if banka_fiyat_str
+                float(etkin_banka_str.replace(",", "."))
+                if etkin_banka_str
                 else 0.0
             )
         except Exception:
@@ -5816,7 +5869,7 @@ with sekme3:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
- # ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v19.2 - SATILABİLİR POZİSYON UYUMU) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v19.2 - SATILABİLİR POZİSYON UYUMU) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get("Robot Özeti")
                 sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
