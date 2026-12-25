@@ -205,13 +205,22 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.1 FIX - TAM URL & HIZLI ÖNBELLEK) ====================
+# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.4 - KİLİT KORUMALI & TAM URL) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
+_GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
-    islem = _GLOBAL_ZAMAN_ASIMI_HAVUZU.submit(fn)
+    if not _GLOBAL_ZAMAN_ASIMI_KONTENJAN.acquire(blocking=False):
+        return varsayilan
     try:
-        return islem.result(timeout=sure)
+        islem = _GLOBAL_ZAMAN_ASIMI_HAVUZU.submit(fn)
+    except Exception:
+        _GLOBAL_ZAMAN_ASIMI_KONTENJAN.release()
+        return varsayilan
+
+    islem.add_done_callback(lambda _f: _GLOBAL_ZAMAN_ASIMI_KONTENJAN.release())
+    try:
+        return islem.result(timeout=max(float(sure), 0.1))
     except Exception:
         islem.cancel()
         return varsayilan
