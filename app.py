@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v25.8 - TAM URL & HIZLI ÖNBELLEK) ====================
+# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.1 FIX - TAM URL & HIZLI ÖNBELLEK) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
 def _zaman_asimli_calistir(fn, sure=4.0, varsayilan=None):
@@ -285,7 +285,7 @@ def _tr_sayi_coz(metin):
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://hurriyet.com.tr"
+        bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -3085,7 +3085,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v22.10 - ESNEK ZİRVE TOLERANSI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v22.1 FIX - TEPE & AKŞAM KORUMALI) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -3121,8 +3121,8 @@ def hisse_analiz_et(
         if en_yuksek_gun > 0 else 0.0
     )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 2.20 or kapanis_konum_clv < 0.45))
-        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.60 and getiri >= 3.0)
+        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 0.85 or kapanis_konum_clv < 0.72))
+        or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.40 and getiri >= 3.0)
     )
 
     eski_zirve_60 = float(df["High"].iloc[-61:-1].max()) if len(df) >= 61 else fib_tepe
@@ -3137,11 +3137,11 @@ def hisse_analiz_et(
         and obv_pozitif
         and (kapanis > ema9)
         and (kapanis >= acilis)
-        and (kapanis_konum_clv >= 0.78)
-        and (0.15 <= getiri <= 2.80)
-        and (getiri_5g <= 11.5)
+        and (kapanis_konum_clv >= 0.80)
+        and (0.15 <= getiri <= 2.30)
+        and (getiri_5g <= 10.5)
         and (44.0 <= rsi <= 64.0)
-        and (zirveden_gevseme_yuzde <= 0.85)
+        and (zirveden_gevseme_yuzde <= 0.65)
         and (
             (bugun_sikisma and sqz_mom_son > 0)
             or ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -3151,13 +3151,13 @@ def hisse_analiz_et(
     )
 
     endeks_veya_sektor_zayif = bool(
-        (endeks_degisim < -0.60)
-        or (sektor_degisim is not None and sektor_degisim < -0.80)
+        (endeks_degisim <= -0.60)
+        or (sektor_degisim is not None and sektor_degisim <= -0.75)
     )
     gunluk_ayrisma_yetersiz = bool(
         (vade == "Günlük Al-Sat")
         and endeks_veya_sektor_zayif
-        and (rolatif_guc < 0.60)
+        and (rolatif_guc < 1.35)
     )
 
     endeks_baskili = endeks_degisim <= -1.5
@@ -3165,22 +3165,28 @@ def hisse_analiz_et(
         (not hizli_tarama) and gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
 
-    # 24 saat boyunca seçtiğiniz kaydırıcı sınırıyla birebir uyumlu çalışır
-    gunluk_erken_esik = 4.50 if momentum_avcisi else min(maks_gunluk_esik, 3.50)
+    simdi_saat_tr = datetime.now(pytz.timezone("Europe/Istanbul"))
+    aksam_kapanis_saati = (simdi_saat_tr.hour > 17) or (simdi_saat_tr.hour == 17 and simdi_saat_tr.minute >= 30) or (simdi_saat_tr.hour < 10)
+    if momentum_avcisi:
+        gunluk_erken_esik = 4.50
+    elif aksam_kapanis_saati:
+        gunluk_erken_esik = min(maks_gunluk_esik, 2.30)
+    else:
+        gunluk_erken_esik = min(maks_gunluk_esik, 3.20)
 
     gunluk_ilk_yukselis = bool(
         (vade == "Günlük Al-Sat")
         and (0.30 <= getiri <= gunluk_erken_esik)
-        and (getiri_5g <= 12.0)
+        and (getiri_5g <= 11.0)
         and (kapanis >= acilis)
         and (kapanis > ema5)
         and (kapanis > ema9)
         and (kapanis > aktif_vwap * 0.998)
         and obv_pozitif
         and (cmf_son >= 0.040)
-        and (45 <= rsi <= 67)
+        and (45 <= rsi <= 66)
         and (hacim_x >= 1.10)
-        and (kapanis_konum_clv >= 0.70)
+        and (kapanis_konum_clv >= 0.74)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
