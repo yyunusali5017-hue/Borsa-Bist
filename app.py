@@ -3085,7 +3085,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - GÜNCEL v22.1 FIX - TEPE & AKŞAM KORUMALI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - v22.2 FIX - KADEMELİ GEVŞEME & AKŞAM KORUMALI) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -3120,8 +3120,18 @@ def hisse_analiz_et(
         ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0
         if en_yuksek_gun > 0 else 0.0
     )
+    gun_ici_marj_yuzde = (
+        ((en_yuksek_gun - en_dusuk_gun) / en_dusuk_gun) * 100.0
+        if en_dusuk_gun > 0 else 0.0
+    )
     gunluk_zirve_bozuldu = bool(
-        (vade == "Günlük Al-Sat" and (zirveden_gevseme_yuzde > 0.85 or kapanis_konum_clv < 0.72))
+        (
+            vade == "Günlük Al-Sat"
+            and (
+                zirveden_gevseme_yuzde > 1.35
+                or (gun_ici_marj_yuzde > 1.50 and kapanis_konum_clv < 0.62)
+            )
+        )
         or (vade != "Günlük Al-Sat" and zirveden_gevseme_yuzde > 2.40 and getiri >= 3.0)
     )
 
@@ -3186,7 +3196,7 @@ def hisse_analiz_et(
         and (cmf_son >= 0.040)
         and (45 <= rsi <= 66)
         and (hacim_x >= 1.10)
-        and (kapanis_konum_clv >= 0.74)
+        and (kapanis_konum_clv >= 0.65 or gun_ici_marj_yuzde <= 1.50)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_ayrisma_yetersiz
@@ -3634,7 +3644,7 @@ def hisse_analiz_et(
             f"acele etme. Hacim artışıyla birlikte {al_alt}-{al_ust} ₺ "
             f"bölgesini takip et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v22.3 - YÖNSÜZ SIKIŞMA EN BAŞTAN ELENİR) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - v22.2 FIX - DESTEK TUTUNMA & UYGUN DEĞİL AYRIMI) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3649,6 +3659,13 @@ def hisse_analiz_et(
             f"Yukarı dönüş sinyali belirdi ama para girişi henüz zayıf, "
             f"bekle. {kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış "
             f"olursa tekrar kontrol et.{temel_cumle}"
+        )
+    elif getiri >= 0.0 and kapanis > stop_loss and (kapanis >= sma50 * 0.98 or cmf_son > -0.02):
+        karar = f"🟡 DESTEKTE / ORTALAMA ALTI ({hacim_x:.1f}x) — BEKLE"
+        ozet = (
+            f"Fiyat {stop_loss} ₺ ana stop üzerinde tutunuyor (%{getiri:+.2f}) ancak "
+            f"kısa vadeli ortalamalar henüz geçilmedi. Alım onayı için "
+            f"{kontrol_esik_fiyat} ₺ üzerine çıkmasını bekle.{temel_cumle}"
         )
     else:
         if getiri > 0.5:
@@ -3732,7 +3749,12 @@ def hisse_analiz_et(
     elif any(b_etk in karar for b_etk in bekleme_etiketleri):
         onerilen_lot = 0
         al_bolgesi_metin = f"{al_alt} - {al_ust}"
-        if kapanis <= al_ust * 1.003:
+        if "DESTEKTE / ORTALAMA ALTI" in karar:
+            satis_plani_metin = (
+                f"⏳ Şu An Alım Yok — Fiyat destek üzerinde tutunuyor, "
+                f"onay için {kontrol_esik_fiyat} ₺ üzerini bekle"
+            )
+        elif kapanis <= al_ust * 1.003:
             satis_plani_metin = (
                 f"⏳ Şu An Alım Yok — Fiyat destek bölgesinde ({al_alt} - {al_ust} ₺), "
                 f"hacimli yükseliş onayı bekle"
