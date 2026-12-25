@@ -5068,7 +5068,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.4 - KISMİ BORSAPY YEDEK & ERKEN ADAY KORUMA) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.5 - PİYASA RÖNTGENİ DOĞRU SIRALAMA) ====================
     @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -5140,21 +5140,30 @@ with sekme1:
         return sonuc_sozluk
 
     def _sinyal_oncelik_puani(sinyal_metin):
-        metin = str(sinyal_metin or "")
-        if "SATILABİLİR" in metin or "AŞAĞI KIRILIM" in metin or "UYGUN DEĞİL" in metin:
+        metin = str(sinyal_metin or "").upper()
+        # Önce tüm olumsuz / düşüş riskli sinyalleri en alt gruba (1.0) ayır
+        if (
+            "SATILABİLİR" in metin
+            or "AŞAĞI KIRILIM" in metin
+            or "UYGUN DEĞİL" in metin
+            or "DÜŞÜŞ RİSKİ" in metin
+            or "AŞAĞI PATLAMA" in metin
+            or "DESTEK KAYBI" in metin
+            or "SERT DÜŞÜŞ" in metin
+        ):
             return 1.0
+        if "TEMKİNLİ" in metin:
+            return 3.8
         if "ALINABİLİR" in metin or "DİREKT AL" in metin or "GÜÇLÜ AL" in metin:
             return 5.0
         if "SIKIŞTI" in metin:
             if "YÖNÜ NET DEĞİL" in metin:
-                return 2.2
+                return 2.4
             if "YUKARI PATLAMA BEKLİYOR" in metin:
                 return 4.6
-            return 3.6
-        if "TEMKİNLİ" in metin:
-            return 3.5
+            return 3.4
         if "DİRENCE" in metin or "BEKLE" in metin or "TUT" in metin:
-            return 3.0
+            return 2.8
         return 2.0
 
     def _erken_asama_adayi_mi(satir):
