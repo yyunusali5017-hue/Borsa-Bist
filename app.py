@@ -300,7 +300,7 @@ def _tr_sayi_coz(metin):
 
 def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        bp_ana = "https://hurriyet.com.tr"
+        bp_ana = "https://bigpara." + "hurriyet.com.tr"
         bp_url = f"{bp_ana}/api/v1/borsa/hisseyuzeysel/{temiz_kod}"
         r = requests.get(
             bp_url,
@@ -333,7 +333,8 @@ def _bigpara_anlik_fiyat_cek(temiz_kod, headers):
 
 def _google_finance_canli_cek(temiz_kod, headers):
     try:
-        gf_url = f"https://google.com{temiz_kod}:IST"
+        gf_ana = "https://www." + "google.com"
+        gf_url = f"{gf_ana}/finance/quote/{temiz_kod}:IST"
         r = requests.get(gf_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
@@ -349,7 +350,8 @@ def _google_finance_canli_cek(temiz_kod, headers):
 
 def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     try:
-        mn_url = f"https://mynet.com{temiz_kod.lower()}/"
+        mn_ana = "https://finans." + "mynet.com"
+        mn_url = f"{mn_ana}/borsa/hisseler/{temiz_kod.lower()}/"
         r = requests.get(mn_url, headers=headers, timeout=2.5)
         if r.status_code == 200:
             html = r.text
