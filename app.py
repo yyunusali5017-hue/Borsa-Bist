@@ -2188,7 +2188,7 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - v22.0 GÜNCEL - ÖNCEKİ KAPANIŞ KORUMALI) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - v22.6 GÜNCEL - GERÇEKÇİ MUM & HACİM KORUMALI) ====================
     tz_ist = pytz.timezone("Europe/Istanbul")
     bugun_tarih_str = datetime.now(tz_ist).strftime("%Y-%m-%d")
     son_bar_tarih_str = pd.Timestamp(df.index.max()).strftime("%Y-%m-%d")
@@ -2209,9 +2209,10 @@ def hisse_analiz_et(
                 yeni_idx = yeni_idx.tz_localize(df.index.tz)
             yeni_satir = df.iloc[[-1]].copy()
             yeni_satir.index = [yeni_idx]
-            yeni_satir["Open"] = canli_fiyat
-            yeni_satir["High"] = canli_fiyat
-            yeni_satir["Low"] = canli_fiyat
+            onceki_resmi_kapanis = float(df["Close"].iat[-1])
+            yeni_satir["Open"] = onceki_resmi_kapanis
+            yeni_satir["High"] = max(onceki_resmi_kapanis, canli_fiyat)
+            yeni_satir["Low"] = min(onceki_resmi_kapanis, canli_fiyat)
             yeni_satir["Close"] = canli_fiyat
             yeni_satir["Volume"] = canli_hacim if canli_hacim > 0 else 0.0
             df = pd.concat([df, yeni_satir])
@@ -2231,9 +2232,8 @@ def hisse_analiz_et(
 
     if canli_hacim > 0:
         son_idx = df.index.max()
-        mevcut_son_vol = float(df.loc[son_idx, "Volume"])
-        if canli_hacim > mevcut_son_vol * 0.5:
-            df.loc[son_idx, "Volume"] = max(mevcut_son_vol, canli_hacim)
+        if pd.Timestamp(son_idx).strftime("%Y-%m-%d") == bugun_tarih_str:
+            df.loc[son_idx, "Volume"] = canli_hacim
 
     kapanis = float(df.get("Close").iat[-1])
     acilis = float(df.get("Open").iat[-1])
@@ -2342,11 +2342,11 @@ def hisse_analiz_et(
                 return None, None
         else:
             if vade == "Günlük Al-Sat" and not ayarlar.get("sadece_patlama", False) and not herhangi_sikisma_on:
-                if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.35:
+                if gap_veya_tavan_riski or erken_prim_astimi or getiri < -0.45:
                     return None, None
                 if getiri_5g > 11.5:
                     return None, None
-                if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.58:
+                if (en_yuksek_gun > en_dusuk_gun) and kapanis_konum_clv < 0.55:
                     return None, None
             if vade == "Orta Vade" and getiri <= -3.5:
                 return None, None
@@ -3215,7 +3215,7 @@ def hisse_analiz_et(
         and not gunluk_ayrisma_yetersiz
         and not boga_tuzagi_riski
     )
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v19.8 - EKSİK DEĞİŞKENLER EKLENDİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v22.6 - 3 VADE ÖZEL KURAL MOTORU) ====================
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
         hizli_ort = max(ema5, ema9)
@@ -3351,12 +3351,46 @@ def hisse_analiz_et(
         and rsi < 46
         and ("Pozitif Uyumsuzluk" in uyumsuzluk_durum or cmf_son > 0.01)
     )
+
+    # 1. Günlük Al-Sat Özel Trend Kuralı (Hızlı EMA9 + Seans VWAP)
     gunluk_trend_uygun = bool(
-        (kapanis > ema9)
+        (vade == "Günlük Al-Sat")
+        and (kapanis > ema9)
         and (kapanis > ema21)
         and (kapanis > aktif_vwap)
         and (st_son_yon == 1 or psar_pozitif)
     )
+
+    # 2. Orta Vade Özel Trend Kuralı (EMA21 + SMA50 + Haftalık Uyum + ADX >= 18)
+    orta_vade_trend_uygun = bool(
+        (vade == "Orta Vade")
+        and (kapanis > ema21)
+        and (kapanis > sma50)
+        and (ema21 >= sma50 * 0.995)
+        and (st_son_yon == 1)
+        and (adx_son >= 18.0)
+        and (cmf_son >= 0.015)
+        and (40.0 <= rsi <= 70.0)
+        and (haftalik_onay or haftalik_st_pozitif)
+    )
+
+    # 3. Uzun Vade Özel Trend & Bilanço Kuralı (SMA200 + Ichimoku Bulutu + Temel Sağlamlık)
+    uzun_temel_saglam = bool(
+        (fk is None or (0 < fk <= 24.0))
+        and (roe is None or roe >= 12.0)
+        and (borc_ozsermaye is None or borc_ozsermaye <= 190.0)
+    )
+    uzun_vade_trend_uygun = bool(
+        (vade == "Uzun Vade")
+        and (not np.isnan(sma200) and kapanis > sma200)
+        and (kapanis > sma50)
+        and (kapanis > ichi_ust)
+        and (st_son_yon == 1)
+        and (cmf_son >= 0.0)
+        and (38.0 <= haftalik_rsi <= 70.0)
+        and uzun_temel_saglam
+    )
+
     hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
 # ==================== PARÇA 15 / 26 (KISIM 2A - 1. PARÇA - v22.2 FIX) ====================
     sikisma_modu_aktif = bool(
@@ -3563,7 +3597,7 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v19.9 - CMF & RSI KORUMALI PATLAMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v22.6 - VADE BAZLI ALIM KARARLARI) ====================
     elif patlama_var:
         if getiri < 0 or cmf_son < 0 or kapanis < aktif_vwap:
             karar = f"🛑 AŞAĞI PATLAMA ({hacim_x:.1f}x) — SATILABİLİR"
@@ -3647,6 +3681,19 @@ def hisse_analiz_et(
             f"aşamada. {kontrol_esik_fiyat} ₺ üzerinde kapanış olursa tekrar "
             f"kontrol et.{temel_cumle}"
         )
+    elif uzun_vade_trend_uygun and al_onay >= 5:
+        karar = f"🟢 UZUN VADE BÜYÜME TRENDİ ({hacim_x:.1f}x) — ALINABİLİR"
+        ozet = (
+            f"Fiyat 200 günlük ana ortalama ve Ichimoku bulutu üzerinde, "
+            f"haftalık görünüm ve şirket temeli uzun vadeli birikime uygun. "
+            f"{para_cumle}{temel_cumle}"
+        )
+    elif orta_vade_trend_uygun and hacim_onayli and al_onay >= 5:
+        karar = f"🟢 ORTA VADE TREND ONAYLI ({hacim_x:.1f}x) — ALINABİLİR"
+        ozet = (
+            f"EMA21 ve SMA50 üzerinde güçlü trend (ADX: {adx_son:.1f}) ve haftalık "
+            f"uyum sağlandı, orta vadeli kademeli alıma uygun. {para_cumle}{temel_cumle}"
+        )
     elif gunluk_trend_uygun and hacim_onayli and al_onay >= 5 and (
         not tekil_mod or gun_ici_onay
     ):
@@ -3663,7 +3710,7 @@ def hisse_analiz_et(
                 f"{hacim_x:.1f}x), alım bölgesinden alınabilir. {para_cumle}"
                 f"{temel_cumle}"
             )
-    elif gunluk_trend_uygun and al_onay >= 5 and (
+    elif (gunluk_trend_uygun or orta_vade_trend_uygun) and al_onay >= 5 and (
         not tekil_mod or gun_ici_onay
     ):
         karar = f"🟡 HACİM DÜŞÜK ({hacim_x:.1f}x) — BEKLE"
@@ -5364,7 +5411,7 @@ with sekme1:
                     (ema21_ustu_sayac / gecerli_piyasa_sayac) * 100.0, 1
                 )
                 st.session_state["piyasa_genisligi_detay"] = f"{ema21_ustu_sayac}/{gecerli_piyasa_sayac}"                
-# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v22.0 - TAM HİZALI) ====================
+# ==================== PARÇA 21 / 26 (KISIM B1 - GÜNCEL v22.6 - 3 VADE DOĞRULAMA KORUMALI) ====================
             if sonuclar:
                 herhangi_sikisma_tarama = bool(sadece_sikisma or sadece_hacimli_sikisma)
                 on_eleme_limiti = (
@@ -5497,10 +5544,10 @@ with sekme1:
                                 return None, None
                         else:
                             if vade_secimi == "Günlük Al-Sat" and (
-                                canli_getiri < 0.0 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
+                                canli_getiri < -0.45 or canli_getiri > max_gunluk_getiri or "ERKEN KIRILIM GEÇTİ" in karar_guncel
                             ):
                                 return None, None
-                            if vade_secimi == "Orta Vade" and canli_getiri <= -2.5:
+                            if vade_secimi == "Orta Vade" and canli_getiri <= -3.0:
                                 return None, None
 
                     return satir_dict, islenmis_g_df
