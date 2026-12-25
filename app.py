@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v20.8 - TAM IMPORT & PC EKRAN KORUMALI) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v22.4 - BİRLEŞİK TAM IMPORT & PC EKRAN KORUMALI) ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -7,6 +7,7 @@ import numpy as np
 import requests
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
 from datetime import datetime
 import pytz
 import time
@@ -25,10 +26,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v22.3",
+    page_title="Ünalın BIST Robotu Pro v22.4",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v22.3")
+st.title("📈 Ünalın BIST Robotu Pro v22.4")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -203,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj 
+    return mesaj
 # ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.1 FIX - TAM URL & HIZLI ÖNBELLEK) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 
@@ -2059,7 +2060,7 @@ def kontrol_zekasi_degerlendir(df, analiz_bilgisi, vade="Orta Vade"):
         "Hacim Oranı": round(hacim_orani, 2) if hacim_orani is not None else None
     })
     return sonuc
-# ==================== PARÇA 10 / 26 (KISIM A - v22.0 GÜNCEL - ÖNCEKİ KAPANIŞ KORUMALI) ====================
+# ==================== PARÇA 10 / 26 (KISIM A - v22.4 GÜNCEL - İSTANBUL SAAT DİLİMİ & ÖNCEKİ KAPANIŞ KORUMALI) ====================
 def hisse_analiz_et(
     sembol,
     df,
@@ -5058,7 +5059,7 @@ with sekme1:
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
     )
-# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v21.5 - BORSAPY PARALEL YEDEK & RAM KORUMA) ====================
+# ==================== PARÇA 21 / 26 (KISIM A1 - GÜNCEL v22.4 - KISMİ BORSAPY YEDEK & ERKEN ADAY KORUMA) ====================
     @st.cache_data(ttl=300, max_entries=1, show_spinner=False)
     def _piyasa_verisi_cek_önbellekli(hisse_listesi_tuple, periyot):
         sonuc_sozluk = {}
@@ -5097,10 +5098,8 @@ with sekme1:
             except Exception:
                 pass
 
-        # 2. Aşama: Yahoo Finance sunucu IP'sini engellediyse paralel borsapy ile doğrudan çek
+        # 2. Aşama: Yahoo Finance kısmi veya toplu eksik döndürdüyse RAM korumalı borsapy ile tamamla
         eksik_semboller = [s for s in liste if s not in sonuc_sozluk]
-        # Yahoo kısmi sonuç döndürdüğünde de makul büyüklükteki eksik grubu tamamla.
-        # Çok büyük eksik gruplarda 1 GB RAM / istek yükünü korumak için toplu yedeklemeyi sınırlı tut.
         yedek_esik = max(12, int(len(liste) * 0.50))
         if eksik_semboller and (
             len(sonuc_sozluk) < max(5, len(liste) // 3)
@@ -5155,7 +5154,6 @@ with sekme1:
         mum = str(satir.get("Mum Formasyonu", ""))
         sinyal = str(satir.get("Karar / Sinyal", ""))
         ozet = str(satir.get("Robot Özeti", ""))
-        # Düşüş / bozulma etiketleri erken aday havuzuna kesinlikle giremez.
         olumsuz = (
             "SATILABİLİR", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ",
             "ANA TREND AŞAĞI", "DESTEK KAYBI", "UYGUN DEĞİL",
