@@ -205,7 +205,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj
-# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.4 - KİLİT KORUMALI & TAM URL) ====================
+# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v22.7 - KESİNTİSİZ ORTA & UZUN VADE İNDİRME) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 _GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
 
@@ -233,12 +233,36 @@ def _df_ram_kucult(df):
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
     return df
 
-@st.cache_data(ttl=180, max_entries=15, show_spinner=False)
+@st.cache_data(ttl=180, max_entries=20, show_spinner=False)
 def sembol_verisi_indir(temiz_kod, period="2y"):
     kod = str(temiz_kod or "").strip().upper().replace(".IS", "")
     if not kod:
         return None
 
+    yf_sembol = f"{kod}.IS"
+
+    # 1. Öncelik: Hızlı ve standart Yahoo Finance (Orta/Uzun vadede çok daha kararlıdır)
+    for deneme_periyot in (period, "2y", "1y"):
+        try:
+            df = yf.download(
+                yf_sembol,
+                period=deneme_periyot,
+                auto_adjust=True,
+                progress=False,
+                timeout=6
+            )
+            if df is not None and not df.empty:
+                if isinstance(df.columns, pd.MultiIndex):
+                    df.columns = df.columns.get_level_values(0)
+                df = df.dropna(subset=["Close", "High", "Low", "Open", "Volume"]).sort_index()
+                if len(df) >= 35:
+                    return _df_ram_kucult(df)
+        except Exception:
+            pass
+        if deneme_periyot == period and period in ("1y", "2y"):
+            break
+
+    # 2. Yedek: borsapy geçmiş veri servisi
     def _bp_gecmis():
         t = bp.Ticker(kod)
         d = t.history(period=period)
@@ -251,28 +275,11 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
                     return _df_ram_kucult(d)
         return None
 
-    df_bp = _zaman_asimli_calistir(_bp_gecmis, sure=4.0, varsayilan=None)
+    df_bp = _zaman_asimli_calistir(_bp_gecmis, sure=4.5, varsayilan=None)
     if df_bp is not None and len(df_bp) >= 20:
         return df_bp
 
-    yf_sembol = f"{kod}.IS"
-    try:
-        df = yf.download(
-            yf_sembol,
-            period=period,
-            auto_adjust=True,
-            progress=False,
-            timeout=5
-        )
-        if df is not None and not df.empty:
-            if isinstance(df.columns, pd.MultiIndex):
-                df.columns = df.columns.get_level_values(0)
-            df = df.dropna(subset=["Close", "High", "Low", "Open", "Volume"]).sort_index()
-            if not df.empty:
-                return _df_ram_kucult(df)
-    except Exception:
-        pass
-    return df_bp
+    return None
 
 def _tr_sayi_coz(metin):
     try:
@@ -3392,14 +3399,15 @@ def hisse_analiz_et(
     )
 
     hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
-# ==================== PARÇA 15 / 26 (KISIM 2A - 1. PARÇA - v22.2 FIX) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - 1. PARÇA - v22.7 FIX - VADE UYUMLU) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
     )
     pozisyonda_mi = bool(float(ayarlar.get("kisisel_maliyet", 0.0) or 0.0) > 0)
     guclu_tavan_akisi = bool(
-        getiri >= 4.0
+        (vade == "Günlük Al-Sat")
+        and getiri >= 4.0
         and hacim_x >= 1.35
         and cmf_son > 0.03
         and kapanis_konum_clv >= 0.78
@@ -3464,7 +3472,7 @@ def hisse_analiz_et(
                 f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa "
                 f"tekrar kontrol et."
             )
-    elif (gap_veya_tavan_riski or getiri >= 8.5 or guclu_tavan_akisi) and not momentum_avcisi:
+    elif (vade == "Günlük Al-Sat") and (gap_veya_tavan_riski or getiri >= 8.5 or guclu_tavan_akisi) and not momentum_avcisi:
         if pozisyonda_mi:
             karar = f"🟢 RALLİ / TAVAN AKIŞI (%{getiri:+.2f}) — İZ SÜREN STOPLA TUT"
             ozet = (
@@ -5869,7 +5877,7 @@ with sekme1:
                         config={"scrollZoom": True, "displayModeBar": True},
                         key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                     )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v25.8 - BANKA FİYATI KALICILIĞI) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v22.7 - HIZLI ORTA/UZUN VADE VERİ) ====================
 with sekme3:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
@@ -5974,7 +5982,7 @@ with sekme3:
             f"{temiz_tek} verileri 27 indikatör ve bilanço oranlarıyla değerlendiriliyor..."
         ):
             _, temel_veriler = liste_getir()
-            tek_periyot = "5y" if tek_vade == "Uzun Vade" else ("3y" if tek_vade == "Orta Vade" else "2y")
+            tek_periyot = "5y" if tek_vade == "Uzun Vade" else "2y"
             tek_veri = sembol_verisi_indir(temiz_tek, period=tek_periyot)
             tek_ayar = {
                 'vade': tek_vade,
