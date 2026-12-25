@@ -25,10 +25,10 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="Ünalın BIST Robotu Pro v22.2",
+    page_title="Ünalın BIST Robotu Pro v22.3",
     layout="wide"
 )
-st.title("📈 Ünalın BIST Robotu Pro v22.2")
+st.title("📈 Ünalın BIST Robotu Pro v22.3")
 st.markdown("""
 <style>
 html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="stMetricValue"] {
@@ -2140,7 +2140,10 @@ def hisse_analiz_et(
                 son_tarih = (
                     son_tarih.tz_convert("Europe/Istanbul").tz_localize(None)
                 )
-            gun_farki = (datetime.now() - son_tarih).total_seconds() / 86400.0
+            simdi_istanbul_naif = datetime.now(
+                pytz.timezone("Europe/Istanbul")
+            ).replace(tzinfo=None)
+            gun_farki = (simdi_istanbul_naif - son_tarih).total_seconds() / 86400.0
             if gun_farki > 12 and not tekil_mod:
                 return None, None
             if gun_farki < -1:
@@ -5096,7 +5099,13 @@ with sekme1:
 
         # 2. Aşama: Yahoo Finance sunucu IP'sini engellediyse paralel borsapy ile doğrudan çek
         eksik_semboller = [s for s in liste if s not in sonuc_sozluk]
-        if len(sonuc_sozluk) < max(5, len(liste) // 3) and eksik_semboller:
+        # Yahoo kısmi sonuç döndürdüğünde de makul büyüklükteki eksik grubu tamamla.
+        # Çok büyük eksik gruplarda 1 GB RAM / istek yükünü korumak için toplu yedeklemeyi sınırlı tut.
+        yedek_esik = max(12, int(len(liste) * 0.50))
+        if eksik_semboller and (
+            len(sonuc_sozluk) < max(5, len(liste) // 3)
+            or len(eksik_semboller) <= yedek_esik
+        ):
             def _bp_tekil_yedek(sembol_ad):
                 kod_bp = sembol_ad.replace(".IS", "").strip().upper()
                 try:
@@ -5115,7 +5124,7 @@ with sekme1:
                     pass
                 return sembol_ad, None
 
-            with ThreadPoolExecutor(max_workers=8) as bp_havuzu:
+            with ThreadPoolExecutor(max_workers=4) as bp_havuzu:
                 for s_ad, d_res in bp_havuzu.map(_bp_tekil_yedek, eksik_semboller):
                     if d_res is not None:
                         sonuc_sozluk[s_ad] = d_res
@@ -5146,14 +5155,21 @@ with sekme1:
         mum = str(satir.get("Mum Formasyonu", ""))
         sinyal = str(satir.get("Karar / Sinyal", ""))
         ozet = str(satir.get("Robot Özeti", ""))
+        # Düşüş / bozulma etiketleri erken aday havuzuna kesinlikle giremez.
+        olumsuz = (
+            "SATILABİLİR", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ",
+            "ANA TREND AŞAĞI", "DESTEK KAYBI", "UYGUN DEĞİL",
+            "DÜŞÜŞ RİSKİ", "ÇOK HIZLI YÜKSELDİ", "HACİM ZAYIF"
+        )
+        if any(etiket in sinyal.upper() or etiket in ozet.upper() for etiket in olumsuz):
+            return False
         return (
-            ("PATLAMA" in sp)
-            or ("SIKIŞTI" in sp)
+            ("PATLAMA" in sp and "AŞAĞI" not in sp)
+            or ("SIKIŞTI" in sp and "YÖNÜ NET DEĞİL" not in sp)
             or ("POZİTİF SIKIŞMA" in sp)
             or ("Pozitif Uyumsuzluk" in uyum)
             or ("Sessiz Mal Toplama" in ozet)
             or (mum != "Standart")
-            or ("AŞAĞI KIRILIM" in sinyal)
         )
 
     def _tv_hizli_on_filtrele(hisse_listesi, tv_map):
@@ -6889,7 +6905,7 @@ with sekme2:
     yarin_kayit_dosyasi = "yarin_acilis_kayit.csv"
     yarin_kolonlar = [
         "Tahmin Tarihi", "Hisse", "Kapanış (₺)", "Günlük (%)",
-        "Açılış Puanı", "Pozitif Açılış Olasılığı (%)", "Hacim Katı",
+        "Açılış Puanı", "Pozitif Açılış Olasılığı (%)", "Olasılık Güveni", "Hacim Katı",
         "Tahmin Sebepleri", "Ertesi Gün Açılış (₺)", "Açılış Farkı (%)", "Sonuç"
     ]
 
@@ -7076,13 +7092,15 @@ with sekme2:
             if nihai_puan < 54:
                 return None
 
-            olasilik = round(min(84.0, max(55.0, 46.0 + (nihai_puan * 0.37))), 1)
+            # Puan tek başına istatistiksel olasılık değildir; gerçek oran aşağıda
+            # doğrulanmış geçmiş açılış sonuçlarından kalibre edilir.
             return {
                 "Hisse": kod,
                 "Kapanış (₺)": round(kapanis, 2),
                 "Günlük (%)": round(gunluk_getiri, 2),
                 "Açılış Puanı": nihai_puan,
-                "Pozitif Açılış Olasılığı (%)": olasilik,
+                "Pozitif Açılış Olasılığı (%)": 50.0,
+                "Olasılık Güveni": "Henüz kalibre değil",
                 "Hacim Katı": round(hacim_kat, 2),
                 "Tahmin Sebepleri": " • ".join(sebepler[:4])
             }
@@ -7139,15 +7157,53 @@ with sekme2:
             if y_adaylar:
                 df_gecmis_kal = st.session_state.get("yarin_gecmis_df", pd.DataFrame())
                 dilim_gercek_oranlar = {}
-                if not df_gecmis_kal.empty and "Sonuç" in df_gecmis_kal.columns and "Açılış Puanı" in df_gecmis_kal.columns:
-                    tamamlanan_k = df_gecmis_kal[df_gecmis_kal["Sonuç"].astype(str).str.contains("Açıldı")].copy()
-                    if len(tamamlanan_k) >= 8:
-                        tamamlanan_k["_puan_num"] = pd.to_numeric(tamamlanan_k["Açılış Puanı"], errors="coerce")
-                        for d_ad, alt_s, ust_s in (("dusuk", 50, 64), ("orta", 65, 74), ("yuksek", 75, 100)):
-                            grup = tamamlanan_k[(tamamlanan_k["_puan_num"] >= alt_s) & (tamamlanan_k["_puan_num"] <= ust_s)]
-                            if len(grup) >= 4:
-                                poz_g = grup[grup["Sonuç"].astype(str).str.contains("Pozitif Açıldı")]
-                                dilim_gercek_oranlar[d_ad] = (len(poz_g) / len(grup)) * 100.0
+                genel_gercek_oran = 50.0
+                genel_ornek_sayisi = 0
+                if (
+                    not df_gecmis_kal.empty
+                    and "Sonuç" in df_gecmis_kal.columns
+                    and "Açılış Puanı" in df_gecmis_kal.columns
+                ):
+                    tamamlanan_k = df_gecmis_kal[
+                        df_gecmis_kal["Sonuç"].astype(str).str.contains("Açıldı", na=False)
+                    ].copy()
+                    tamamlanan_k["_puan_num"] = pd.to_numeric(
+                        tamamlanan_k["Açılış Puanı"], errors="coerce"
+                    )
+                    tamamlanan_k = tamamlanan_k.dropna(subset=["_puan_num"])
+                    genel_ornek_sayisi = len(tamamlanan_k)
+                    if genel_ornek_sayisi >= 30:
+                        genel_pozitif = tamamlanan_k["Sonuç"].astype(str).str.contains(
+                            "Pozitif Açıldı", na=False
+                        ).sum()
+                        # Beta(10,10) öncülü küçük örneklemlerde aşırı iyimser/kötümser oranı yumuşatır.
+                        genel_gercek_oran = (
+                            (float(genel_pozitif) + 10.0) /
+                            (float(genel_ornek_sayisi) + 20.0)
+                        ) * 100.0
+
+                    for d_ad, alt_s, ust_s in (
+                        ("dusuk", 50, 64), ("orta", 65, 74), ("yuksek", 75, 100)
+                    ):
+                        grup = tamamlanan_k[
+                            (tamamlanan_k["_puan_num"] >= alt_s)
+                            & (tamamlanan_k["_puan_num"] <= ust_s)
+                        ]
+                        n_grup = len(grup)
+                        if n_grup >= 10:
+                            poz_g = grup["Sonuç"].astype(str).str.contains(
+                                "Pozitif Açıldı", na=False
+                            ).sum()
+                            oran = (
+                                (float(poz_g) + 10.0) / (float(n_grup) + 20.0)
+                            ) * 100.0
+                            dilim_gercek_oranlar[d_ad] = (oran, n_grup)
+
+                on_adaylar = sorted(
+                    y_adaylar,
+                    key=lambda x: (x["Açılış Puanı"], x["Hacim Katı"], x["Günlük (%)"]),
+                    reverse=True
+                )[:35]
 
                 on_adaylar = sorted(
                     y_adaylar,
@@ -7194,14 +7250,25 @@ with sekme2:
                     if nihai_p < 52:
                         return None
 
-                    ham_olasilik = 46.0 + (nihai_p * 0.37)
                     d_anahtar = "yuksek" if nihai_p >= 75 else ("orta" if nihai_p >= 65 else "dusuk")
                     if d_anahtar in dilim_gercek_oranlar:
-                        ham_olasilik = (ham_olasilik * 0.50) + (dilim_gercek_oranlar[d_anahtar] * 0.50)
-
-                    aday_item["Pozitif Açılış Olasılığı (%)"] = round(
-                        min(86.0, max(50.0, ham_olasilik)), 1
-                    )
+                        kalibre_oran, n_dilim = dilim_gercek_oranlar[d_anahtar]
+                        aday_item["Pozitif Açılış Olasılığı (%)"] = round(
+                            float(np.clip(kalibre_oran, 1.0, 99.0)), 1
+                        )
+                        aday_item["Olasılık Güveni"] = (
+                            f"Yüksek (n={n_dilim})" if n_dilim >= 50
+                            else f"Orta (n={n_dilim})" if n_dilim >= 20
+                            else f"Düşük (n={n_dilim})"
+                        )
+                    elif genel_ornek_sayisi >= 30:
+                        aday_item["Pozitif Açılış Olasılığı (%)"] = round(
+                            float(np.clip(genel_gercek_oran, 1.0, 99.0)), 1
+                        )
+                        aday_item["Olasılık Güveni"] = f"Genel geçmiş (n={genel_ornek_sayisi})"
+                    else:
+                        aday_item["Pozitif Açılış Olasılığı (%)"] = 50.0
+                        aday_item["Olasılık Güveni"] = "Yetersiz örneklem — olasılık nötr"
                     return aday_item
 
                 with ThreadPoolExecutor(max_workers=4) as kap_havuzu:
@@ -7243,6 +7310,7 @@ with sekme2:
                             "Günlük (%)": f"{float(r_y['Günlük (%)']):+.2f}",
                             "Açılış Puanı": str(int(r_y["Açılış Puanı"])),
                             "Pozitif Açılış Olasılığı (%)": f"{float(r_y['Pozitif Açılış Olasılığı (%)']):.1f}",
+                            "Olasılık Güveni": str(r_y.get("Olasılık Güveni", "Yetersiz örneklem")),
                             "Hacim Katı": f"{float(r_y['Hacim Katı']):.2f}",
                             "Tahmin Sebepleri": str(r_y["Tahmin Sebepleri"]),
                             "Ertesi Gün Açılış (₺)": "Bekleniyor",
