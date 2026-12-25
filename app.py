@@ -3335,7 +3335,7 @@ def hisse_analiz_et(
         and (st_son_yon == 1 or psar_pozitif)
     )
     hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
-# ==================== PARÇA 15 / 26 (KISIM 2A - GÜNCEL v22.4 - SIFIR YUVARLAMA KORUMALI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - v22.2 FIX - KADEMELİ GEVŞEME & DESTEK UYUMU) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
@@ -3430,12 +3430,15 @@ def hisse_analiz_et(
                 f"Yeniden güç kazanması için {kontrol_esik_fiyat} ₺ üzerini bekle.{temel_cumle}"
             )
         else:
+            destek_notu = (
+                f"şu an {al_alt}-{al_ust} ₺ destek bandında tutunuyor, tekrar güç kazanması için {round(en_yuksek_gun, 2)} ₺ üzerini bekle."
+                if kapanis <= al_ust * 1.003
+                else f"tekrar güç kazanması için {round(en_yuksek_gun, 2)} ₺ üzerini veya {al_alt}-{al_ust} ₺ desteğini bekle."
+            )
             karar = f"🟡 ZİRVEDEN GEVŞEDİ (-%{zirveden_gevseme_yuzde:.1f}) — BEKLE"
             ozet = (
-                f"Hisse gün içi zirvesinden (%{zirveden_gevseme_yuzde:.1f}) geri "
-                f"çekildi ve üst fitil bıraktı, tepeden alma. Tekrar güç kazanması "
-                f"için {round(en_yuksek_gun, 2)} ₺ üzerini veya {al_alt}-{al_ust} ₺ "
-                f"desteğini bekle.{temel_cumle}"
+                f"Hisse gün içi zirvesinden (-%{zirveden_gevseme_yuzde:.1f}) geri "
+                f"çekildi, tepeden alma; {destek_notu}{temel_cumle}"
             )
     elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
         if pozisyonda_mi:
