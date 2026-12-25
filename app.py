@@ -3660,7 +3660,9 @@ def hisse_analiz_et(
             f"bekle. {kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış "
             f"olursa tekrar kontrol et.{temel_cumle}"
         )
-    elif getiri >= 0.0 and kapanis > stop_loss and (kapanis >= sma50 * 0.98 or cmf_son > -0.02):
+    elif (getiri >= 0.0 and kapanis > stop_loss) or (
+        kapanis > stop_loss * 1.015 and getiri > -1.0 and rsi >= 40.0
+    ):
         karar = f"🟡 DESTEKTE / ORTALAMA ALTI ({hacim_x:.1f}x) — BEKLE"
         ozet = (
             f"Fiyat {stop_loss} ₺ ana stop üzerinde tutunuyor (%{getiri:+.2f}) ancak "
