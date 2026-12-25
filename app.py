@@ -3345,7 +3345,7 @@ def hisse_analiz_et(
         and (st_son_yon == 1 or psar_pozitif)
     )
     hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
-# ==================== PARÇA 15 / 26 (KISIM 2A - v22.2 FIX - KADEMELİ GEVŞEME & DESTEK UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - 1. PARÇA - v22.2 FIX) ====================
     sikisma_modu_aktif = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
@@ -3450,6 +3450,7 @@ def hisse_analiz_et(
                 f"Hisse gün içi zirvesinden (-%{zirveden_gevseme_yuzde:.1f}) geri "
                 f"çekildi, tepeden alma; {destek_notu}{temel_cumle}"
             )
+# ==================== PARÇA 15 / 26 (KISIM 2A - 2. PARÇA - v22.2 FIX) ====================
     elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
         if pozisyonda_mi:
             karar = f"🟢 YÜKSELİŞ SÜRÜYOR (%{getiri:+.2f}) — POZİSYONU TUT"
@@ -3481,12 +3482,26 @@ def hisse_analiz_et(
         )
     elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
         kontrol_esik_fiyat = round(max(kontrol_esik_fiyat, eski_zirve_60 * 1.015), 2)
+        if cmf_son >= 0.08 and obv_pozitif:
+            para_detay_not = (
+                f"Hacim henüz düşük ({hacim_x:.2f}x) ancak güçlü para girişi "
+                f"(CMF: {cmf_son:+.2f}) hissenin yavaş yavaş toplandığını gösteriyor"
+            )
+        elif cmf_son > 0.0:
+            para_detay_not = (
+                f"Hacim düşük ({hacim_x:.2f}x), para girişi pozitif (CMF: {cmf_son:+.2f}) "
+                f"ancak kırılım onayı için hacim artışı şart"
+            )
+        else:
+            para_detay_not = (
+                f"Hacim ({hacim_x:.2f}x) ve para girişi (CMF: {cmf_son:+.2f}) yetersiz, "
+                f"boğa tuzağı olabilir"
+            )
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
         ozet = (
-            f"Fiyat eski zirve bölgesini deniyor ama hacim veya para girişi "
-            f"yetersiz, boğa tuzağı olabilir. {kontrol_esik_fiyat} ₺ "
-            f"üzerinde hacimli kalıcı olursa veya {al_alt}-{al_ust} ₺ desteğine "
-            f"çekilirse tekrar kontrol et."
+            f"Fiyat eski zirve bölgesini deniyor; {para_detay_not}. "
+            f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kalıcı olursa veya "
+            f"{al_alt}-{al_ust} ₺ desteğine çekilirse tekrar kontrol et."
         )
     elif testere_piyasa_riski and al_onay >= 5 and not patlama_var and not sikisma_modu_aktif:
         karar = "🟡 YATAY SEYİR — BEKLE"
