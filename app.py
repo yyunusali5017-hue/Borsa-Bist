@@ -3742,7 +3742,7 @@ def hisse_analiz_et(
             f"acele etme. Hacim artışıyla birlikte {al_alt}-{al_ust} ₺ "
             f"bölgesini takip et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL - ÇELİŞKİSİZ UYUMSUZLUK NOTU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v22.8 - HACİM ZAYIF & ERKEN TİYO UYUMU) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3753,9 +3753,18 @@ def hisse_analiz_et(
         mum_formasyon != "Standart" or al_onay >= 4
     ):
         karar = "🟡 HACİM ZAYIF — BEKLE"
+        if cmf_son >= 0.03:
+            hacim_yorum = (
+                f"Yukarı dönüş sinyali ve para girişi pozitif ancak işlem hacmi "
+                f"henüz düşük ({hacim_x:.1f}x), acele etme."
+            )
+        else:
+            hacim_yorum = (
+                f"Yukarı dönüş sinyali belirdi ama hacim ve para girişi henüz "
+                f"zayıf ({hacim_x:.1f}x), bekle."
+            )
         ozet = (
-            f"Yukarı dönüş sinyali belirdi ama para girişi henüz zayıf, "
-            f"bekle. {kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış "
+            f"{hacim_yorum} {kontrol_esik_fiyat} ₺ üzerinde hacimli kapanış "
             f"olursa tekrar kontrol et.{temel_cumle}"
         )
     elif (getiri >= 0.0 and kapanis > stop_loss) or (
@@ -3812,13 +3821,12 @@ def hisse_analiz_et(
 
     alim_uygun_degil_etiketleri = (
         "BÖLÜNME", "AŞAĞI KIRILIM", "AŞAĞI YÖNLÜ", "ANA TREND AŞAĞI",
-        "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL",
-        "HACİM ZAYIF", "AŞAĞI PATLAMA"
+        "DESTEK KAYBI", "SATILABİLİR", "UYGUN DEĞİL", "AŞAĞI PATLAMA"
     )
     bekleme_etiketleri = (
         "BEKLE", "DİRENCE GELDİ", "DİPTEN DÖNÜŞ", "HIZLI TOPARLANDI",
         "DİRENÇ ZORLANIYOR", "YÖNÜ NET DEĞİL", "HACİM BEKLENİYOR",
-        "YUKARI DÖNÜŞ ADAYI"
+        "YUKARI DÖNÜŞ ADAYI", "HACİM ZAYIF"
     )
 
     etkin_sikisma_lot_esik = max(1.20, float(ayarlar.get("min_hacim", 0.85)))
@@ -3866,6 +3874,7 @@ def hisse_analiz_et(
             or "DİRENÇ ZORLANIYOR" in karar
             or "YÖNÜ NET DEĞİL" in karar
             or "HACİM BEKLENİYOR" in karar
+            or "HACİM ZAYIF" in karar
             or "YUKARI DÖNÜŞ ADAYI" in karar
         ):
             satis_plani_metin = (
