@@ -3742,7 +3742,7 @@ def hisse_analiz_et(
             f"acele etme. Hacim artışıyla birlikte {al_alt}-{al_ust} ₺ "
             f"bölgesini takip et.{temel_cumle}"
         )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v22.9 - GERÇEK HACİM & SEANS ONAYI UYUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v23.0 - VADE UYUMLU ORTALAMA AÇIKLAMASI) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
         ozet = (
@@ -3778,10 +3778,17 @@ def hisse_analiz_et(
     elif (getiri >= 0.0 and kapanis > stop_loss) or (
         kapanis > stop_loss * 1.015 and getiri > -1.0 and rsi >= 40.0
     ):
+        if vade == "Uzun Vade":
+            ort_aciklama = "200 günlük ana trend ortalaması (SMA200)"
+        elif vade == "Orta Vade":
+            ort_aciklama = "orta vadeli trend ortalamaları (EMA21 / SMA50)"
+        else:
+            ort_aciklama = "kısa vadeli ortalamalar"
+
         karar = f"🟡 DESTEKTE / ORTALAMA ALTI ({hacim_x:.1f}x) — BEKLE"
         ozet = (
             f"Fiyat {stop_loss} ₺ ana stop üzerinde tutunuyor (%{getiri:+.2f}) ancak "
-            f"kısa vadeli ortalamalar henüz geçilmedi. Alım onayı için "
+            f"{ort_aciklama} henüz geçilmedi. Alım onayı için "
             f"{kontrol_esik_fiyat} ₺ üzerine çıkmasını bekle.{temel_cumle}"
         )
     else:
