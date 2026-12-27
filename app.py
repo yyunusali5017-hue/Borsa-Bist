@@ -2754,7 +2754,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - v26.0 - 4 İLERİ SEÇİCİLİK KALKANI) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - v26.1 - DENGELİ ANALİST KALKANLARI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     dip_donus_formasyonu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2763,17 +2763,17 @@ def hisse_analiz_et(
     )
     erken_dip_donusu = bool(
         dip_donus_formasyonu
-        and (cmf_son > 0.0)
-        and (kapanis > ema5 or kapanis > acilis)
-        and (26.0 <= rsi <= 50.0)
+        and (cmf_son > -0.02)
+        and (kapanis > ema5 * 0.995 or kapanis > acilis)
+        and (24.0 <= rsi <= 52.0)
     )
     erken_uzun_vade_aday = bool(
         (kapanis > sma50)
-        and (ema21 > sma50)
-        and (cmf_son > 0.02)
+        and (ema21 > sma50 * 0.99)
+        and (cmf_son > 0.0)
         and (st_son_yon == 1)
-        and (roe is None or roe >= 12.0)
-        and (borc_ozsermaye is None or borc_ozsermaye <= 200.0)
+        and (roe is None or roe >= 10.0)
+        and (borc_ozsermaye is None or borc_ozsermaye <= 240.0)
     )
 
     rontgen_aktif = bool(ayarlar.get("piyasa_rontgeni", False))
@@ -2796,10 +2796,10 @@ def hisse_analiz_et(
             return None, None
 
         min_hacim_esik = float(ayarlar.get("min_hacim", 0.90))
-        etkin_hacimli_sikisma_esik = max(1.05, min_hacim_esik)
+        etkin_hacimli_sikisma_esik = max(0.95, min_hacim_esik * 0.90)
 
-        sikisma_hazirlik = bool((bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0 and not patlama_var)
-        if hacimli_sikisma_aktif and not ((sikisma_hazirlik or patlama_var) and hacim_x >= etkin_hacimli_sikisma_esik and cmf_son > 0.0):
+        sikisma_hazirlik = bool((bugun_sikisma or son_3_sikisma) and sqz_mom_son >= -0.05 and not patlama_var)
+        if hacimli_sikisma_aktif and not ((sikisma_hazirlik or patlama_var) and hacim_x >= etkin_hacimli_sikisma_esik and cmf_son > -0.02):
             return None, None
         if sikisma_filtre_aktif and not (sikisma_hazirlik or patlama_var):
             return None, None
@@ -2807,18 +2807,18 @@ def hisse_analiz_et(
         if dip_donus_modu:
             if not erken_dip_donusu:
                 return None, None
-            if getiri < -1.5 or getiri > float(ayarlar.get("max_gunluk_getiri", 3.5)):
+            if getiri < -2.0 or getiri > float(ayarlar.get("max_gunluk_getiri", 3.5)):
                 return None, None
 
         if deger_karlilik_modu:
             max_fk_d = float(ayarlar.get("max_fk", 14.0))
             if fk is None or fk <= 0 or fk > max_fk_d:
                 return None, None
-            if pddd is not None and pddd > 3.5:
+            if pddd is not None and pddd > 4.0:
                 return None, None
-            if roe is not None and roe < 12.0:
+            if roe is not None and roe < 10.0:
                 return None, None
-            if kapanis < sma50 * 0.98:
+            if kapanis < sma50 * 0.96:
                 return None, None
 
         herhangi_sikisma_modu = sikisma_filtre_aktif or hacimli_sikisma_aktif
@@ -2827,16 +2827,16 @@ def hisse_analiz_et(
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
                     return None, None
-                if getiri < -0.35:
+                if getiri < -0.50:
                     return None, None
             elif vade == "Orta Vade":
-                if getiri <= -3.0 or getiri > float(ayarlar.get("max_gunluk_getiri", 3.2)) + 1.0:
+                if getiri <= -3.5 or getiri > float(ayarlar.get("max_gunluk_getiri", 3.2)) + 1.5:
                     return None, None
 
         if not ayarlar.get("sadece_bist100", True) and min_tl_esik > 0:
             ort_tl_hacim = kapanis * ort_h20
             tahmini_gun_tl = kapanis * (ort_h20 * hacim_x) if ort_h20 > 0 else (kapanis * bugun_h)
-            if ort_tl_hacim < (min_tl_hacim * 0.70) or tahmini_gun_tl < min_tl_esik:
+            if ort_tl_hacim < (min_tl_esik * 0.65) or tahmini_gun_tl < (min_tl_esik * 0.85):
                 return None, None
 
         if not dip_donus_modu and not herhangi_sikisma_modu and hacim_x < min_hacim_esik:
@@ -2855,18 +2855,18 @@ def hisse_analiz_et(
 
         if ayarlar.get("trend_sarti", True) and not herhangi_sikisma_modu and not dip_donus_modu:
             if vade == "Günlük Al-Sat":
-                ort_ust = (kapanis > ema9) and (kapanis > ema21 * 0.996)
-                yon_ust = (kapanis > vwap * 0.996) and (cmf_son > 0.01) and obv_pozitif
+                ort_ust = (kapanis > ema9 * 0.997) and (kapanis > ema21 * 0.994)
+                yon_ust = (kapanis > vwap * 0.994) and (cmf_son > 0.0) and (obv_pozitif or st_son_yon == 1)
                 if not (ort_ust and yon_ust):
                     return None, None
             elif vade == "Orta Vade":
                 hafta_ok = st_son_yon == 1 or haftalik_onay or haftalik_st_pozitif
-                if not ((kapanis > ema21 and kapanis > sma50 * 0.985 and hafta_ok and cmf_son > 0.0) or erken_dip_donusu):
+                if not ((kapanis > ema21 and kapanis > sma50 * 0.98 and hafta_ok and cmf_son > -0.01) or erken_dip_donusu):
                     return None, None
             elif vade == "Uzun Vade":
                 bulut_ok = (kapanis > ichi_ust) or (kapanis > sma50)
                 if not (
-                    (kapanis > sma200 and bulut_ok and st_son_yon == 1 and cmf_son > 0.0)
+                    (kapanis > sma200 and bulut_ok and st_son_yon == 1 and cmf_son > -0.01)
                     or erken_uzun_vade_aday
                 ):
                     return None, None
@@ -2886,20 +2886,16 @@ def hisse_analiz_et(
         if ayarlar.get("elit_secici_mod", True) and not dip_donus_modu and not patlama_filtre_aktif and not herhangi_sikisma_modu:
             if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
-            # 1. Çoklu Zaman Dilimi (1G + 1H) Trend Kilidi
-            if vade in ("Günlük Al-Sat", "Orta Vade") and not (haftalik_st_pozitif or kapanis > sma50):
-                return None, None
-            # 2. Üst Fitil & Zirveden Gevşeme Kalkanı (Gün içi mal boşaltma koruması)
+            # 1. Zirveden Gevşeme Kalkanı (Gün içi sert mal boşaltma koruması)
             zirve_geri_cekilme = ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0 if en_yuksek_gun > 0 else 0.0
-            if zirve_geri_cekilme > 2.50 or (govde > 0 and ust_fitil > govde * 1.25):
+            if zirve_geri_cekilme > 2.85:
                 return None, None
-            # 3. Piyasa Genişliği / Baskılı Endeks Otomatik Freni
-            pg_oran = float(ayarlar.get("piyasa_genisligi_yuzde", 50.0))
-            if (pg_oran < 40.0 or endeks_degisim <= -0.80) and (hacim_x < 1.20 or cmf_son < 0.03):
+            # 2. Sert Düşüşlü Endeks Otomatik Freni (Yalnızca BIST100 <= -1.25 iken devreye girer)
+            if endeks_degisim <= -1.25 and (hacim_x < 1.15 or cmf_son < 0.02):
                 return None, None
-            # 4. Orta & Uzun Vade Bilanço Kârlılık / Borç Kalkanı
+            # 3. Orta & Uzun Vade Bilanço Kârlılık / Borç Kalkanı
             if vade in ("Orta Vade", "Uzun Vade"):
-                if (roe is not None and roe < 10.0) or (borc_ozsermaye is not None and borc_ozsermaye > 220.0):
+                if (roe is not None and roe < 8.0) or (borc_ozsermaye is not None and borc_ozsermaye > 250.0):
                     return None, None
 # ==================== PARÇA 14 / 26 (2. YARI - GÜNCEL v18.3 - DESTEK BANDI KORUMALI) ====================
     macd, sig, _ = hesapla_macd(df.get("Close"))
@@ -3124,7 +3120,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - v25.9 FIX - KADEMELİ GEVŞEME & ZİRVE KORUMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - v26.1 - DENGELİ BOĞA TUZAĞI & ZİRVE KORUMA) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -3185,7 +3181,7 @@ def hisse_analiz_et(
     zirve_ustu_pay = ((kapanis - eski_zirve_60) / eski_zirve_60) * 100.0 if eski_zirve_60 > 0 else -1.0
     boga_tuzagi_riski = bool(
         (0.0 <= zirve_ustu_pay <= 2.2)
-        and (hacim_x < 1.45 or cmf_son < 0.04 or kapanis_konum_clv < 0.68)
+        and (hacim_x < 1.10 or cmf_son < 0.005 or kapanis_konum_clv < 0.60)
     )
 
     yarin_dikkat_adayi = bool(
@@ -3207,21 +3203,21 @@ def hisse_analiz_et(
     )
 
     endeks_veya_sektor_zayif = bool(
-        (endeks_degisim <= -0.60)
-        or (sektor_degisim is not None and sektor_degisim <= -0.75)
+        (endeks_degisim <= -0.80)
+        or (sektor_degisim is not None and sektor_degisim <= -0.95)
     )
     endeks_sert_saticili = bool(
-        (endeks_degisim <= -1.25)
-        or (sektor_degisim is not None and sektor_degisim <= -1.40)
+        (endeks_degisim <= -1.40)
+        or (sektor_degisim is not None and sektor_degisim <= -1.55)
     )
     sektor_ayrisma_yetersiz = bool(
-        sektor_rolatif_guc is not None and sektor_rolatif_guc < 0.85
+        sektor_rolatif_guc is not None and sektor_rolatif_guc < 0.65
     )
     gunluk_ayrisma_yetersiz = bool(
         (vade == "Günlük Al-Sat")
         and (
-            (endeks_sert_saticili and (rolatif_guc < 2.20 or sektor_ayrisma_yetersiz))
-            or (endeks_veya_sektor_zayif and (rolatif_guc < 1.40 or sektor_ayrisma_yetersiz))
+            (endeks_sert_saticili and (rolatif_guc < 2.00 or sektor_ayrisma_yetersiz))
+            or (endeks_veya_sektor_zayif and (rolatif_guc < 1.20 or sektor_ayrisma_yetersiz))
         )
     )
 
@@ -3230,28 +3226,21 @@ def hisse_analiz_et(
         (not hizli_tarama) and gecmis_adet >= 4 and (gecmis_oran < 42.0 or guven_puani < 30)
     )
 
-    simdi_saat_tr = datetime.now(pytz.timezone("Europe/Istanbul"))
-    aksam_kapanis_saati = (simdi_saat_tr.hour > 17) or (simdi_saat_tr.hour == 17 and simdi_saat_tr.minute >= 30) or (simdi_saat_tr.hour < 10)
-    if momentum_avcisi:
-        gunluk_erken_esik = 4.50
-    elif aksam_kapanis_saati:
-        gunluk_erken_esik = min(maks_gunluk_esik, 2.20)
-    else:
-        gunluk_erken_esik = min(maks_gunluk_esik, 3.20)
+    gunluk_erken_esik = 4.50 if momentum_avcisi else maks_gunluk_esik
 
     gunluk_ilk_yukselis = bool(
         (vade == "Günlük Al-Sat")
-        and (0.30 <= getiri <= gunluk_erken_esik)
-        and (getiri_5g <= 11.0)
-        and (kapanis >= acilis)
-        and (kapanis > ema5)
+        and (0.20 <= getiri <= gunluk_erken_esik)
+        and (getiri_5g <= 12.0)
+        and (kapanis >= acilis * 0.998)
+        and (kapanis > ema5 * 0.998)
         and (kapanis > ema9)
-        and (kapanis > aktif_vwap * 0.998)
+        and (kapanis > aktif_vwap * 0.997)
         and obv_pozitif
-        and (cmf_son >= 0.040)
-        and (45 <= rsi <= 66)
-        and (hacim_x >= 1.10)
-        and (kapanis_konum_clv >= 0.65 or gun_ici_marj_yuzde <= 1.50)
+        and (cmf_son >= 0.025)
+        and (44 <= rsi <= 67)
+        and (hacim_x >= 1.00)
+        and (kapanis_konum_clv >= 0.60 or gun_ici_marj_yuzde <= 1.60)
         and not gap_veya_tavan_riski
         and not gunluk_zirve_bozuldu
         and not gunluk_tepe_gevseme_alim_engel
