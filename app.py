@@ -2924,7 +2924,61 @@ def hisse_analiz_et(
             # 4. Orta & Uzun Vade Bilanço Kârlılık / Borç Kalkanı
             if vade in ("Orta Vade", "Uzun Vade"):
                 if (roe is not None and roe < 10.0) or (borc_ozsermaye is not None and borc_ozsermaye > 220.0):
-                    return None, None 
+                    return None, None
+ # ==================== PARÇA 14 / 26 (2. YARI - EKSİK TAMAMLAYICI BLOK) ====================
+    macd_seri, sig_seri, _ = hesapla_macd(df.get("Close"))
+    macd_son = float(macd_seri.iat[-1]) if pd.notna(macd_seri.iat[-1]) else 0.0
+    sig_son = float(sig_seri.iat[-1]) if pd.notna(sig_seri.iat[-1]) else 0.0
+
+    bbl_seri, bbu_seri = hesapla_bollinger(df.get("Close"), periyot=20, std_carpan=2.0)
+    bbl = float(bbl_seri.iat[-1]) if pd.notna(bbl_seri.iat[-1]) else (kapanis * 0.94)
+    bbu = float(bbu_seri.iat[-1]) if pd.notna(bbu_seri.iat[-1]) else (kapanis * 1.06)
+
+    if vade == "Günlük Al-Sat":
+        destek_baz = max(ema9, ema21 * 0.995) if kapanis > ema9 else min(ema9, ema21)
+        al_alt = round(max(destek_baz * 0.992, kapanis - (atr * 0.75)), 2)
+        al_ust = round(max(al_alt + 0.01, kapanis * 1.003), 2)
+        atr_stop = kapanis - (atr * 1.35)
+        yapi_stop = swing_dip * 0.995 if swing_dip < kapanis else atr_stop
+        stop_loss = round(max(atr_stop, yapi_stop), 2)
+        if (kapanis - stop_loss) < (atr * 0.80):
+            stop_loss = round(kapanis - (atr * 0.95), 2)
+        hedef_1 = round(kapanis + (atr * 1.65), 2)
+        hedef_2 = round(kapanis + (atr * 2.60), 2)
+    elif vade == "Orta Vade":
+        destek_baz = max(ema21, sma50 * 0.99) if kapanis > ema21 else min(ema21, sma50)
+        al_alt = round(max(destek_baz * 0.985, kapanis - (atr * 1.15)), 2)
+        al_ust = round(max(al_alt + 0.01, kapanis * 1.006), 2)
+        atr_stop = kapanis - (atr * 1.85)
+        yapi_stop = max(swing_dip, fib_618) * 0.985 if max(swing_dip, fib_618) < kapanis else atr_stop
+        stop_loss = round(max(atr_stop, yapi_stop), 2)
+        if (kapanis - stop_loss) < (atr * 1.25):
+            stop_loss = round(kapanis - (atr * 1.45), 2)
+        hedef_1 = round(kapanis + (atr * 2.40), 2)
+        hedef_2 = round(kapanis + (atr * 3.80), 2)
+    else:
+        uzun_baz = sma50 if kapanis > sma50 else ema21
+        al_alt = round(max(uzun_baz * 0.975, kapanis - (atr * 1.60)), 2)
+        al_ust = round(max(al_alt + 0.01, kapanis * 1.010), 2)
+        atr_stop = kapanis - (atr * 2.60)
+        yapi_stop = sma200 * 0.98 if (not np.isnan(sma200) and sma200 < kapanis) else atr_stop
+        stop_loss = round(max(atr_stop, yapi_stop), 2)
+        if (kapanis - stop_loss) < (atr * 1.80):
+            stop_loss = round(kapanis - (atr * 2.10), 2)
+        hedef_1 = round(kapanis + (atr * 4.00), 2)
+        hedef_2 = round(kapanis + (atr * 6.50), 2)
+
+    if stop_loss >= kapanis:
+        stop_loss = round(kapanis * 0.96, 2)
+
+    toplam_sermaye = float(ayarlar.get("toplam_sermaye", 100000.0) or 100000.0)
+    risk_yuzde = float(ayarlar.get("risk_yuzde", 1.5) or 1.5)
+    risk_tutari_tl = toplam_sermaye * (risk_yuzde / 100.0)
+    hisse_basi_risk = max(kapanis - stop_loss, 0.01)
+    maks_pozisyon_tutar = toplam_sermaye * 0.20
+    risk_lot = int(np.floor(risk_tutari_tl / hisse_basi_risk))
+    sermaye_lot = int(np.floor(maks_pozisyon_tutar / max(kapanis, 0.01)))
+    onerilen_lot = max(1, min(risk_lot, sermaye_lot)) if kapanis > stop_loss else 0 
 # ==================== PARÇA 15 / 26 (KISIM 1A - v26.0 - DENGELİ BOĞA TUZAĞI & ZİRVE KORUMA) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
