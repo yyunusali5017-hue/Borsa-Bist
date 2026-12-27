@@ -205,7 +205,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
     return mesaj 
-# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL - TEMİZ VERİ & DOĞRU URL) ====================
+# ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v26.2 - DOĞRU YAHOO URL & HIZLI VERİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 _GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
 
@@ -240,6 +240,31 @@ def sembol_verisi_indir(temiz_kod, period="2y"):
         return None
 
     yf_sembol = f"{kod}.IS"
+
+    try:
+        yf_api_ana = "https://query1.finance." + "yahoo.com"
+        r_j = requests.get(
+            f"{yf_api_ana}/v8/finance/chart/{yf_sembol}?range={period}&interval=1d",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=4
+        )
+        if r_j.status_code == 200:
+            res_j = r_j.json().get("chart", {}).get("result")
+            if res_j:
+                ts_j = res_j[0].get("timestamp") or []
+                q_j = (res_j[0].get("indicators", {}).get("quote") or [{}])[0]
+                if len(ts_j) >= 35 and q_j.get("close"):
+                    df_j = pd.DataFrame({
+                        "Open": q_j.get("open"),
+                        "High": q_j.get("high"),
+                        "Low": q_j.get("low"),
+                        "Close": q_j.get("close"),
+                        "Volume": q_j.get("volume")
+                    }, index=pd.to_datetime(ts_j, unit="s")).dropna()
+                    if len(df_j) >= 35:
+                        return _df_ram_kucult(df_j)
+    except Exception:
+        pass
 
     for deneme_periyot in (period, "2y", "1y"):
         try:
@@ -2754,7 +2779,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - v26.1 - DENGELİ ANALİST KALKANLARI) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - v26.2 - DENGELİ ANALİST KALKANLARI) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     dip_donus_formasyonu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2886,14 +2911,11 @@ def hisse_analiz_et(
         if ayarlar.get("elit_secici_mod", True) and not dip_donus_modu and not patlama_filtre_aktif and not herhangi_sikisma_modu:
             if ortalamadan_uzak_riski or testere_piyasa_riski:
                 return None, None
-            # 1. Zirveden Gevşeme Kalkanı (Gün içi sert mal boşaltma koruması)
             zirve_geri_cekilme = ((en_yuksek_gun - kapanis) / en_yuksek_gun) * 100.0 if en_yuksek_gun > 0 else 0.0
             if zirve_geri_cekilme > 2.85:
                 return None, None
-            # 2. Sert Düşüşlü Endeks Otomatik Freni (Yalnızca BIST100 <= -1.25 iken devreye girer)
             if endeks_degisim <= -1.25 and (hacim_x < 1.15 or cmf_son < 0.02):
                 return None, None
-            # 3. Orta & Uzun Vade Bilanço Kârlılık / Borç Kalkanı
             if vade in ("Orta Vade", "Uzun Vade"):
                 if (roe is not None and roe < 8.0) or (borc_ozsermaye is not None and borc_ozsermaye > 250.0):
                     return None, None
@@ -3120,7 +3142,7 @@ def hisse_analiz_et(
     ):
         if rr_oran < min_rr_esik:
             return None, None
-# ==================== PARÇA 15 / 26 (KISIM 1A - v26.1 - DENGELİ BOĞA TUZAĞI & ZİRVE KORUMA) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1A - v26.2 - DENGELİ BOĞA TUZAĞI & ZİRVE KORUMA) ====================
     if hizli_tarama and not ayarlar.get("sadece_yuksek_karne", False):
         gecmis_adet, gecmis_oran, gecmis_getiri, karne_ozet, guven_puani = (
             0, 50.0, 0.0, "Aday Doğrulamada", 50
@@ -4576,7 +4598,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - v25.3 - KESİLMEYEN TAM YORUM DÜZELTMESİ) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - v26.2 - NET AŞAĞI KIRILIM & TAM YORUM) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4610,11 +4632,11 @@ def _mobil_karar_kisalt(metin):
     s = re.sub(r"\s*\([+-]?%\d+(?:\.\d+)?\)", "", s)
     kisaltmalar = (
         ("● YARIN DİKKAT (Düşüş Riski) | ● ", "● DÜŞÜŞ: "),
-        ("● YARIN DİKKAT (Düşüş Riski) | ■ ", "■ DÜŞÜŞ: "),
+        ("● YARIN DİKKAT (Düşüş Riski) | ■ ", "■ "),
         ("● YARIN DİKKAT (Düşüş Riski) | ", "● DÜŞÜŞ: "),
         ("🔴 YARIN DİKKAT (Düşüş Riski) | 🔴 ", "🔴 DÜŞÜŞ: "),
-        ("🔴 YARIN DİKKAT (Düşüş Riski) | 🛑 ", "🛑 DÜŞÜŞ: "),
-        ("🔴 YARIN DİKKAT (Düşüş Riski) | 🟠 ", "🟠 DÜŞÜŞ: "),
+        ("🔴 YARIN DİKKAT (Düşüş Riski) | 🛑 ", "🛑 "),
+        ("🔴 YARIN DİKKAT (Düşüş Riski) | 🟠 ", "🟠 "),
         ("🔴 YARIN DİKKAT (Düşüş Riski) | ", "🔴 DÜŞÜŞ: "),
         ("● YARIN DİKKAT (Erken Tiyo) | ", "● TİYO: "),
         ("🟢 YARIN DİKKAT (Erken Tiyo) | ", "🟢 TİYO: "),
@@ -4635,8 +4657,7 @@ def _mobil_karar_kisalt(metin):
         ("ZİRVEDEN GEVŞEDİ", "ZİRVE GEVŞEDİ"),
         ("ZİRVEDEN SERT DÖNÜŞ", "ZİRVEDEN DÖNDÜ"),
         ("HACİMLİ SERT DÜŞÜŞ", "SERT DÜŞÜŞ"),
-        ("HACİMLİ AŞAĞI KIRILIM", "HACİMLİ KIRILIM"),
-        ("AŞAĞI KIRILIM", "KIRILIM"),
+        ("HACİMLİ AŞAĞI KIRILIM", "AŞAĞI KIRILIM"),
         ("YÜKSELİŞ TRENDİ", "TREND AL"),
         ("HACİMLİ YÜKSELİŞ", "HACİMLİ AL"),
         ("DİRENÇ ZORLANIYOR / TUZAK RİSKİ", "TUZAK RİSKİ"),
