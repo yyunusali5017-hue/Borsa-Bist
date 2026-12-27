@@ -4617,7 +4617,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
     fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
     fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
     return fig
-# ==================== PARÇA 18 / 26 (KISIM 1 - v26.2 - NET AŞAĞI KIRILIM & TAM YORUM) ====================
+# ==================== PARÇA 18 / 26 (KISIM 1 - v26.4 - KISA DİRENCİ KIRAMADI & TAM YORUM) ====================
 def tablo_sutun_sirala(df):
     """En başa Sıra numarası ekler; yanına Hisse, Karar / Sinyal ve fiyat sütunlarını getirir."""
     if df is None or df.empty:
@@ -4671,6 +4671,7 @@ def _mobil_karar_kisalt(metin):
         (" — SATILABİLİR", " SAT"),
         (" — UYGUN DEĞİL", " UYGUN DEĞİL"),
         (" — BEKLE", ""),
+        ("DİRENCİ KIRAMADI / ZİRVE GEVŞEDİ", "DİRENCİ KIRAMADI"),
         ("DİRENCE GELDİ", "DİRENÇTE"),
         ("GÜÇLÜ YÜKSELİŞ", "GÜÇLÜ PRİM (TUT)"),
         ("ZİRVEDEN GEVŞEDİ", "ZİRVE GEVŞEDİ"),
