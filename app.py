@@ -389,7 +389,7 @@ def _mynet_anlik_fiyat_cek(temiz_kod, headers):
     except Exception:
         pass
     return None, None
-# ==================== PARÇA 2 / 26 (KISIM B - GÜNCEL - TRADINGVIEW ÖNCELİKLİ) ====================
+# ==================== PARÇA 2 / 26 (KISIM B - GÜNCEL v26.2 - GERÇEK ANLIK FİYAT ÖNCELİKLİ) ====================
 def _tradingview_tekil_fiyat_cek(temiz_kod):
     try:
         tv_map = _tradingview_bist_temel_cek()
@@ -479,20 +479,7 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         except Exception:
             pass
 
-    if son_fiyat is None:
-        taze_son = _bp_seans_en_taze_fiyat_cek(temiz_kod)
-        if taze_son:
-            son_fiyat = taze_son
-
-    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
-        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
-        if son_fiyat is None and tv_son:
-            son_fiyat = tv_son
-        if onceki_fiyat is None and tv_onc:
-            onceki_fiyat = tv_onc
-        if hacim_deger is None and tv_vol:
-            hacim_deger = tv_vol
-
+    # 1. Öncelik: Bigpara Canlı API (Gecikmesiz anlık BIST verisi)
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         bp_s, bp_o, bp_v = _bigpara_anlik_fiyat_cek(temiz_kod, headers)
         if son_fiyat is None and bp_s:
@@ -502,6 +489,23 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and bp_v:
             hacim_deger = bp_v
 
+    # 2. Öncelik: Google Finance Canlı Verisi
+    if son_fiyat is None or onceki_fiyat is None:
+        gf_s, gf_o = _google_finance_canli_cek(temiz_kod, headers)
+        if son_fiyat is None and gf_s:
+            son_fiyat = gf_s
+        if onceki_fiyat is None and gf_o:
+            onceki_fiyat = gf_o
+
+    # 3. Öncelik: Mynet Finans Canlı Verisi
+    if son_fiyat is None or onceki_fiyat is None:
+        mn_s, mn_o = _mynet_anlik_fiyat_cek(temiz_kod, headers)
+        if son_fiyat is None and mn_s:
+            son_fiyat = mn_s
+        if onceki_fiyat is None and mn_o:
+            onceki_fiyat = mn_o
+
+    # 4. Yedek: borsapy fast_info
     if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
         fi_s, fi_o, fi_v = _borsapy_fast_info_cek(temiz_kod)
         if son_fiyat is None and fi_s:
@@ -511,19 +515,20 @@ def turk_kaynak_fiyat_getir(temiz_kod, api_url=""):
         if hacim_deger is None and fi_v:
             hacim_deger = fi_v
 
-    if son_fiyat is None or onceki_fiyat is None:
-        gf_s, gf_o = _google_finance_canli_cek(temiz_kod, headers)
-        if son_fiyat is None and gf_s:
-            son_fiyat = gf_s
-        if onceki_fiyat is None and gf_o:
-            onceki_fiyat = gf_o
+    # 5. Yedek: TradingView & 15m Barlar (Yalnızca üstteki canlı kaynaklar boş dönerse)
+    if son_fiyat is None or onceki_fiyat is None or hacim_deger is None:
+        tv_son, tv_onc, tv_vol = _tradingview_tekil_fiyat_cek(temiz_kod)
+        if son_fiyat is None and tv_son:
+            son_fiyat = tv_son
+        if onceki_fiyat is None and tv_onc:
+            onceki_fiyat = tv_onc
+        if hacim_deger is None and tv_vol:
+            hacim_deger = tv_vol
 
-    if son_fiyat is None or onceki_fiyat is None:
-        mn_s, mn_o = _mynet_anlik_fiyat_cek(temiz_kod, headers)
-        if son_fiyat is None and mn_s:
-            son_fiyat = mn_s
-        if onceki_fiyat is None and mn_o:
-            onceki_fiyat = mn_o
+    if son_fiyat is None:
+        taze_son = _bp_seans_en_taze_fiyat_cek(temiz_kod)
+        if taze_son:
+            son_fiyat = taze_son
 
     return son_fiyat, onceki_fiyat, hacim_deger
 # ==================== PARÇA 3 / 26 (KISIM A - GÜNCEL v11.0 - TEMİZ & DİNAMİK SEKTÖR) ====================
