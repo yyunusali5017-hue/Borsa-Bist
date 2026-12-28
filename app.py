@@ -2229,20 +2229,24 @@ def hisse_analiz_et(
             canli_fiyat = manuel_fiyat
     except (TypeError, ValueError):
         manuel_fiyat = 0.0
-# ==================== PARÇA 10 / 26 (KISIM B - v25.8 GÜNCEL - SEANS DIŞI SAHTE MUM KORUMALI) ====================
+# ==================== PARÇA 10 / 26 (KISIM B - v26.1 GÜNCEL - ÖNCEKİ KAPANIŞ KAYMA KORUMALI) ====================
     tz_ist = pytz.timezone("Europe/Istanbul")
     simdi_ist = datetime.now(tz_ist)
     bugun_tarih_str = simdi_ist.strftime("%Y-%m-%d")
     son_bar_tarih_str = pd.Timestamp(df.index.max()).strftime("%Y-%m-%d")
     hafta_sonu_veya_seans_disi = (simdi_ist.weekday() >= 5) or (simdi_ist.hour < 10)
 
-    if resmi_onceki is None and len(df) >= 2:
-        if son_bar_tarih_str < bugun_tarih_str and not hafta_sonu_veya_seans_disi:
-            resmi_onceki = float(df.get("Close").iat[-1])
-        else:
-            resmi_onceki = float(df.get("Close").iat[-2])
-
     tablo_son = float(df.get("Close").iat[-1])
+    tablo_bir_onceki = float(df.get("Close").iat[-2]) if len(df) >= 2 else tablo_son
+
+    # Yeni işlem günü başladıysa ancak tarihsel grafikte henüz bugünün mumu yoksa,
+    # grafikteki son bar (tablo_son) doğrudan dünün resmi kapanışıdır; 2 gün öncesine kaymayı engelle.
+    if son_bar_tarih_str < bugun_tarih_str and not hafta_sonu_veya_seans_disi:
+        if resmi_onceki is None or abs(resmi_onceki - tablo_bir_onceki) < 0.005:
+            resmi_onceki = tablo_son
+    elif resmi_onceki is None and len(df) >= 2:
+        resmi_onceki = tablo_bir_onceki
+
     kaynak_uyumsuzluk_riski = False
     if canli_fiyat is not None and tablo_son > 0:
         kaynak_fark_yuzde = abs(canli_fiyat - tablo_son) / tablo_son * 100.0
@@ -2256,15 +2260,14 @@ def hisse_analiz_et(
                 yeni_idx = yeni_idx.tz_localize(df.index.tz)
             yeni_satir = df.iloc[[-1]].copy()
             yeni_satir.index = [yeni_idx]
-            onceki_resmi_kapanis = float(df["Close"].iat[-1])
+            onceki_resmi_kapanis = float(resmi_onceki) if (resmi_onceki and resmi_onceki > 0) else tablo_son
             yeni_satir["Open"] = onceki_resmi_kapanis
             yeni_satir["High"] = max(onceki_resmi_kapanis, canli_fiyat)
             yeni_satir["Low"] = min(onceki_resmi_kapanis, canli_fiyat)
             yeni_satir["Close"] = canli_fiyat
             yeni_satir["Volume"] = canli_hacim if canli_hacim > 0 else 0.0
             df = pd.concat([df, yeni_satir])
-            if resmi_onceki is None:
-                resmi_onceki = tablo_son
+            resmi_onceki = onceki_resmi_kapanis
         else:
             son_idx = df.index.max()
             df.loc[son_idx, "Close"] = canli_fiyat
