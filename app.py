@@ -3277,7 +3277,7 @@ def hisse_analiz_et(
         and not gunluk_ayrisma_yetersiz
         and not boga_tuzagi_riski
     )
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v26.0 - HEDEF UYUMLU ONAY EŞİĞİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v26.1 - VADE BAZLI DİRENÇ & ONAY EŞİĞİ) ====================
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
         hizli_ort = max(ema5, ema9)
@@ -3333,7 +3333,6 @@ def hisse_analiz_et(
         if hedef_2 <= hedef_1:
             hedef_2 = round(hedef_1 + max(atr * 1.4, kapanis * 0.05), 2)
 
-        # Onay eşiği Hedef 1'e çok yakınsa veya üstündeyse önce EMA21/SMA50 ara kırılımını baz al
         if kontrol_esik_fiyat >= hedef_1 * 0.94:
             ara_orta = min(ema21, sma50) if kapanis < min(ema21, sma50) else max(ema21, kapanis)
             kontrol_esik_fiyat = round(min(ara_orta * 1.008, hedef_1 * 0.90), 2)
@@ -3351,7 +3350,6 @@ def hisse_analiz_et(
         if hedef_2 <= hedef_1:
             hedef_2 = round(hedef_1 + max(atr * 2.5, kapanis * 0.10), 2)
 
-        # SMA200 çok yukarıdaysa onay eşiğinin Hedef 1'i aşmasını önle, ara trend dönüşünü (EMA21/SMA50) kullan
         if kontrol_esik_fiyat >= hedef_1 * 0.92:
             ara_uzun = (
                 sma50 if (kapanis < sma50 and sma50 < hedef_1 * 0.88)
@@ -3365,21 +3363,26 @@ def hisse_analiz_et(
     yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
 
     if vade == "Günlük Al-Sat":
-        en_yakin_direnc = min([d for d in (piv_r1, fib_tepe) if d > kapanis], default=hedef_1)
+        en_yakin_direnc = min([d for d in (piv_r1, swing_tepe, fib_tepe) if d > kapanis], default=hedef_1)
         en_yakin_destek = max([d for d in (ema9, ema21, piv_s1) if d <= kapanis], default=al_alt)
+        direnc_tampon_esik = 1.5
     elif vade == "Orta Vade":
-        en_yakin_direnc = fib_tepe if fib_tepe > kapanis else hedef_1
+        en_yakin_direnc = min([d for d in (fib_tepe, fib_ext_1272, hedef_1) if d > kapanis * 1.015], default=hedef_1)
         en_yakin_destek = max([d for d in (ema21, sma50, fib_618) if d <= kapanis], default=al_alt)
+        direnc_tampon_esik = 2.8
     else:
-        en_yakin_direnc = fib_tepe if fib_tepe > kapanis else hedef_1
+        en_yakin_direnc = min([d for d in (fib_ext_1272, fib_ext_1618, hedef_1) if d > kapanis * 1.04], default=hedef_1)
         uzun_destek_adaylar = [d for d in (sma50, fib_618) if d <= kapanis]
         if not np.isnan(sma200) and sma200 <= kapanis:
             uzun_destek_adaylar.append(sma200)
         en_yakin_destek = max(uzun_destek_adaylar, default=al_alt)
+        direnc_tampon_esik = 4.5
 
     ilk_dirence_uzaklik = ((en_yakin_direnc - kapanis) / kapanis) * 100.0 if kapanis > 0 else 99.0
-    direnc_tampon_esik = 1.5
-    ilk_dirence_geldi = bool(0 <= ilk_dirence_uzaklik <= direnc_tampon_esik)
+    ilk_dirence_geldi = bool(
+        (vade != "Uzun Vade" and 0 <= ilk_dirence_uzaklik <= direnc_tampon_esik)
+        or (vade == "Uzun Vade" and 0 <= ilk_dirence_uzaklik <= 2.0 and not uzun_vade_trend_uygun)
+    )
 
     destege_uzaklik = ((kapanis - en_yakin_destek) / kapanis) * 100.0 if kapanis > 0 else 99.0
     destege_geldi = bool(0 <= destege_uzaklik <= 2.2 and kapanis > stop_loss)
@@ -3589,7 +3592,7 @@ def hisse_analiz_et(
                 f"Hisse gün içinde yükselip direnci kıramadı ve zirvesinden (-%{zirveden_gevseme_yuzde:.1f}) geri "
                 f"çekildi, tepeden alma; {destek_notu}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2A - 2. PARÇA - v25.7 FIX) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - 2. PARÇA - GÜNCEL v26.1 - VADE BAZLI YORUM) ====================
     elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
         if pozisyonda_mi:
             karar = f"🟢 YÜKSELİŞ SÜRÜYOR (%{getiri:+.2f}) — POZİSYONU TUT"
@@ -3599,7 +3602,7 @@ def hisse_analiz_et(
                 f"veya {hedef_1} ₺ hedefine kadar pozisyonu koru."
             )
         else:
-            karar = f"🟡 ERKEN KIRILIM GEÇTİ (%{getiri:+.2f}) — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
+            karar = f"🟡 YUKARI GİTTİ / PRİMLENDİ (%{getiri:+.2f}) — YENİ ALIM BEKLE (ELİNDE VARSA TUT)"
             ozet = (
                 f"Dışarıdaysan %{maks_gunluk_esik:.1f} erken giriş sınırını aştığı için tepeden kovalama "
                 f"({al_alt}-{al_ust} ₺ desteğini bekle). 💡 Elinde hisse varsa SATMA: Trend pozitif, "
@@ -3662,17 +3665,31 @@ def hisse_analiz_et(
             f"{destek_ifade}{temel_cumle}"
         )
     elif ilk_dirence_geldi and al_onay >= 6 and not sikisma_modu_aktif:
-        karar = "⚠️ DİRENCE GELDİ — BEKLE"
-        destek_ifade = (
-            f"Fiyat şu an {al_alt}-{al_ust} ₺ destek bölgesinde; {round(en_yakin_direnc, 2)} ₺ direncinin hacimli kırılmasını bekle."
-            if kapanis <= al_ust * 1.003
-            else f"Ya direncin kırılmasını ya da {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
-        )
-        ozet = (
-            f"Yükseliş var ama hisse ilk güçlü dirence "
-            f"({round(en_yakin_direnc, 2)} ₺) yaklaştı, şimdi alma. "
-            f"{destek_ifade}{temel_cumle}"
-        )
+        if vade == "Günlük Al-Sat":
+            karar = "⚠️ GÜNLÜK DİRENCE GELDİ — BEKLE"
+            destek_ifade = (
+                f"Fiyat şu an {al_alt}-{al_ust} ₺ kısa vadeli destek bandında; "
+                f"{round(en_yakin_direnc, 2)} ₺ gün içi direncinin hacimli kırılmasını bekle."
+                if kapanis <= al_ust * 1.003
+                else f"Günlük al-sat için {round(en_yakin_direnc, 2)} ₺ direncinin kırılmasını ya da {al_alt}-{al_ust} ₺ desteğine gevşemesini bekle."
+            )
+            ozet = (
+                f"Kısa vadeli yükseliş var ama hisse ilk dirence ({round(en_yakin_direnc, 2)} ₺) dayandı, "
+                f"tepeden alma. {destek_ifade}{temel_cumle}"
+            )
+        elif vade == "Orta Vade":
+            karar = "⚠️ ORTA VADE ZİRVE DİRENCİ — KADEMELİ BEKLE"
+            ozet = (
+                f"Orta vadeli trend pozitif ancak hisse 3 aylık ana direnç bölgesine ({round(en_yakin_direnc, 2)} ₺) yaklaştı. "
+                f"Tek seferde alım yerine {round(en_yakin_direnc, 2)} ₺ üzeri haftalık kapanışı veya "
+                f"{al_alt}-{al_ust} ₺ (EMA21/SMA50) desteğine geri çekilmeyi bekle.{temel_cumle}"
+            )
+        else:
+            karar = "⚠️ UZUN VADE ANA DİRENÇ BÖLGESİ — KADEMELİ İZLE"
+            ozet = (
+                f"Uzun vadeli ana direnç ({round(en_yakin_direnc, 2)} ₺) test ediliyor. "
+                f"Birikim için düzeltmelerde {al_alt}-{al_ust} ₺ (SMA50/SMA200) destek bandını değerlendir.{temel_cumle}"
+            )
     elif gunluk_ilk_yukselis and al_onay >= 5 and (
         not tekil_mod or gun_ici_onay
     ):
@@ -3689,128 +3706,6 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2B1 - GÜNCEL v25.8 - VADE BAZLI ALIM KARARLARI) ====================
-    elif patlama_var:
-        if getiri < 0 or cmf_son < 0 or kapanis < aktif_vwap:
-            karar = f"🛑 AŞAĞI PATLAMA ({hacim_x:.1f}x) — SATILABİLİR"
-            ozet = (
-                f"Sıkışma aşağı yönlü ve hacimli ({hacim_x:.1f}x) kırıldı, "
-                f"düşüş hızlanabilir; alıma uygun değil, elinde varsa satılabilir. "
-                f"Toparlanıp {kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et.{temel_cumle}"
-            )
-        else:
-            karar = f"🚀 YUKARI PATLAMA ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = (
-                f"Sıkışma yukarı yönlü hacim patlamasıyla ({hacim_x:.1f}x) "
-                f"kırıldı, erken girişe uygun. {para_cumle}{temel_cumle}"
-            )
-    elif (bugun_sikisma or son_3_sikisma) and not sikisma_yon_asagi:
-        yukari_baski_skoru = sum([
-            sqz_mom_son > 0,
-            cmf_son >= 0.015,
-            kapanis >= aktif_vwap,
-            st_son_yon == 1,
-            getiri >= 0
-        ])
-        asagi_baski_skoru = sum([
-            sqz_mom_son < 0,
-            cmf_son < -0.01,
-            kapanis < aktif_vwap,
-            st_son_yon == -1,
-            getiri < 0
-        ])
-
-        if asagi_baski_skoru >= 3 and yukari_baski_skoru <= 1:
-            karar = f"🔴 SIKIŞTI ({hacim_x:.1f}x) — AŞAĞI PATLAMA RİSKİ"
-            ozet = (
-                f"Bollinger bantları Keltner kanalı içine daraldı ancak para çıkışı ve "
-                f"momentum aşağı yönlü baskı yapıyor (Hacim: {hacim_x:.1f}x). "
-                f"Aşağı kırılım riskine karşı alım önerilmez; elinde varsa {stop_loss} ₺ "
-                f"stop seviyesini yakından izle.{temel_cumle}"
-            )
-        elif yukari_baski_skoru >= 3 and cmf_son > 0.0 and rsi >= 45.0:
-            if hacim_x >= 1.20:
-                karar = f"🔥 SIKIŞTI ({hacim_x:.1f}x) — YUKARI PATLAMA BEKLİYOR"
-                ozet = (
-                    f"Bollinger bantları Keltner kanalı içine daraldı; para girişi ve "
-                    f"momentum yukarı patlama yönünde enerji biriktiriyor (Hacim: {hacim_x:.1f}x). "
-                    f"Yukarı kırılım onayı için {kontrol_esik_fiyat} ₺ üzerini izle.{temel_cumle}"
-                )
-            else:
-                karar = f"🟡 SIKIŞTI ({hacim_x:.1f}x) — YUKARI EĞİLİMLİ (HACİM BEKLENİYOR)"
-                ozet = (
-                    f"Sıkışma yukarı eğilimli (Hacim: {hacim_x:.1f}x) ancak henüz güçlü hacim "
-                    f"girişi oluşmadı. {kontrol_esik_fiyat} ₺ üzerinde hacimli kırılım bekle.{temel_cumle}"
-                )
-        else:
-            karar = f"🟡 SIKIŞTI ({hacim_x:.1f}x) — PATLAMA YÖNÜ NET DEĞİL"
-            ozet = (
-                f"Bollinger bantları daraldı ve enerji birikiyor (Hacim: {hacim_x:.1f}x) "
-                f"ancak alıcı-satıcı dengesi henüz netleşmedi. Yukarı kırılım için "
-                f"{kontrol_esik_fiyat} ₺ üzerini bekle.{temel_cumle}"
-            )
-    elif (bugun_sikisma or son_3_sikisma) and sikisma_yon_asagi:
-        karar = f"🔴 SIKIŞTI ({hacim_x:.1f}x) — AŞAĞI PATLAMA RİSKİ"
-        ozet = (
-            f"Bollinger bantları daraldı ancak aşağı yönlü baskı sürüyor (Hacim: {hacim_x:.1f}x). "
-            f"Aşağı kırılım riski nedeniyle alıma uygun değil; elinde varsa {stop_loss} ₺ "
-            f"stop seviyesini koru. Yeniden değerlendirmek için {kontrol_esik_fiyat} ₺ "
-            f"üzerine çıkmasını bekle.{temel_cumle}"
-        )
-    elif dipte_sikisma_var:
-        karar = f"🟡 DİPTE SIKIŞTI ({hacim_x:.1f}x) — YUKARI DÖNÜŞ ADAYI"
-        ozet = (
-            f"Düşüş sonrası dip bölgede daralma ve toparlanma sinyali oluştu "
-            f"(Hacim: {hacim_x:.1f}x). Yukarı dönüş onayı için {kontrol_esik_fiyat} ₺ "
-            f"üzerini bekle.{temel_cumle}"
-        )
-    elif "Pozitif Uyumsuzluk" in uyumsuzluk_durum and (
-        rsi < 45 or mum_formasyon != "Standart"
-    ):
-        karar = "🟡 DİPTEN DÖNÜŞ — BEKLE"
-        ozet = (
-            f"Fiyat düşerken göstergeler güçlenmeye başladı, henüz erken "
-            f"aşamada. {kontrol_esik_fiyat} ₺ üzerinde kapanış olursa tekrar "
-            f"kontrol et.{temel_cumle}"
-        )
-    elif uzun_vade_trend_uygun and al_onay >= 5:
-        karar = f"🟢 UZUN VADE BÜYÜME TRENDİ ({hacim_x:.1f}x) — ALINABİLİR"
-        ozet = (
-            f"Fiyat 200 günlük ana ortalama ve Ichimoku bulutu üzerinde, "
-            f"haftalık görünüm ve şirket temeli uzun vadeli birikime uygun. "
-            f"{para_cumle}{temel_cumle}"
-        )
-    elif orta_vade_trend_uygun and hacim_onayli and al_onay >= 5:
-        karar = f"🟢 ORTA VADE TREND ONAYLI ({hacim_x:.1f}x) — ALINABİLİR"
-        ozet = (
-            f"EMA21 ve SMA50 üzerinde güçlü trend (ADX: {adx_son:.1f}) ve haftalık "
-            f"uyum sağlandı, orta vadeli kademeli alıma uygun. {para_cumle}{temel_cumle}"
-        )
-    elif gunluk_trend_uygun and hacim_onayli and al_onay >= 5 and (
-        not tekil_mod or gun_ici_onay
-    ):
-        if hacim_yuksek_mi:
-            karar = f"🟢 HACİMLİ YÜKSELİŞ ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = (
-                f"Güçlü hacim ({hacim_x:.1f}x) ve net para girişiyle yükseliş "
-                f"onaylandı, alım bölgesinden alınabilir. {para_cumle}{temel_cumle}"
-            )
-        else:
-            karar = f"🟢 YÜKSELİŞ TRENDİ ({hacim_x:.1f}x) — ALINABİLİR"
-            ozet = (
-                f"Trend yukarı ve temel koşullar uyumlu (hacim: "
-                f"{hacim_x:.1f}x), alım bölgesinden alınabilir. {para_cumle}"
-                f"{temel_cumle}"
-            )
-    elif (gunluk_trend_uygun or orta_vade_trend_uygun) and al_onay >= 5 and (
-        not tekil_mod or gun_ici_onay
-    ):
-        karar = f"🟡 HACİM DÜŞÜK ({hacim_x:.1f}x) — BEKLE"
-        ozet = (
-            f"Trend yukarı ama işlem hacmi henüz zayıf ({hacim_x:.1f}x), "
-            f"acele etme. Hacim artışıyla birlikte {al_alt}-{al_ust} ₺ "
-            f"bölgesini takip et.{temel_cumle}"
-        )
 # ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v25.9 - GERÇEK HACİM & SEANS ONAYI UYUMU) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         karar = "🟡 TREND POZİTİF — TUT / BEKLE"
