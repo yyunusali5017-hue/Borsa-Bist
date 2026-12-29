@@ -3277,7 +3277,7 @@ def hisse_analiz_et(
         and not gunluk_ayrisma_yetersiz
         and not boga_tuzagi_riski
     )
-# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v26.1 - VADE BAZLI DİRENÇ & ONAY EŞİĞİ) ====================
+# ==================== PARÇA 15 / 26 (KISIM 1B - GÜNCEL v26.5 - UZUN VADE SIRALAMA DÜZELTİLDİ) ====================
     st_son_deger = float(df["ST"].iat[-1])
     if vade == "Günlük Al-Sat":
         hizli_ort = max(ema5, ema9)
@@ -3362,6 +3362,42 @@ def hisse_analiz_et(
     rr_oran = round(odul / risk, 2)
     yetersiz_rr = rr_oran < (1.15 if vade == "Günlük Al-Sat" else 1.25)
 
+    gunluk_trend_uygun = bool(
+        (vade == "Günlük Al-Sat")
+        and (kapanis > ema9)
+        and (kapanis > ema21)
+        and (kapanis > aktif_vwap)
+        and (st_son_yon == 1 or psar_pozitif)
+    )
+
+    orta_vade_trend_uygun = bool(
+        (vade == "Orta Vade")
+        and (kapanis > ema21)
+        and (kapanis > sma50)
+        and (ema21 >= sma50 * 0.995)
+        and (st_son_yon == 1)
+        and (adx_son >= 18.0)
+        and (cmf_son >= 0.015)
+        and (40.0 <= rsi <= 70.0)
+        and (haftalik_onay or haftalik_st_pozitif)
+    )
+
+    uzun_temel_saglam = bool(
+        (fk is None or (0 < fk <= 24.0))
+        and (roe is None or roe >= 12.0)
+        and (borc_ozsermaye is None or borc_ozsermaye <= 190.0)
+    )
+    uzun_vade_trend_uygun = bool(
+        (vade == "Uzun Vade")
+        and (not np.isnan(sma200) and kapanis > sma200)
+        and (kapanis > sma50)
+        and (kapanis > ichi_ust)
+        and (st_son_yon == 1)
+        and (cmf_son >= 0.0)
+        and (38.0 <= haftalik_rsi <= 70.0)
+        and uzun_temel_saglam
+    )
+
     if vade == "Günlük Al-Sat":
         en_yakin_direnc = min([d for d in (piv_r1, swing_tepe, fib_tepe) if d > kapanis], default=hedef_1)
         en_yakin_destek = max([d for d in (ema9, ema21, piv_s1) if d <= kapanis], default=al_alt)
@@ -3428,42 +3464,6 @@ def hisse_analiz_et(
         (bugun_sikisma or son_3_sikisma)
         and rsi < 46
         and ("Pozitif Uyumsuzluk" in uyumsuzluk_durum or cmf_son > 0.01)
-    )
-
-    gunluk_trend_uygun = bool(
-        (vade == "Günlük Al-Sat")
-        and (kapanis > ema9)
-        and (kapanis > ema21)
-        and (kapanis > aktif_vwap)
-        and (st_son_yon == 1 or psar_pozitif)
-    )
-
-    orta_vade_trend_uygun = bool(
-        (vade == "Orta Vade")
-        and (kapanis > ema21)
-        and (kapanis > sma50)
-        and (ema21 >= sma50 * 0.995)
-        and (st_son_yon == 1)
-        and (adx_son >= 18.0)
-        and (cmf_son >= 0.015)
-        and (40.0 <= rsi <= 70.0)
-        and (haftalik_onay or haftalik_st_pozitif)
-    )
-
-    uzun_temel_saglam = bool(
-        (fk is None or (0 < fk <= 24.0))
-        and (roe is None or roe >= 12.0)
-        and (borc_ozsermaye is None or borc_ozsermaye <= 190.0)
-    )
-    uzun_vade_trend_uygun = bool(
-        (vade == "Uzun Vade")
-        and (not np.isnan(sma200) and kapanis > sma200)
-        and (kapanis > sma50)
-        and (kapanis > ichi_ust)
-        and (st_son_yon == 1)
-        and (cmf_son >= 0.0)
-        and (38.0 <= haftalik_rsi <= 70.0)
-        and uzun_temel_saglam
     )
 
     hacim_onayli = bool(hacim_x >= float(ayarlar.get("min_hacim", 0.85)))
@@ -3725,7 +3725,7 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-# ==================== PARÇA 15 / 26 (KISIM 2B2 - GÜNCEL v26.2 - VADE BAZLI TREND YORUMU) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - 1. YARI - GÜNCEL v26.5) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         if vade == "Günlük Al-Sat":
             karar = "🟡 KISA VADE TREND POZİTİF — TUT / DESTEK BEKLE"
@@ -3797,6 +3797,7 @@ def hisse_analiz_et(
                 f"{kontrol_esik_fiyat} ₺ üzerine çıkarsa tekrar kontrol et."
                 f"{temel_cumle}"
             )
+# ==================== PARÇA 15 / 26 (KISIM 2B2 - 2. YARI - GÜNCEL v26.5) ====================
     if (
         "SATILABİLİR" in karar
         or "AŞAĞI KIRILIM" in karar
@@ -3834,7 +3835,14 @@ def hisse_analiz_et(
     )
 
     etkin_sikisma_lot_esik = max(1.20, float(ayarlar.get("min_hacim", 0.85)))
-    hacimli_sikisma_hazir = bool("YUKARI PATLAMA BEKLİYOR" in karar and hacim_x >= etkin_sikisma_lot_esik)
+    hacimli_sikisma_hazir = bool(
+        (
+            "Patlamaya Hazır" in sikisma_etiket
+            or "YUKARI PATLAMA BEKLİYOR" in karar
+        )
+        and hacim_x >= etkin_sikisma_lot_esik
+        and cmf_son > 0.0
+    )
 
     if any(etk in karar for etk in alim_uygun_degil_etiketleri):
         onerilen_lot = 0
