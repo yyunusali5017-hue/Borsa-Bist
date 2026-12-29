@@ -6097,7 +6097,7 @@ with sekme3:
                 sektor_degisimleri=sektor_degisim_haritasi,
                 api_url=harici_api_url
             )
-# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v19.2 - SATILABİLİR POZİSYON UYUMU) ====================
+# ==================== PARÇA 22 / 26 (KISIM 2A - GÜNCEL v26.3 - POZİTİF TREND MAVİ KUTU) ====================
             if bilgi is not None:
                 ozet_txt = bilgi.get("Robot Özeti")
                 sinyal_durum = str(bilgi.get("Karar / Sinyal", ""))
@@ -6109,6 +6109,14 @@ with sekme3:
                     or "UYGUN DEĞİL" in sinyal_durum
                     or "SATILABİLİR" in sinyal_durum
                     or "SERT DÜŞÜŞ" in sinyal_durum
+                )
+
+                pozitif_trend_izleme = bool(
+                    (
+                        "TREND POZİTİF" in sinyal_durum
+                        or "YÜKSELİŞ SÜRÜYOR" in sinyal_durum
+                    )
+                    and not satis_uyarisi_var
                 )
 
                 if satis_uyarisi_var:
@@ -6124,6 +6132,8 @@ with sekme3:
                     and "TEMKİNLİ" not in sinyal_durum
                 ):
                     st.success(f"✅ {ust_mesaj}")
+                elif pozitif_trend_izleme:
+                    st.info(f"📈 {ust_mesaj}")
                 else:
                     st.warning(f"⚠️ {ust_mesaj}")
 
@@ -6229,7 +6239,7 @@ with sekme3:
                             bilgi.get("Stop-Loss")
                         )
                         st.toast(ekle_msg)
-                        st.success(ekle_msg)    
+                        st.success(ekle_msg)
 # ==================== PARÇA 22 / 26 (KISIM 2B - GÜNCEL v14.9 - PC & MOBİL TAM UYUM) ====================
                 m1, m2, m3, m4, m5, m6 = st.columns((1.1, 1.3, 0.85, 1.05, 0.95, 0.95))
                 with m1:
