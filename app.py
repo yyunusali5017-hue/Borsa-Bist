@@ -6802,7 +6802,7 @@ with sekme5:
                         st.rerun()
                     except Exception as hata:
                         st.error(f"Dosya okunamadı: {hata}")
-# ==================== PARÇA 25 / 26 (GÜNCEL v26.0 - ACİL -%2.5 MALİYET STOP ALARMI) ====================
+# ==================== PARÇA 25 / 26 (GÜNCEL v26.6 - TELEFON +%4/+%8 KÂR KİLİDİ & -%2.5 ACİL STOP) ====================
     col_btn1, col_btn2 = st.columns((1.5, 2.5))
     with col_btn1:
         portfoy_vade = st.selectbox(
@@ -6889,7 +6889,7 @@ with sekme5:
                 return (satir_dict, bilgi)
 
             satir_listesi = temiz_kayit.to_dict("records")
-            with ThreadPoolExecutor(max_workers=6) as havuz:
+            with ThreadPoolExecutor(max_workers=4) as havuz:
                 analiz_sonuclari = list(
                     havuz.map(_tek_portfoy_satir_analiz, satir_listesi)
                 )
@@ -6926,12 +6926,23 @@ with sekme5:
                     if portfoy_vade == "Günlük Al-Sat" and acil_maliyet_stop > etkin_stop:
                         etkin_stop = acil_maliyet_stop
 
+                    kar_kilit_not = ""
+                    if maliyet > 0 and kz_yuzde >= 8.0:
+                        kilit_5 = round(maliyet * 1.05, 2)
+                        if kilit_5 > etkin_stop:
+                            etkin_stop = kilit_5
+                            kar_kilit_not = f" [+%5 Kâr Kilidi: {kilit_5:.2f} ₺]"
+                    elif maliyet > 0 and kz_yuzde >= 4.0:
+                        if maliyet > etkin_stop:
+                            etkin_stop = round(maliyet, 2)
+                            kar_kilit_not = f" [Başabaş Stop: {maliyet:.2f} ₺]"
+
                     if fiyat > etkin_stop and etkin_stop > 0:
                         toplam_stop_riski_tl += (fiyat - etkin_stop) * lot
 
                     toplam_maliyet_tl += maliyet_tutar
                     toplam_guncel_tl += guncel_tutar
-                    alarm_durumu = "✅ Normal Seyir"
+                    alarm_durumu = f"✅ Normal Seyir{kar_kilit_not}"
                     if "BÖLÜNME" in str(sinyal):
                         alarm_durumu = "⚠️ BÖLÜNME / TEMETTÜ DÜZELTME"
                         alarmlar.append(
