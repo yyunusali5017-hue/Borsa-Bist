@@ -2626,7 +2626,7 @@ def hisse_analiz_et(
             rsi_15m,
             seans_vwap_son
         ) = gun_ici_coklu_onay_kontrol_et(temiz)
-# ==================== PARÇA 13 / 26 (GÜNCEL v21.1 - BASKILI PİYASA ESNEK ERKEN PATLAMA) ====================
+# ==================== PARÇA 13 / 26 (GÜNCEL v26.6 - TELEFON & BOĞA BAYRAĞI / ÇANAK-KULP) ====================
     govde = abs(kapanis - acilis)
     ust_fitil = en_yuksek_gun - max(kapanis, acilis)
     alt_fitil = min(kapanis, acilis) - float(df.get("Low").iat[-1])
@@ -2684,7 +2684,6 @@ def hisse_analiz_et(
         min_patlama_prim = 0.55
         min_patlama_cmf = 0.015
 
-    # Baskılı Piyasa Uyumlu Erken & Gerçek Patlama (v21.1):
     patlama_var = bool(
         son_5_sikisma
         and hacim_x >= min_patlama_hacim
@@ -2700,8 +2699,39 @@ def hisse_analiz_et(
         and not gap_veya_tavan_riski
     )
 
+    bayrak_direk_getiri = (
+        ((float(df["High"].iloc[-12:-3].max()) - float(df["Low"].iloc[-22:-10].min()))
+         / max(float(df["Low"].iloc[-22:-10].min()), 0.01)) * 100.0
+        if len(df) >= 25 else 0.0
+    )
+    bayrak_dinlenme_bant = (
+        ((float(df["High"].tail(5).max()) - float(df["Low"].tail(5).min()))
+         / max(kapanis, 0.01)) * 100.0
+    )
+    boga_bayragi_var = bool(
+        bayrak_direk_getiri >= 10.0
+        and bayrak_dinlenme_bant <= 5.5
+        and kapanis > ema21
+        and cmf_son >= 0.01
+        and not gap_veya_tavan_riski
+    )
+    canak_sol = float(df["High"].iloc[-45:-25].max()) if len(df) >= 45 else 0.0
+    canak_dip = float(df["Low"].iloc[-30:-8].min()) if len(df) >= 30 else 0.0
+    canak_derinlik = ((canak_sol - canak_dip) / max(canak_sol, 0.01)) * 100.0 if canak_sol > 0 else 0.0
+    canak_kulp_var = bool(
+        10.0 <= canak_derinlik <= 32.0
+        and canak_sol > 0
+        and (canak_sol * 0.94 <= kapanis <= canak_sol * 1.03)
+        and cmf_son >= 0.01
+        and not gap_veya_tavan_riski
+    )
+
     if patlama_var:
         sikisma_etiket = "🚀 ONAYLI PATLAMA"
+    elif boga_bayragi_var:
+        sikisma_etiket = "🚩 BOĞA BAYRAĞI"
+    elif canak_kulp_var:
+        sikisma_etiket = "☕ ÇANAK-KULP"
     elif (bugun_sikisma or son_3_sikisma) and sqz_mom_son >= 0:
         sikisma_etiket = "🔥 SIKIŞTI (Patlamaya Hazır)"
     elif bugun_sikisma:
@@ -2787,7 +2817,7 @@ def hisse_analiz_et(
     )
     direnc_yakin_riski = bool(0 < direnc_mesafe_yuzde < 1.8)
     ortalamadan_uzak_riski = bool(ema21_uzaklik_yuzde > 13.0)
-# ==================== PARÇA 14 / 26 (1. YARI - v26.2 - DENGELİ ANALİST KALKANLARI) ====================
+# ==================== PARÇA 14 / 26 (1. YARI - v26.6 - TELEFON FORMASYON FİLTRELİ & DENGELİ KALKANLAR) ====================
     ema5 = float(df.get("EMA5").iat[-1])
     dip_donus_formasyonu = bool(
         ("Pozitif Uyumsuzluk" in uyumsuzluk_durum)
@@ -2814,6 +2844,7 @@ def hisse_analiz_et(
     deger_karlilik_modu = bool(ayarlar.get("deger_karlilik_modu", False))
     momentum_avcisi = bool(ayarlar.get("momentum_avcisi", False))
     patlama_filtre_aktif = bool(ayarlar.get("sadece_patlama", False))
+    formasyon_filtre_aktif = bool(ayarlar.get("sadece_formasyon", False))
     sikisma_filtre_aktif = bool(ayarlar.get("sadece_sikisma", False))
     hacimli_sikisma_aktif = bool(ayarlar.get("sadece_hacimli_sikisma", False))
 
@@ -2824,6 +2855,9 @@ def hisse_analiz_et(
         if ayarlar.get("sadece_bist100", True):
             if temiz not in BIST100_DERINLIKLI:
                 return None, None
+
+        if formasyon_filtre_aktif and not (boga_bayragi_var or canak_kulp_var):
+            return None, None
 
         if patlama_filtre_aktif and not patlama_var:
             return None, None
@@ -2856,7 +2890,7 @@ def hisse_analiz_et(
 
         herhangi_sikisma_modu = sikisma_filtre_aktif or hacimli_sikisma_aktif
         min_tl_esik = ayarlar.get("min_tl_hacim", 20_000_000)
-        if not dip_donus_modu and not patlama_filtre_aktif and not herhangi_sikisma_modu:
+        if not dip_donus_modu and not patlama_filtre_aktif and not herhangi_sikisma_modu and not formasyon_filtre_aktif:
             if vade == "Günlük Al-Sat":
                 if gap_veya_tavan_riski or erken_prim_astimi:
                     return None, None
@@ -4985,10 +5019,10 @@ sekme1, sekme2, sekme3, sekme4, sekme5 = st.tabs((
     "⚖️ Kıyaslama",
     "💼 Portföy"
 ))
-# ==================== PARÇA 20 / 26 (2. YARI - v26.0 - 4 BUTONLU MOBİL & KAPALI FİLTRE KUTUSU) ====================
+# ==================== PARÇA 20 / 26 (2. YARI - v26.6 - TELEFON 5 STRATEJİ BUTONU & KAPALI FİLTRE) ====================
 with sekme1:
     st.markdown("##### 📊 Kurumsal Analist & Teknik Tarama Stratejileri (Tıkla & Tara)")
-    p_col1, p_col2, p_col3, p_col4 = st.columns(4)
+    p_col1, p_col2, p_col3, p_col4, p_col5 = st.columns(5)
     with p_col1:
         if st.button("🎯 Trend & Para Girişi", use_container_width=True, key="profil_standart_btn"):
             st.session_state["tarama_vade_sec"] = "Günlük Al-Sat"
@@ -5034,6 +5068,17 @@ with sekme1:
             st.session_state["tarama_trend_chk"] = True
             st.session_state["otomatik_tarama_tetikle"] = True
             st.rerun()
+    with p_col5:
+        if st.button("🚩 Boğa Bayrağı & Çanak-Kulp", use_container_width=True, key="profil_boga_canak_btn"):
+            st.session_state["tarama_vade_sec"] = "Günlük Al-Sat"
+            st.session_state["tarama_strateji_sec"] = "🚩 Boğa Bayrağı & Çanak-Kulp Formasyonu"
+            st.session_state["tarama_min_hacim_num"] = 1.25
+            st.session_state["tarama_rsi_slider"] = (45, 70)
+            st.session_state["tarama_max_gunluk_slider"] = 4.2
+            st.session_state["tarama_fk_chk"] = False
+            st.session_state["tarama_trend_chk"] = True
+            st.session_state["otomatik_tarama_tetikle"] = True
+            st.rerun()
 
     with st.expander("⚙️ Vade Seçimi ve Detaylı Teknik Filtreler", expanded=False):
         f1, f2, f3 = st.columns(3)
@@ -5050,6 +5095,7 @@ with sekme1:
                 "🔥 Volatilite Sıkışması & Kırılım (Squeeze Pro)",
                 "💎 Değer & Kârlılık (Ucuz F/K + Güçlü ROE)",
                 "🚀 Onaylı Hacim Patlaması (%0.55 - %4.0 | ≥1.30x)",
+                "🚩 Boğa Bayrağı & Çanak-Kulp Formasyonu",
                 "📡 Piyasa Röntgeni (Tüm Yönler: Al / Bekle / Sat)"
             ]
             secili_strateji = st.selectbox(
@@ -5064,7 +5110,8 @@ with sekme1:
             sadece_hacimli_sikisma = (secili_strateji == strateji_secenekleri[2])
             deger_karlilik_modu = (secili_strateji == strateji_secenekleri[3])
             sadece_patlama = (secili_strateji == strateji_secenekleri[4])
-            piyasa_rontgeni = (secili_strateji == strateji_secenekleri[5])
+            sadece_formasyon = (secili_strateji == "🚩 Boğa Bayrağı & Çanak-Kulp Formasyonu")
+            piyasa_rontgeni = (secili_strateji == "📡 Piyasa Röntgeni (Tüm Yönler: Al / Bekle / Sat)")
             momentum_avcisi = False
             sadece_sikisma = False
 
@@ -5173,6 +5220,7 @@ with sekme1:
         sadece_sikisma=sadece_sikisma,
         sadece_hacimli_sikisma=sadece_hacimli_sikisma,
         sadece_patlama=sadece_patlama,
+        sadece_formasyon=sadece_formasyon,
         sadece_yuksek_karne=sadece_yuksek_karne,
         toplam_sermaye=toplam_sermaye_input,
         risk_yuzde=risk_yuzde_input
