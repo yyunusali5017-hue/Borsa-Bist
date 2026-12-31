@@ -204,7 +204,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj
+    return mesaj 
 # ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v26.2 - DOĞRU YAHOO URL & HIZLI VERİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 _GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
@@ -3626,8 +3626,7 @@ def hisse_analiz_et(
                 f"Hisse gün içinde yükselip direnci kıramadı ve zirvesinden (-%{zirveden_gevseme_yuzde:.1f}) geri "
                 f"çekildi, tepeden alma; {destek_notu}{temel_cumle}"
             )
-(
-# ==================== PARÇA 15 / 26 (KISIM 2A - 2. PARÇA - GÜNCEL v26.8 - ZİRVE & TUZAK TUTARLILIĞI) ====================
+# ==================== PARÇA 15 / 26 (KISIM 2A - 2. PARÇA - GÜNCEL v26.5 - DESTEK/DİRENÇ ÇELİŞKİ GİDERİLDİ) ====================
     elif erken_prim_astimi and not patlama_var and not sikisma_modu_aktif:
         if pozisyonda_mi:
             karar = f"🟢 YÜKSELİŞ SÜRÜYOR (%{getiri:+.2f}) — POZİSYONU TUT"
@@ -3677,11 +3676,7 @@ def hisse_analiz_et(
                 f"Elinde varsa {iz_suren_stop} ₺ ana stop korundukça tutulabilir.{temel_cumle}"
             )
     elif (yanlis_kirilim_riski or boga_tuzagi_riski) and al_onay >= 5 and not sikisma_modu_aktif:
-        zirve_20_deger = float(df["High"].iloc[-21:-1].max()) if len(df) >= 21 else fib_tepe
-        hedef_zirve_referans = eski_zirve_60 if boga_tuzagi_riski else zirve_20_deger
-        kontrol_esik_fiyat = round(max(kapanis * 1.01, hedef_zirve_referans * 1.012), 2)
-        yarin_dikkat_adayi = False
-
+        kontrol_esik_fiyat = round(max(kontrol_esik_fiyat, eski_zirve_60 * 1.015), 2)
         if cmf_son >= 0.08 and obv_pozitif:
             para_detay_not = (
                 f"Hacim henüz düşük ({hacim_x:.2f}x) ancak güçlü para girişi "
@@ -3699,7 +3694,7 @@ def hisse_analiz_et(
             )
         karar = "🟡 DİRENÇ ZORLANIYOR / TUZAK RİSKİ — BEKLE"
         ozet = (
-            f"Fiyat kısa vadeli zirve bölgesini ({round(hedef_zirve_referans, 2)} ₺) deniyor; {para_detay_not}. "
+            f"Fiyat eski zirve bölgesini deniyor; {para_detay_not}. "
             f"{kontrol_esik_fiyat} ₺ üzerinde hacimli kalıcı olursa veya "
             f"{al_alt}-{al_ust} ₺ desteğine çekilirse tekrar kontrol et."
         )
@@ -3767,7 +3762,6 @@ def hisse_analiz_et(
                 f"erken yükseliş başlattı, alım bölgesinden alınabilir. "
                 f"{para_cumle}{temel_cumle}"
             )
-)
 # ==================== PARÇA 15 / 26 (KISIM 2B2 - 1. YARI - GÜNCEL v26.5) ====================
     elif st_son_yon == 1 and kapanis > ema21 and cmf_son > 0:
         if vade == "Günlük Al-Sat":
