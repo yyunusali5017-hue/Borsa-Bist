@@ -1,6 +1,5 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v27.0 - PARMAĞA YAPIŞIK AKICI GRAFİK KILAVUZU) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v27.1 - SADE & TEMİZ IMPORT) ====================
 import streamlit as st
-import streamlit.components.v1 as components
 import borsapy as bp
 import yfinance as yf
 import pandas as pd
@@ -65,42 +64,8 @@ a[href*="streamlit.io/cloud"] {
     display: none !important;
     visibility: hidden !important;
 }
-/* Telefonda grafik üzerinde parmak gezdirirken sayfa kaymasını engeller */
-[data-testid="stPlotlyChart"], .js-plotly-plot, .plot-container, .svg-container {
-    touch-action: none !important;
-}
 </style>
 """, unsafe_allow_html=True)
-
-components.html("""
-<script>
-(function() {
-    const doc = window.parent.document;
-    if (doc._plotlyTouchBridgeAdded) return;
-    doc._plotlyTouchBridgeAdded = true;
-
-    function ilet(e) {
-        if (!e.touches || e.touches.length !== 1) return;
-        const grafikAlani = e.target.closest('.js-plotly-plot');
-        if (!grafikAlani) return;
-        const t = e.touches[0];
-        const hedef = grafikAlani.querySelector('.nsewdrag') || e.target;
-        const fareOlayi = new MouseEvent('mousemove', {
-            bubbles: true,
-            cancelable: true,
-            view: window.parent,
-            clientX: t.clientX,
-            clientY: t.clientY
-        });
-        hedef.dispatchEvent(fareOlayi);
-        if (e.cancelable) e.preventDefault();
-    }
-
-    doc.addEventListener('touchstart', ilet, { passive: false, capture: true });
-    doc.addEventListener('touchmove', ilet, { passive: false, capture: true });
-})();
-</script>
-""", height=0)
 
 def pc_simge_duzelt(metin):
     """Eski Windows bilgisayarlarda kutu ([X]) görünen yeni emojileri klasik simgelere çevirir."""
@@ -4512,7 +4477,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             annotation_font=dict(size=12, color="#ff9800"),
             row=1, col=1
         )
-# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.9 - PARMAKLA AKICI HASSAS TAKİP) ====================
+# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v27.1 - HOVER VE KILAVUZ ÇİZGİLERİ KAPALI) ====================
     hacim_renkler = [
         "#00e676" if c >= o else "#ff5252"
         for c, o in zip(son_60["Close"], son_60["Open"])
@@ -4524,7 +4489,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             name="Hacim",
             marker_color=hacim_renkler,
             opacity=0.85,
-            hovertemplate="Hacim: %{y:,.0f}<extra></extra>"
+            hoverinfo="skip"
         ),
         row=2, col=1
     )
@@ -4537,6 +4502,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     sp_durum = pc_simge_duzelt(str(satir_bilgi.get("Sıkışma / Patlama") or ""))
     ek_etiket = f" | {sp_durum}" if sp_durum and sp_durum != "Normal" else ""
 
+    fig.update_traces(hoverinfo="skip", hovertemplate=None)
     fig.update_layout(
         title=dict(
             text=(
@@ -4555,14 +4521,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         plot_bgcolor="#1a1d24",
         height=680,
         dragmode=False,
-        hovermode="x unified",
-        hoverdistance=-1,
-        spikedistance=-1,
-        hoverlabel=dict(
-            bgcolor="rgba(15, 23, 42, 0.94)",
-            bordercolor="#38bdf8",
-            font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
-        ),
+        hovermode=False,
         xaxis_rangeslider_visible=False,
         margin=dict(l=48, r=16, t=115, b=115),
         legend=dict(
@@ -4583,12 +4542,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
         tickfont=dict(color="#ffffff", size=11),
-        showspikes=True,
-        spikemode="across",
-        spikesnap="data",
-        spikecolor="#38bdf8",
-        spikethickness=1,
-        spikedash="dot"
+        showspikes=False
     )
     fig.update_yaxes(
         title_text="Hacim",
@@ -4598,12 +4552,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
         tickfont=dict(color="#ffffff", size=11),
-        showspikes=True,
-        spikemode="across",
-        spikesnap="data",
-        spikecolor="#38bdf8",
-        spikethickness=1,
-        spikedash="dot"
+        showspikes=False
     )
     fig.update_xaxes(
         type="category",
@@ -4612,12 +4561,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         linecolor="#4a5568",
         color="#ffffff",
         tickfont=dict(color="#ffffff", size=11),
-        showspikes=True,
-        spikemode="across",
-        spikesnap="data",
-        spikecolor="#38bdf8",
-        spikethickness=1,
-        spikedash="dot",
+        showspikes=False,
         range=[-0.5, len(son_60) + 2.5]
     )
     return fig
@@ -4656,11 +4600,12 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
                 mode="lines",
                 name=f"{temiz_ad} (%{son_getiri:+.2f})",
                 line=dict(color=renk_paleti[idx % len(renk_paleti)], width=2.2),
-                hovertemplate=f"{temiz_ad}: %{{y:+.2f}}%<extra></extra>"
+                hoverinfo="skip"
             )
         )
 
     fig.add_hline(y=0, line_dash="dash", line_color="#94a3b8", opacity=0.8)
+    fig.update_traces(hoverinfo="skip", hovertemplate=None)
     fig.update_layout(
         title=dict(
             text="<b>⚖️ Son 60 Gün Normalize Getiri</b><br><sup>(%0 Baz Noktası Karşılaştırması)</sup>",
@@ -4674,14 +4619,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         plot_bgcolor="#1a1d24",
         height=500,
         dragmode=False,
-        hovermode="x unified",
-        hoverdistance=-1,
-        spikedistance=-1,
-        hoverlabel=dict(
-            bgcolor="rgba(15, 23, 42, 0.94)",
-            bordercolor="#38bdf8",
-            font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
-        ),
+        hovermode=False,
         margin=dict(l=48, r=16, t=95, b=95),
         legend=dict(
             orientation="h",
@@ -4700,12 +4638,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
         tickfont=dict(color="#ffffff", size=11),
-        showspikes=True,
-        spikemode="across",
-        spikesnap="data",
-        spikecolor="#38bdf8",
-        spikethickness=1,
-        spikedash="dot"
+        showspikes=False
     )
     fig.update_xaxes(
         type="category",
@@ -4714,12 +4647,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         linecolor="#4a5568",
         color="#ffffff",
         tickfont=dict(color="#ffffff", size=11),
-        showspikes=True,
-        spikemode="across",
-        spikesnap="data",
-        spikecolor="#38bdf8",
-        spikethickness=1,
-        spikedash="dot"
+        showspikes=False
     )
     return fig
 # ==================== PARÇA 18 / 26 (KISIM 1 - v26.4 - KISA DİRENCİ KIRAMADI & TAM YORUM) ====================
