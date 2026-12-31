@@ -1,4 +1,4 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v25.8 - BİRLEŞİK TAM IMPORT & PC EKRAN KORUMALI) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v26.9 - BİRLEŞİK TAM IMPORT & DOKUNMATİK GRAFİK HASSASİYETİ) ====================
 import streamlit as st
 import borsapy as bp
 import yfinance as yf
@@ -63,6 +63,10 @@ div[class*="StatusWidget"],
 a[href*="streamlit.io/cloud"] {
     display: none !important;
     visibility: hidden !important;
+}
+/* Telefonda grafik üzerinde parmak gezdirirken artı çizgisinin akıcı takibini sağlar */
+[data-testid="stPlotlyChart"], .js-plotly-plot, .plot-container, .svg-container {
+    touch-action: none !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -204,7 +208,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj 
+    return mesaj
 # ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v26.2 - DOĞRU YAHOO URL & HIZLI VERİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 _GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
@@ -4477,7 +4481,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             annotation_font=dict(size=12, color="#ff9800"),
             row=1, col=1
         )
-# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.8 - DİKEY/YATAY ARTILI KILAVUZ & HOVER) ====================
+# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.9 - PARMAKLA AKICI HASSAS TAKİP) ====================
     hacim_renkler = [
         "#00e676" if c >= o else "#ff5252"
         for c, o in zip(son_60["Close"], son_60["Open"])
@@ -4521,7 +4525,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         height=680,
         dragmode=False,
         hovermode="x unified",
-        hoverdistance=100,
+        hoverdistance=-1,
         spikedistance=-1,
         hoverlabel=dict(
             bgcolor="rgba(15, 23, 42, 0.94)",
@@ -4550,7 +4554,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
         spikemode="across",
-        spikesnap="cursor",
+        spikesnap="data",
         spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot"
@@ -4565,7 +4569,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
         spikemode="across",
-        spikesnap="cursor",
+        spikesnap="data",
         spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot"
@@ -4579,7 +4583,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
         spikemode="across",
-        spikesnap="cursor",
+        spikesnap="data",
         spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot",
@@ -4640,7 +4644,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         height=500,
         dragmode=False,
         hovermode="x unified",
-        hoverdistance=100,
+        hoverdistance=-1,
         spikedistance=-1,
         hoverlabel=dict(
             bgcolor="rgba(15, 23, 42, 0.94)",
@@ -4667,7 +4671,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
         spikemode="across",
-        spikesnap="cursor",
+        spikesnap="data",
         spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot"
@@ -4681,7 +4685,7 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
         spikemode="across",
-        spikesnap="cursor",
+        spikesnap="data",
         spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot"
