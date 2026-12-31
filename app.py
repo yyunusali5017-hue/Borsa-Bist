@@ -1,5 +1,6 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v25.8 - BİRLEŞİK TAM IMPORT & PC EKRAN KORUMALI) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v26.7 - BİRLEŞİK TAM IMPORT & ROZET GİZLEME) ====================
 import streamlit as st
+import streamlit.components.v1 as components
 import borsapy as bp
 import yfinance as yf
 import pandas as pd
@@ -57,15 +58,43 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"], [data-testid="st
     font-size: 1.35rem !important;
 }
 /* Sağ alttaki Streamlit Cloud taç ve profil simgelerini gizler */
+#MainMenu, footer, header [data-testid="stToolbar"],
 div[data-testid="stStatusWidget"],
 div[class*="viewerBadge"],
 div[class*="StatusWidget"],
+div[class*="_profileContainer"],
+div[class*="_profilePreview"],
 a[href*="streamlit.io/cloud"] {
     display: none !important;
     visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
 </style>
 """, unsafe_allow_html=True)
+
+components.html("""
+<script>
+try {
+    const parentDoc = window.parent.document;
+    const style = parentDoc.createElement('style');
+    style.innerHTML = `
+        div[class*="viewerBadge"],
+        div[class*="_profileContainer"],
+        div[class*="_profilePreview"],
+        div[data-testid="stStatusWidget"],
+        a[href*="streamlit.io/cloud"],
+        button[title="Manage app"],
+        img[alt="App Creator Avatar"] {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+        }
+    `;
+    parentDoc.head.appendChild(style);
+} catch (e) {}
+</script>
+""", height=0, width=0)
 
 def pc_simge_duzelt(metin):
     """Eski Windows bilgisayarlarda kutu ([X]) görünen yeni emojileri klasik simgelere çevirir."""
@@ -204,7 +233,7 @@ def portfoye_hizli_ekle(kod, fiyat, onerilen_lot, hedef1, stop_loss):
     mevcut_df.to_csv(kayit_dosyasi, index=False)
     st.session_state.portfoy_df = mevcut_df
     st.session_state.editor_sayac = st.session_state.get("editor_sayac", 0) + 1
-    return mesaj 
+    return mesaj
 # ==================== PARÇA 2 / 26 (KISIM A - GÜNCEL v26.2 - DOĞRU YAHOO URL & HIZLI VERİ) ====================
 _GLOBAL_ZAMAN_ASIMI_HAVUZU = ThreadPoolExecutor(max_workers=4)
 _GLOBAL_ZAMAN_ASIMI_KONTENJAN = BoundedSemaphore(4)
