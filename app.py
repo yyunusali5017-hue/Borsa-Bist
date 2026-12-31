@@ -1,5 +1,6 @@
-# ==================== PARÇA 1 / 26 (GÜNCEL v26.9 - BİRLEŞİK TAM IMPORT & DOKUNMATİK GRAFİK HASSASİYETİ) ====================
+# ==================== PARÇA 1 / 26 (GÜNCEL v27.0 - PARMAĞA YAPIŞIK AKICI GRAFİK KILAVUZU) ====================
 import streamlit as st
+import streamlit.components.v1 as components
 import borsapy as bp
 import yfinance as yf
 import pandas as pd
@@ -64,12 +65,42 @@ a[href*="streamlit.io/cloud"] {
     display: none !important;
     visibility: hidden !important;
 }
-/* Telefonda grafik üzerinde parmak gezdirirken artı çizgisinin akıcı takibini sağlar */
+/* Telefonda grafik üzerinde parmak gezdirirken sayfa kaymasını engeller */
 [data-testid="stPlotlyChart"], .js-plotly-plot, .plot-container, .svg-container {
     touch-action: none !important;
 }
 </style>
 """, unsafe_allow_html=True)
+
+components.html("""
+<script>
+(function() {
+    const doc = window.parent.document;
+    if (doc._plotlyTouchBridgeAdded) return;
+    doc._plotlyTouchBridgeAdded = true;
+
+    function ilet(e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        const grafikAlani = e.target.closest('.js-plotly-plot');
+        if (!grafikAlani) return;
+        const t = e.touches[0];
+        const hedef = grafikAlani.querySelector('.nsewdrag') || e.target;
+        const fareOlayi = new MouseEvent('mousemove', {
+            bubbles: true,
+            cancelable: true,
+            view: window.parent,
+            clientX: t.clientX,
+            clientY: t.clientY
+        });
+        hedef.dispatchEvent(fareOlayi);
+        if (e.cancelable) e.preventDefault();
+    }
+
+    doc.addEventListener('touchstart', ilet, { passive: false, capture: true });
+    doc.addEventListener('touchmove', ilet, { passive: false, capture: true });
+})();
+</script>
+""", height=0)
 
 def pc_simge_duzelt(metin):
     """Eski Windows bilgisayarlarda kutu ([X]) görünen yeni emojileri klasik simgelere çevirir."""
