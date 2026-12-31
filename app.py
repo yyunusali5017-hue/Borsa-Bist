@@ -4307,7 +4307,7 @@ def hisse_analiz_et(
             )
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 (GÜNCEL v25.4 - KEYERROR 'ST' KORUMALI GRAFİK) ====================
+# ==================== PARÇA 17 / 26 (1. YARI - GÜNCEL v26.7 - BEYAZ EKRAN & HOVER DÜZELTİLDİ) ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if df is None or df.empty:
         return go.Figure()
@@ -4352,8 +4352,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         rows=2,
         cols=1,
         shared_xaxes=True,
-        vertical_spacing=0.04,
-        row_heights=[0.76, 0.24]
+        vertical_spacing=0.05,
+        row_heights=[0.75, 0.25]
     )
 
     fig.add_trace(
@@ -4363,7 +4363,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             high=son_60["High"],
             low=son_60["Low"],
             close=son_60["Close"],
-            name="Fiyat",
+            name="Fiyat (₺)",
             increasing_line_color="#00e676",
             decreasing_line_color="#ff5252"
         ),
@@ -4377,7 +4377,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["ST"],
                 mode="lines",
                 name="SuperTrend",
-                line=dict(color="#00e5ff", width=1.6)
+                line=dict(color="#00e5ff", width=1.6),
+                hovertemplate="SuperTrend: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4389,7 +4390,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["EMA21"],
                 mode="lines",
                 name="EMA 21",
-                line=dict(color="#69f0ae", width=1.2, dash="dot")
+                line=dict(color="#69f0ae", width=1.3, dash="dot"),
+                hovertemplate="EMA 21: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4402,7 +4404,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["IZ_STOP"],
                 mode="lines",
                 name=f"İz Süren ({iz_son_deger}₺)",
-                line=dict(color="#e040fb", width=1.5, dash="dashdot")
+                line=dict(color="#e040fb", width=1.5, dash="dashdot"),
+                hovertemplate="İz Süren Stop: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4414,7 +4417,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["PSAR"],
                 mode="markers",
                 name="PSAR",
-                marker=dict(color="#ffd740", size=5)
+                marker=dict(color="#ffd740", size=5),
+                hovertemplate="PSAR: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4426,7 +4430,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["SMA50"],
                 mode="lines",
                 name="SMA 50",
-                line=dict(color="#ffab00", width=1.2)
+                line=dict(color="#ffab00", width=1.3),
+                hovertemplate="SMA 50: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4438,7 +4443,8 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
                 y=son_60["SMA200"],
                 mode="lines",
                 name="SMA 200",
-                line=dict(color="#ff5252", width=1.2)
+                line=dict(color="#ff5252", width=1.3),
+                hovertemplate="SMA 200: %{y:.2f} ₺<extra></extra>"
             ),
             row=1, col=1
         )
@@ -4471,7 +4477,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             annotation_font=dict(size=12, color="#ff9800"),
             row=1, col=1
         )
-
+# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.7 - BEYAZ EKRAN & HOVER DÜZELTİLDİ) ====================
     hacim_renkler = [
         "#00e676" if c >= o else "#ff5252"
         for c, o in zip(son_60["Close"], son_60["Open"])
@@ -4482,55 +4488,86 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             y=son_60["Volume"],
             name="Hacim",
             marker_color=hacim_renkler,
-            opacity=0.8
+            opacity=0.85,
+            hovertemplate="Hacim: %{y:,.0f}<extra></extra>"
         ),
         row=2, col=1
     )
 
     hisse_adi = satir_bilgi.get("Hisse")
-    sinyal_adi = satir_bilgi.get("Karar / Sinyal")
+    sinyal_adi = pc_simge_duzelt(str(satir_bilgi.get("Karar / Sinyal") or ""))
     kalite_deger = satir_bilgi.get("Kalite Endeksi", "-")
     skor_deger = satir_bilgi.get("Skor")
     guven_deger = satir_bilgi.get("Güven Puanı", "-")
-    sp_durum = satir_bilgi.get("Sıkışma / Patlama", "")
-    ek_etiket = f" | {sp_durum}" if sp_durum != "Normal" else ""
+    sp_durum = pc_simge_duzelt(str(satir_bilgi.get("Sıkışma / Patlama") or ""))
+    ek_etiket = f" | {sp_durum}" if sp_durum and sp_durum != "Normal" else ""
 
     fig.update_layout(
         title=dict(
             text=(
-                f"#{sira_no} - {hisse_adi} [{periyot_etiket}]<br>"
-                f"<sup>{sinyal_adi} | Kalite: {kalite_deger}/100 | Skor: {skor_deger} | "
-                f"Güven: {guven_deger}{ek_etiket}</sup>"
+                f"<b>#{sira_no} - {hisse_adi} [{periyot_etiket}]</b><br>"
+                f"<span style='font-size:12px;color:#e2e8f0;'>{sinyal_adi}</span><br>"
+                f"<span style='font-size:11px;color:#cbd5e0;'>Kalite: {kalite_deger}/100 | "
+                f"Skor: {skor_deger} | Güven: {guven_deger}{ek_etiket}</span>"
             ),
-            y=0.94,
+            y=0.95,
             x=0.02,
             xanchor="left",
-            font=dict(color="white", size=15)
+            font=dict(color="#ffffff", size=15)
         ),
-        template="plotly_dark",
+        font=dict(color="#ffffff", size=12),
         paper_bgcolor="#121212",
-        plot_bgcolor="#1e1e1e",
-        height=660,
-        hovermode="x unified",
-        dragmode="pan",
+        plot_bgcolor="#1a1d24",
+        height=680,
+        hovermode="x",
+        hoverdistance=50,
+        spikedistance=-1,
+        hoverlabel=dict(
+            bgcolor="#0f172a",
+            bordercolor="#38bdf8",
+            font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
+        ),
         xaxis_rangeslider_visible=False,
-        margin=dict(l=16, r=12, t=105, b=110),
+        margin=dict(l=48, r=16, t=115, b=115),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.16,
+            y=-0.15,
             xanchor="left",
             x=0,
-            font=dict(size=11)
+            bgcolor="rgba(18,18,18,0.85)",
+            font=dict(color="#ffffff", size=11)
         )
     )
-    fig.update_yaxes(title_text="Fiyat (₺)", row=1, col=1, gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
-    fig.update_yaxes(title_text="Hacim", row=2, col=1, gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
+    fig.update_yaxes(
+        title_text="Fiyat (₺)",
+        row=1, col=1,
+        gridcolor="#2d3748",
+        zerolinecolor="#2d3748",
+        color="#ffffff",
+        title_font=dict(color="#ffffff", size=12),
+        tickfont=dict(color="#ffffff", size=11)
+    )
+    fig.update_yaxes(
+        title_text="Hacim",
+        row=2, col=1,
+        gridcolor="#2d3748",
+        zerolinecolor="#2d3748",
+        color="#ffffff",
+        title_font=dict(color="#ffffff", size=12),
+        tickfont=dict(color="#ffffff", size=11)
+    )
     fig.update_xaxes(
         type="category",
         nticks=6,
         gridcolor="#2d3748",
-        tickfont=dict(size=11),
+        linecolor="#4a5568",
+        color="#ffffff",
+        tickfont=dict(color="#ffffff", size=11),
+        showspikes=True,
+        spikecolor="#94a3b8",
+        spikethickness=1,
+        spikedash="dot",
         range=[-0.5, len(son_60) + 2.5]
     )
     return fig
@@ -4568,37 +4605,62 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
                 y=norm_getiri.round(2),
                 mode="lines",
                 name=f"{temiz_ad} (%{son_getiri:+.2f})",
-                line=dict(color=renk_paleti[idx % len(renk_paleti)], width=2.2)
+                line=dict(color=renk_paleti[idx % len(renk_paleti)], width=2.2),
+                hovertemplate=f"{temiz_ad}: %{{y:+.2f}}%<extra></extra>"
             )
         )
 
-    fig.add_hline(y=0, line_dash="dash", line_color="#718096", opacity=0.7)
+    fig.add_hline(y=0, line_dash="dash", line_color="#94a3b8", opacity=0.8)
     fig.update_layout(
         title=dict(
-            text="⚖️ Son 60 Gün Normalize Getiri<br><sup>(%0 Baz Noktası Karşılaştırması)</sup>",
+            text="<b>⚖️ Son 60 Gün Normalize Getiri</b><br><sup>(%0 Baz Noktası Karşılaştırması)</sup>",
             x=0.02,
             xanchor="left",
             y=0.94,
-            font=dict(color="white", size=15)
+            font=dict(color="#ffffff", size=15)
         ),
-        template="plotly_dark",
+        font=dict(color="#ffffff", size=12),
         paper_bgcolor="#121212",
-        plot_bgcolor="#1e1e1e",
-        height=490,
-        hovermode="x unified",
-        dragmode="pan",
-        margin=dict(l=16, r=12, t=95, b=90),
+        plot_bgcolor="#1a1d24",
+        height=500,
+        hovermode="x",
+        hoverdistance=50,
+        hoverlabel=dict(
+            bgcolor="#0f172a",
+            bordercolor="#38bdf8",
+            font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
+        ),
+        margin=dict(l=48, r=16, t=95, b=95),
         legend=dict(
             orientation="h",
             yanchor="top",
             y=-0.16,
             xanchor="left",
             x=0,
-            font=dict(size=11)
+            bgcolor="rgba(18,18,18,0.85)",
+            font=dict(color="#ffffff", size=11)
         )
     )
-    fig.update_yaxes(title_text="Getiri (%)", gridcolor="#2d3748", title_font=dict(size=12), tickfont=dict(size=11))
-    fig.update_xaxes(type="category", nticks=8, gridcolor="#2d3748", tickfont=dict(size=11))
+    fig.update_yaxes(
+        title_text="Getiri (%)",
+        gridcolor="#2d3748",
+        zerolinecolor="#2d3748",
+        color="#ffffff",
+        title_font=dict(color="#ffffff", size=12),
+        tickfont=dict(color="#ffffff", size=11)
+    )
+    fig.update_xaxes(
+        type="category",
+        nticks=8,
+        gridcolor="#2d3748",
+        linecolor="#4a5568",
+        color="#ffffff",
+        tickfont=dict(color="#ffffff", size=11),
+        showspikes=True,
+        spikecolor="#94a3b8",
+        spikethickness=1,
+        spikedash="dot"
+    )
     return fig
 # ==================== PARÇA 18 / 26 (KISIM 1 - v26.4 - KISA DİRENCİ KIRAMADI & TAM YORUM) ====================
 def tablo_sutun_sirala(df):
