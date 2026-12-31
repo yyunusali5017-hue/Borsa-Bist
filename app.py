@@ -4307,7 +4307,7 @@ def hisse_analiz_et(
             )
 
     return sonuc_dict, df
-# ==================== PARÇA 17 / 26 (1. YARI - GÜNCEL v26.7 - BEYAZ EKRAN & HOVER DÜZELTİLDİ) ====================
+# ==================== PARÇA 17 / 26 (1. YARI - GÜNCEL v26.8 - DİKEY/YATAY ARTILI KILAVUZ & HOVER) ====================
 def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
     if df is None or df.empty:
         return go.Figure()
@@ -4477,7 +4477,7 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
             annotation_font=dict(size=12, color="#ff9800"),
             row=1, col=1
         )
-# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.7 - BEYAZ EKRAN & HOVER DÜZELTİLDİ) ====================
+# ==================== PARÇA 17 / 26 (2. YARI - GÜNCEL v26.8 - DİKEY/YATAY ARTILI KILAVUZ & HOVER) ====================
     hacim_renkler = [
         "#00e676" if c >= o else "#ff5252"
         for c, o in zip(son_60["Close"], son_60["Open"])
@@ -4519,11 +4519,12 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         paper_bgcolor="#121212",
         plot_bgcolor="#1a1d24",
         height=680,
-        hovermode="x",
-        hoverdistance=50,
+        dragmode=False,
+        hovermode="x unified",
+        hoverdistance=100,
         spikedistance=-1,
         hoverlabel=dict(
-            bgcolor="#0f172a",
+            bgcolor="rgba(15, 23, 42, 0.94)",
             bordercolor="#38bdf8",
             font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
         ),
@@ -4546,7 +4547,13 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         zerolinecolor="#2d3748",
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
-        tickfont=dict(color="#ffffff", size=11)
+        tickfont=dict(color="#ffffff", size=11),
+        showspikes=True,
+        spikemode="across",
+        spikesnap="cursor",
+        spikecolor="#38bdf8",
+        spikethickness=1,
+        spikedash="dot"
     )
     fig.update_yaxes(
         title_text="Hacim",
@@ -4555,7 +4562,13 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         zerolinecolor="#2d3748",
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
-        tickfont=dict(color="#ffffff", size=11)
+        tickfont=dict(color="#ffffff", size=11),
+        showspikes=True,
+        spikemode="across",
+        spikesnap="cursor",
+        spikecolor="#38bdf8",
+        spikethickness=1,
+        spikedash="dot"
     )
     fig.update_xaxes(
         type="category",
@@ -4565,7 +4578,9 @@ def grafik_ciz(sembol, df, satir_bilgi, sira_no, haftalik_mod=False):
         color="#ffffff",
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
-        spikecolor="#94a3b8",
+        spikemode="across",
+        spikesnap="cursor",
+        spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot",
         range=[-0.5, len(son_60) + 2.5]
@@ -4623,10 +4638,12 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         paper_bgcolor="#121212",
         plot_bgcolor="#1a1d24",
         height=500,
-        hovermode="x",
-        hoverdistance=50,
+        dragmode=False,
+        hovermode="x unified",
+        hoverdistance=100,
+        spikedistance=-1,
         hoverlabel=dict(
-            bgcolor="#0f172a",
+            bgcolor="rgba(15, 23, 42, 0.94)",
             bordercolor="#38bdf8",
             font=dict(color="#ffffff", size=12, family="Segoe UI, sans-serif")
         ),
@@ -4647,7 +4664,13 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         zerolinecolor="#2d3748",
         color="#ffffff",
         title_font=dict(color="#ffffff", size=12),
-        tickfont=dict(color="#ffffff", size=11)
+        tickfont=dict(color="#ffffff", size=11),
+        showspikes=True,
+        spikemode="across",
+        spikesnap="cursor",
+        spikecolor="#38bdf8",
+        spikethickness=1,
+        spikedash="dot"
     )
     fig.update_xaxes(
         type="category",
@@ -4657,7 +4680,9 @@ def kiyaslama_grafik_ciz(kiyas_grafikler):
         color="#ffffff",
         tickfont=dict(color="#ffffff", size=11),
         showspikes=True,
-        spikecolor="#94a3b8",
+        spikemode="across",
+        spikesnap="cursor",
+        spikecolor="#38bdf8",
         spikethickness=1,
         spikedash="dot"
     )
