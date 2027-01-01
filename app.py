@@ -6062,11 +6062,18 @@ with sekme1:
                         config={"scrollZoom": True, "displayModeBar": True},
                         key=f"tarama_grafik_{idx}_{satir.get('Hisse')}"
                     )
-# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v25.9 - HIZLI ORTA/UZUN VADE VERİ) ====================
+# ==================== PARÇA 22 / 26 (KISIM 1 - GÜNCEL v26.7 - MOBİL SEKME ATLAMASIZ OTOMATİK ANALİZ) ====================
 with sekme3:
     st.subheader(
         "🎯 Tekil Hisse Al / Sat / Tut ve Stop-Loss Sorgulama"
     )
+
+    def _tekil_secim_tetikle():
+        turk_kaynak_fiyat_getir.clear()
+        m_kod = str(st.session_state.get("tekil_hisse_manuel", "")).strip().upper()
+        s_kod = str(st.session_state.get("tekil_hisse_sec", "TUPRS")).strip().upper()
+        st.session_state["tekil_aktif_kod"] = m_kod if m_kod else s_kod
+
     col_t1, col_t2, col_t3, col_t4, col_t5 = st.columns(
         (1.8, 1.3, 1.2, 1.2, 1)
     )
@@ -6079,12 +6086,14 @@ with sekme3:
             "Listeden Hisse Seçin",
             options=hisse_secenekleri,
             index=default_idx,
+            on_change=_tekil_secim_tetikle,
             key="tekil_hisse_sec"
         )
         manuel_kod = st.text_input(
             "Listede yoksa hisse kodunu buraya yazın",
             value="",
             placeholder="Örn: ALTNY, IZENR, CATES",
+            on_change=_tekil_secim_tetikle,
             key="tekil_hisse_manuel"
         )
         tek_kod = manuel_kod.strip().upper() if manuel_kod.strip() else secili_kod
@@ -6098,18 +6107,21 @@ with sekme3:
             "Analiz Vadesi",
             vade_opsiyonlar,
             index=varsayilan_vade_idx,
+            on_change=_tekil_secim_tetikle,
             key="tek_vade"
         )
     with col_t3:
         banka_fiyat_str = st.text_input(
             "Banka Fiyatı (Opsiyonel)", value="",
             placeholder="Anlık aracı kurum fiyatı",
+            on_change=_tekil_secim_tetikle,
             key="tekil_banka_fiyat"
         ).strip()
     with col_t4:
         kisisel_maliyet_str = st.text_input(
             "Elimdeki Maliyet (₺)", value="",
             placeholder="Varsa yazın",
+            on_change=_tekil_secim_tetikle,
             key="tekil_kisisel_maliyet"
         ).strip()
     with col_t5:
@@ -6130,7 +6142,7 @@ with sekme3:
 
     calisacak_tek_kod = (
         tek_kod if tek_buton
-        else st.session_state.get("tekil_aktif_kod", "")
+        else st.session_state.get("tekil_aktif_kod", tek_kod)
     )
 
     if calisacak_tek_kod:
@@ -6452,9 +6464,13 @@ with sekme3:
                     "Kodu (IS olmadan) kontrol edin; yeni işlem görmeye başlayan "
                     "hisselerde 200 günlük veri henüz oluşmamış olabilir."
                 )
-# ==================== PARÇA 23 / 26 (GÜNCEL v14.9 - PC & MOBİL UYUMLU KIYASLAMA) ====================
+# ==================== PARÇA 23 / 26 (GÜNCEL v26.7 - PC & MOBİL SEKME ATLAMASIZ KIYASLAMA) ====================
 with sekme4:
     st.subheader("⚖️ Çoklu Hisse Kıyaslama")
+
+    def _kiyas_otomatik_tetikle():
+        st.session_state["kiyas_otomatik_calistir"] = True
+
     col_k1, col_k2, col_k3 = st.columns((2.5, 1.5, 1))
     with col_k1:
         varsayilan_kiyas = [
@@ -6466,6 +6482,7 @@ with sekme4:
             options=hisse_secenekleri,
             default=varsayilan_kiyas,
             max_selections=6,
+            on_change=_kiyas_otomatik_tetikle,
             key="kiyas_hisse_sec"
         )
     with col_k2:
@@ -6473,6 +6490,7 @@ with sekme4:
             "Kıyaslama Vadesi",
             ["Günlük Al-Sat", "Orta Vade", "Uzun Vade"],
             index=1,
+            on_change=_kiyas_otomatik_tetikle,
             key="kiyas_vade_sec"
         )
     with col_k3:
@@ -6484,7 +6502,8 @@ with sekme4:
             key="kiyas_baslat_btn"
         )
 
-    if kiyas_btn:
+    kiyas_oto = st.session_state.pop("kiyas_otomatik_calistir", False)
+    if kiyas_btn or kiyas_oto:
         if len(kiyas_secim) < 2:
             st.warning("Lütfen kıyaslamak için en az 2 hisse seçin.")
         else:
