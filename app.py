@@ -4018,7 +4018,7 @@ def hisse_analiz_et(
         if not sikisma_veya_patlama_aktif:
             if any(etiket in karar for etiket in olumsuz_etiketler):
                 return None, None
-# ==================== PARÇA 16 / 26 (KISIM A - v25.0 - SESSİZ MAL TOPLAMA RVOL & 5 GRUPLU SKOR) ====================
+# ==================== PARÇA 16 / 26 (KISIM A - v26.8 - ÇAKIŞMASIZ DENGELİ 5 GRUPLU SKOR & MFI TEYİTLİ) ====================
     son3_ort_h = float(df.get("Volume").iloc[:-1].tail(3).mean()) if len(df) >= 5 else ort_h20
     rvol_3g = round(son3_ort_h / ort_h20, 2) if ort_h20 > 0 else 1.0
     sessiz_mal_toplama = bool(
@@ -4044,17 +4044,19 @@ def hisse_analiz_et(
 
     para_hacim_puani = 0
     if cmf_son >= 0.06:
-        para_hacim_puani += 10
+        para_hacim_puani += 8
     elif cmf_son > 0.01:
-        para_hacim_puani += 5
+        para_hacim_puani += 4
     if obv_pozitif:
-        para_hacim_puani += 6
+        para_hacim_puani += 4
     if hacim_x >= 1.50:
-        para_hacim_puani += 9
+        para_hacim_puani += 7
     elif hacim_x >= 1.15:
-        para_hacim_puani += 5
+        para_hacim_puani += 4
+    if not np.isnan(mfi) and 55.0 <= mfi <= 82.0:
+        para_hacim_puani += 4
     if sessiz_mal_toplama:
-        para_hacim_puani += 3
+        para_hacim_puani += 2
     para_hacim_puani = min(para_hacim_puani, 25)
 
     momentum_puani = 0
@@ -4072,19 +4074,19 @@ def hisse_analiz_et(
 
     yapi_puani = 0
     if direnc_mesafe_yuzde >= 4.5:
-        yapi_puani += 6
+        yapi_puani += 5
     elif direnc_mesafe_yuzde >= 2.0:
         yapi_puani += 3
-    if patlama_var or bugun_sikisma or son_3_sikisma:
-        yapi_puani += 6
+    if patlama_var or boga_bayragi_var or canak_kulp_var or bugun_sikisma or son_3_sikisma:
+        yapi_puani += 5
     if "Pozitif Uyumsuzluk" in uyumsuzluk_durum:
         yapi_puani += 4
     elif "Negatif Uyumsuzluk" in uyumsuzluk_durum:
         yapi_puani -= 6
     if fk is not None and 0 < fk <= 15.0:
-        yapi_puani += 2
+        yapi_puani += 3
     if roe is not None and roe >= 25.0:
-        yapi_puani += 2
+        yapi_puani += 3
     yapi_puani = int(np.clip(yapi_puani, 0, 20))
 
     piyasa_puani = 5
@@ -4158,7 +4160,8 @@ def hisse_analiz_et(
         if sektor_rolatif_guc is not None
         else f"{sektor_kodu}: Veri Yok (puan katkısı yok)"
     )
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v26.0 - HACİM ORANI TUTARLI) ====================
+    )
+# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v26.8 - HACİM ORANI TUTARLI) ====================
     sonuc_dict = {
         "Hisse": temiz,
         "Karar / Sinyal": karar,
