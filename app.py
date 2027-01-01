@@ -4018,7 +4018,7 @@ def hisse_analiz_et(
         if not sikisma_veya_patlama_aktif:
             if any(etiket in karar for etiket in olumsuz_etiketler):
                 return None, None
-# ==================== PARÇA 16 / 26 (KISIM A - v26.8 - ÇAKIŞMASIZ DENGELİ 5 GRUPLU SKOR & MFI TEYİTLİ) ====================
+# ==================== PARÇA 16 / 26 (KISIM A - v26.8) ====================
     son3_ort_h = float(df.get("Volume").iloc[:-1].tail(3).mean()) if len(df) >= 5 else ort_h20
     rvol_3g = round(son3_ort_h / ort_h20, 2) if ort_h20 > 0 else 1.0
     sessiz_mal_toplama = bool(
@@ -4130,21 +4130,15 @@ def hisse_analiz_et(
 
     rr_puan = min(rr_oran / 2.5, 1.0) * 100.0
     if hizli_tarama:
-        kalite_endeksi = int(
-            round((nihai_skor * 0.70) + (rr_puan * 0.30))
-        )
+        kalite_endeksi = int(round((nihai_skor * 0.70) + (rr_puan * 0.30)))
     else:
-        kalite_endeksi = int(
-            round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20))
-        )
+        kalite_endeksi = int(round((nihai_skor * 0.45) + (guven_puani * 0.35) + (rr_puan * 0.20)))
     if endeks_degisim <= -2.5:
         kalite_endeksi = max(0, kalite_endeksi - 8)
     elif endeks_degisim <= -1.5:
         kalite_endeksi = max(0, kalite_endeksi - 5)
 
-    h_etiket = (
-        "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
-    )
+    h_etiket = "✅" if haftalik_onay else ("⚠️" if haftalik_veri_var else "❓")
     if vade == "Günlük Al-Sat":
         if tekil_mod:
             e_1s = "✅" if onay_1h else ("⏳" if veri_1h_var else "❓")
@@ -4160,47 +4154,25 @@ def hisse_analiz_et(
         if sektor_rolatif_guc is not None
         else f"{sektor_kodu}: Veri Yok (puan katkısı yok)"
     )
-    )
-# ==================== PARÇA 16 / 26 (KISIM B - GÜNCEL v26.8 - HACİM ORANI TUTARLI) ====================
+
+# ==================== PARÇA 16 / 26 (KISIM B - v26.8) ====================
     sonuc_dict = {
-        "Hisse": temiz,
-        "Karar / Sinyal": karar,
-        "Güncel Fiyat": round(kapanis, 2),
-        "Önceki Fiyat": round(onceki_kapanis, 2),
-        "Günlük (%)": round(getiri, 2),
-        "Kalite Endeksi": kalite_endeksi,
-        "Skor": nihai_skor,
-        "Güven Puanı": guven_puani,
-        "Önerilen Lot": onerilen_lot,
-        "Kademeli Satış Planı": satis_plani_metin,
-        "Al Bölgesi": al_bolgesi_metin,
-        "Stop-Loss": stop_loss,
-        "İz Süren Stop": iz_suren_stop,
-        "İz Süren Stop Metin": iz_suren_stop_metin,
-        "Hedef 1": hedef_1,
-        "Hedef 2": hedef_2,
-        "Risk/Ödül": f"1 : {rr_oran}",
-        "Zaman Dilimi Onay": mtf_ozet,
-        "Sektör Gücü (%)": sektor_gucu_metin,
-        "Uyumsuzluk": uyumsuzluk_durum,
-        "Mum Formasyonu": mum_formasyon,
-        "Sıkışma / Patlama": sikisma_etiket,
-        "Bilanço Durumu": bilanco_durum,
-        "Geçmiş Başarı": karne_ozet,
-        "Ort. Sinyal Getiri (%)": gecmis_getiri,
-        "F/K": fk,
-        "PD/DD": pddd,
-        "ROE (%)": roe,
-        "Borç/Özsermaye (%)": borc_ozsermaye,
-        "Rölatif Güç (%)": round(rolatif_guc, 2),
-        "Oynaklık (%)": round(oynaklik_yuzde, 2),
-        "Trend Gücü (ADX)": round(adx_son, 1),
-        "Choppiness (CHOP)": round(chop_son, 1),
-        "Williams %R": round(willr_son, 1),
+        "Hisse": temiz, "Karar / Sinyal": karar, "Güncel Fiyat": round(kapanis, 2),
+        "Önceki Fiyat": round(onceki_kapanis, 2), "Günlük (%)": round(getiri, 2),
+        "Kalite Endeksi": kalite_endeksi, "Skor": nihai_skor, "Güven Puanı": guven_puani,
+        "Önerilen Lot": onerilen_lot, "Kademeli Satış Planı": satis_plani_metin,
+        "Al Bölgesi": al_bolgesi_metin, "Stop-Loss": stop_loss, "İz Süren Stop": iz_suren_stop,
+        "İz Süren Stop Metin": iz_suren_stop_metin, "Hedef 1": hedef_1, "Hedef 2": hedef_2,
+        "Risk/Ödül": f"1 : {rr_oran}", "Zaman Dilimi Onay": mtf_ozet,
+        "Sektör Gücü (%)": sektor_gucu_metin, "Uyumsuzluk": uyumsuzluk_durum,
+        "Mum Formasyonu": mum_formasyon, "Sıkışma / Patlama": sikisma_etiket,
+        "Bilanço Durumu": bilanco_durum, "Geçmiş Başarı": karne_ozet,
+        "Ort. Sinyal Getiri (%)": gecmis_getiri, "F/K": fk, "PD/DD": pddd, "ROE (%)": roe,
+        "Borç/Özsermaye (%)": borc_ozsermaye, "Rölatif Güç (%)": round(rolatif_guc, 2),
+        "Oynaklık (%)": round(oynaklik_yuzde, 2), "Trend Gücü (ADX)": round(adx_son, 1),
+        "Choppiness (CHOP)": round(chop_son, 1), "Williams %R": round(willr_son, 1),
         "Aroon (Up/Down)": f"{aroon_up:.0f} / {aroon_down:.0f}",
-        "CMF Para Girişi": round(cmf_son, 2),
-        "3G Hacim İvmesi": rvol_3g,
-        "Robot Özeti": ozet
+        "CMF Para Girişi": round(cmf_son, 2), "3G Hacim İvmesi": rvol_3g, "Robot Özeti": ozet
     }
     kontrol = kontrol_zekasi_degerlendir(df, sonuc_dict, vade=vade)
     kontrol["Hacim Oranı"] = round(hacim_x, 2)
@@ -4217,12 +4189,8 @@ def hisse_analiz_et(
 
     uzun_vade_bilanco_zayif = bool(
         vade == "Uzun Vade"
-        and (
-            (roe is not None and roe < 10.0)
-            or (borc_ozsermaye is not None and borc_ozsermaye > 220.0)
-        )
+        and ((roe is not None and roe < 10.0) or (borc_ozsermaye is not None and borc_ozsermaye > 220.0))
     )
-
     sikisma_veya_patlama_aktif_s = bool(
         ayarlar.get("sadece_sikisma", False)
         or ayarlar.get("sadece_hacimli_sikisma", False)
@@ -4242,15 +4210,11 @@ def hisse_analiz_et(
         or uzun_vade_bilanco_zayif
     ):
         if kontrol["Kontrol Zekası Puanı"] < 40 or kap_skor_etki < 0:
-            sonuc_dict["Kalite Endeksi"] = max(
-                0, int(sonuc_dict["Kalite Endeksi"] * 0.90)
-            )
+            sonuc_dict["Kalite Endeksi"] = max(0, int(sonuc_dict["Kalite Endeksi"] * 0.90))
         if (
-            (
-                "ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
-                or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
-                or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])
-            )
+            ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
+             or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
+             or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
             and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
         ):
             if kap_skor_etki < 0:
@@ -4273,41 +4237,28 @@ def hisse_analiz_et(
             sonuc_dict["Karar / Sinyal"] = f"🟡 TEMKİNLİ AL ({neden_etiket})"
             sonuc_dict["Robot Özeti"] = (
                 _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
-                + " | 🛡️ Kalite ve likidite barajı nedeniyle "
-                "temkinli sınıfa alındı."
+                + " | 🛡️ Kalite ve likidite barajı nedeniyle temkinli sınıfa alındı."
             )
 
     if (
         "Negatif Uyumsuzluk" in uyumsuzluk_durum
-        and (
-            "ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
-            or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
-            or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"])
-        )
+        and ("ALINABİLİR" in str(sonuc_dict["Karar / Sinyal"])
+             or "DİREKT AL" in str(sonuc_dict["Karar / Sinyal"])
+             or "GÜÇLÜ AL" in str(sonuc_dict["Karar / Sinyal"]))
         and "SATILABİLİR" not in str(sonuc_dict["Karar / Sinyal"])
     ):
         sonuc_dict["Karar / Sinyal"] = "🟡 TEMKİNLİ AL (Negatif Uyumsuzluk)"
-        sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(
-            sonuc_dict["Robot Özeti"]
-        )
+        sonuc_dict["Robot Özeti"] = _temkinli_metin_donustur(sonuc_dict["Robot Özeti"])
 
-    if (
-        "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"])
-        and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2
-    ):
+    if "TEMKİNLİ" in str(sonuc_dict["Karar / Sinyal"]) and int(sonuc_dict.get("Önerilen Lot") or 0) >= 2:
         yarim_lot = max(1, int(sonuc_dict["Önerilen Lot"]) // 2)
         sonuc_dict["Önerilen Lot"] = yarim_lot
         if yarim_lot >= 2:
             al1 = yarim_lot // 2
             al2 = yarim_lot - al1
-            sonuc_dict["Kademeli Satış Planı"] = (
-                f"Temkinli (%50 Lot) — 📥 1. Kademe: {al_ust}₺ ({al1} Lot) | "
-                f"2. Kademe: {al_alt}₺ ({al2} Lot)"
-            )
+            sonuc_dict["Kademeli Satış Planı"] = f"Temkinli (%50 Lot) — 📥 1. Kademe: {al_ust}₺ ({al1} Lot) | 2. Kademe: {al_alt}₺ ({al2} Lot)"
         else:
-            sonuc_dict["Kademeli Satış Planı"] = (
-                f"Temkinli (%50 Lot) — 📥 Tek Kademe: {al_alt} - {al_ust}₺ (1 Lot)"
-            )
+            sonuc_dict["Kademeli Satış Planı"] = f"Temkinli (%50 Lot) — 📥 Tek Kademe: {al_alt} - {al_ust}₺ (1 Lot)"
 
     return sonuc_dict, df
 # ==================== PARÇA 17 / 26 (1. YARI - GÜNCEL v27.2 - SADECE YAZI RENKLERİ NETLEŞTİRİLDİ) ====================
